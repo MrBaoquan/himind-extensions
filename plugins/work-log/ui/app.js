@@ -4298,7 +4298,11 @@
   switchView('workbench');
   // 先读回日志库级口径再做首次渲染：报告区间依赖起算月，
   // 晚读会让首屏先按自然季度画一遍再跳变。
-  loadPreferences();
-  refresh();
+  window.HiMindView?.begin('正在整理工作日志…');
+  (async () => {
+    await loadPreferences();
+    await refresh();
+    window.HiMindView?.ready();
+  })().catch((error) => window.HiMindView?.fail(error));
   window.__WORK_LOG_VIEW__ = { PLUGIN_ID: PLUGIN_ID, refresh: refresh };
 })();

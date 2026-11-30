@@ -8,8 +8,8 @@
     "video-post"
   ],
   "description": "驱动 IOStudio 设备调试工作台：查设备动作通道、构建与预检动作文件、执行协议测试场景。",
-  "release_notes": "1.1.1：从能力清单移除 skip_validate，避免绕过设备声明、量程与联锁预检；补齐调试相关触发词。",
-  "version": "1.1.1",
+  "release_notes": "新增设备检查与动作文件预检指南，任务提示词先预览再放入草稿。",
+  "version": "1.1.2",
   "entry": "bin/iostudio.exe",
   "runtime": "process-jsonrpc-stdio",
   "platforms": [
@@ -221,6 +221,10 @@
   ],
   "permissions": [],
   "contributes": {
+    "help": {
+      "schema_version": 1,
+      "entry": "help/index.json"
+    },
     "views": [],
     "commands": [
       {

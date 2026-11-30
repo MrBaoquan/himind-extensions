@@ -89,14 +89,19 @@
 
   function placeFloating(node, anchor, minWidth) {
     const box = anchor.getBoundingClientRect();
-    const width = Math.min(Math.max(box.width, minWidth), Math.max(0, innerWidth - 16));
+    // The host shell gives the plugin a fixed containing block below its chrome.
+    // Convert client coordinates to that block; standalone documents keep (0, 0).
+    const hosted = Boolean(window.HiMindView && document.getElementById('himind-plugin-viewport'));
+    const origin = hosted ? document.body.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    const availableWidth = origin.right - origin.left;
+    const width = Math.min(Math.max(box.width, minWidth), Math.max(0, availableWidth - 16));
     node.style.width = width + 'px';
-    node.style.left = Math.max(8, Math.min(box.left, innerWidth - width - 8)) + 'px';
-    const below = innerHeight - box.bottom - 12;
-    const above = box.top - 12;
+    node.style.left = Math.max(8, Math.min(box.left - origin.left, availableWidth - width - 8)) + 'px';
+    const below = origin.bottom - box.bottom - 12;
+    const above = box.top - origin.top - 12;
     const useAbove = below < 180 && above > below;
     node.style.maxHeight = Math.max(32, Math.min(320, useAbove ? above : below)) + 'px';
-    node.style.top = (useAbove ? Math.max(8, box.top - node.offsetHeight - 4) : box.bottom + 4) + 'px';
+    node.style.top = (useAbove ? Math.max(8, box.top - origin.top - node.offsetHeight - 4) : box.bottom - origin.top + 4) + 'px';
   }
 
   function selectLabel(select) {

@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "无标题 Codex 会话显示为待补标题，不再暴露会话 ID 占位。",
-  "version": "0.21.6",
+  "release_notes": "增加工作日志任务指南，可在 Agent 帮助中心填写日期并预览提示词。",
+  "version": "0.21.7",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -1647,6 +1647,10 @@
     "filesystem.workspace.write"
   ],
   "contributes": {
+    "help": {
+      "schema_version": 1,
+      "entry": "help/index.json"
+    },
     "views": [
       {
         "id": "work-log.timeline",

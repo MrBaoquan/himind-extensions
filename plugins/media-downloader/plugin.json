@@ -9,8 +9,8 @@
     "data-automation"
   ],
   "description": "把网页中的在线音视频、字幕和播放列表下载到系统下载文件夹或指定目录，并记录来源信息。",
-  "release_notes": "修复抖音登录后仍无法解析：适配官网详情网关，复用加密会话获取视频格式并下载，无需另装 Python。",
-  "version": "0.2.8",
+  "release_notes": "增加链接解析和下载任务指南，集中展示前置条件与预期结果；修复记录重试与刷新按钮在异步完成后的事件引用。",
+  "version": "0.2.10",
   "distribution_targets": [
     "workbench",
     "github"
@@ -423,6 +423,10 @@
   ],
   "plugin_dependencies": [],
   "contributes": {
+    "help": {
+      "schema_version": 1,
+      "entry": "help/index.json"
+    },
     "views": [
       {
         "id": "media.downloader.main",

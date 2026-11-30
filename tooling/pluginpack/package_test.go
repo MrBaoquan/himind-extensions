@@ -17,6 +17,8 @@ func TestPackageFilesKeepsRuntimeAssetsAndDropsBuildInputs(t *testing.T) {
 		"scripts/post.ps1",
 		"templates/报告模板.md",
 		"assets/data.json",
+		"help/index.json",
+		"help/guide.md",
 		"README.md",
 		"main.go",
 		"go.mod",
@@ -45,6 +47,7 @@ func TestPackageFilesKeepsRuntimeAssetsAndDropsBuildInputs(t *testing.T) {
 	for _, required := range []string{
 		"bin/demo.exe", "plugin.json", "ui/app.js", "ui/index.html",
 		"scripts/post.ps1", "templates/报告模板.md", "assets/data.json", "README.md",
+		"help/index.json", "help/guide.md",
 	} {
 		if !strings.Contains(joined, required) {
 			t.Fatalf("runtime asset was dropped from the package: %s (%v)", required, files)

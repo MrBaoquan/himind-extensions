@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "daily-summary",
+      "kind": "task",
+      "title": "整理当天工作日志",
+      "summary": "从已有会话活动整理成果、问题与待办。",
+      "keywords": ["日报", "今天做了什么", "工作记录"],
+      "content_path": "help/daily-summary.md",
+      "arguments_schema": {
+        "type": "object",
+        "properties": {
+          "date": {"type": "string", "format": "date", "title": "日期", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10}
+        },
+        "required": ["date"],
+        "additionalProperties": false
+      },
+      "prompt_template": "整理 {{date}} 的工作日志。先核对会话活动来源，再按项目归纳成果、问题和待办；保留可核查的来源，不把提问或计划当成已完成成果。先展示草稿，不写入归档。",
+      "required_capabilities": ["work-log.material.sources", "work-log.material.collect"],
+      "prerequisites": ["Agent 已有可读取的会话活动来源；来源缺失时先说明，不修改采集配置。"],
+      "expected_output": "按项目整理、带来源说明的工作日志草稿"
+    },
+    {
+      "id": "weekly-summary",
+      "kind": "task",
+      "title": "汇总区间工作成果",
+      "summary": "按已有日志归纳一段时间的成果和遗留事项。",
+      "keywords": ["周报", "月报", "工作总结"],
+      "content_path": "help/weekly-summary.md",
+      "arguments_schema": {
+        "type": "object",
+        "properties": {
+          "from": {"type": "string", "format": "date", "title": "开始日期", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10},
+          "to": {"type": "string", "format": "date", "title": "结束日期", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10}
+        },
+        "required": ["from", "to"],
+        "additionalProperties": false
+      },
+      "prompt_template": "汇总 {{from}} 至 {{to}} 的已有工作日志，按项目整理完成成果、投入线索、阻塞和下一步。日期区间倒置时先要求修正；没有日志的日期明确说明，不推断为没有工作。展示总结草稿，不归档或覆盖已有报告。",
+      "required_capabilities": ["work-log.entry.list"],
+      "prerequisites": ["所选日期区间内已有日志记录；此任务不会重新扫描全部会话。"],
+      "expected_output": "带日期范围、项目成果和遗留事项的总结草稿"
+    }
+  ]
+}

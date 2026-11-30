@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "inspect-devices",
+      "kind": "task",
+      "title": "检查设备与通道",
+      "summary": "读取生效设备表，核对动作与输出通道。",
+      "keywords": ["设备不动", "通道", "设备表", "IOStudio"],
+      "content_path": "help/inspect-devices.md",
+      "prompt_template": "检查本机 IOStudio 的运行状态和当前生效设备表，列出设备动作与输出通道，指出缺失或映射不明确的地方。此次只读取和解释，不发送控制动作，不执行协议测试，不修改设备表。",
+      "required_capabilities": ["iostudio.runtime.status", "iostudio.devices"],
+      "prerequisites": ["本机存在可识别的 IOStudio 环境和设备表。"],
+      "expected_output": "IOStudio 状态、设备通道清单与需要核对的问题"
+    },
+    {
+      "id": "validate-motion",
+      "kind": "task",
+      "title": "预检动作文件",
+      "summary": "核对动作轨道、通道映射和文件问题。",
+      "keywords": ["动作文件", "预检", "motion", "轨道"],
+      "content_path": "help/validate-motion.md",
+      "arguments_schema": {
+        "type": "object",
+        "properties": {"path": {"type": "string", "title": "动作文件路径", "minLength": 1, "maxLength": 4096}},
+        "required": ["path"],
+        "additionalProperties": false
+      },
+      "prompt_template": "预检这个动作文件：{{path}}。核对真实文件、轨道及通道映射，列出错误、警告和修正建议。此次只预检，不覆盖原文件，不播放动作，不执行协议测试。",
+      "required_capabilities": ["iostudio.motion.validate", "iostudio.motion.tracks"],
+      "prerequisites": ["目标会话具有读取该文件的权限。", "需要通道语义核对时，以当前生效设备表为准。"],
+      "expected_output": "预检结果、轨道到通道的映射和修正建议"
+    }
+  ]
+}

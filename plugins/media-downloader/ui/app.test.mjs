@@ -47,7 +47,7 @@ function session() {
     resetComposer, startDownload, renderMedia, loadJobs, installRuntime, updateDownloadSummary, updateOverview,
     loadSite, connectSite, renderSite };
     renderMedia = () => {};`;
-  vm.runInNewContext(source.replace("window.addEventListener('DOMContentLoaded', () => { void boot(); });", expose), context);
+  vm.runInNewContext(source.replace("window.addEventListener('DOMContentLoaded', () => { void boot().catch((error) => window.HiMindView?.fail(error)); });", expose), context);
   const a = context.controller;
   a.bindEvents();
   get('url').value = 'https://example.org/a.mp4';
@@ -305,3 +305,25 @@ test('installation has shared busy state and persistent failure with a retry', a
   assert.equal(get('runtime-install-state').hidden, false);
   assert.match(get('runtime-install-state').textContent, /安装失败/);
 });
+
+for (const id of ['jobs-retry', 'tasks-refresh']) {
+  for (const outcome of ['resolved', 'rejected']) {
+    test(`${id} restores its button after the browser releases the event (${outcome})`, async () => {
+      const { get, requests } = session();
+      const button = get(id);
+      const event = { currentTarget: button };
+      const pending = button.listeners.click(event);
+      assert.equal(button.disabled, true);
+      // Browsers clear currentTarget as soon as synchronous dispatch ends.
+      event.currentTarget = null;
+      assert.ok(requests.length > 0);
+      for (const request of requests) {
+        if (outcome === 'resolved') request.resolve({ items: [], total: 0 });
+        else request.reject(new Error('temporarily unavailable'));
+      }
+      await pending;
+      await new Promise(setImmediate);
+      assert.equal(button.disabled, false);
+    });
+  }
+}
