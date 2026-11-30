@@ -64,7 +64,7 @@
 
 - 项目：UI UX Pro Max
 - 版本：`2.15.0`
-- 提交：`d14efff8ed1faa4187f004f79926f428c8074ec7`
+- 提交：`2de1134dc4d1cfe112934611ae5803ae17a1bd7e`
 - 许可：MIT，见 `LICENSES/ui-ux-pro-max-MIT.txt`
 - 数据快照：`data/`
 - 第三方来源：`data/data-provenance.json`、`data/google-font-licenses.json`

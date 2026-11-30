@@ -30,6 +30,20 @@ func TestGuidelineSearch(t *testing.T) {
 	}
 }
 
+func TestChineseIMESearchFindsEnterGuidance(t *testing.T) {
+	result, rpcError := handle(himindjsonrpc.Request{
+		Method: "ui-ux.guideline.search",
+		Params: json.RawMessage(`{"query":"中文输入法回车误发","domain":"ux","max_results":1}`),
+	})
+	if rpcError != nil {
+		t.Fatal(rpcError)
+	}
+	payload := result.(design.SearchResult)
+	if len(payload.Matches) != 1 || payload.Matches[0].Identity != "IME Composition Enter" {
+		t.Fatalf("expected the IME guidance as the first result, got %#v", payload.Matches)
+	}
+}
+
 func TestInvalidInput(t *testing.T) {
 	_, rpcError := handle(himindjsonrpc.Request{Method: "ui-ux.design-system.generate", Params: json.RawMessage(`{"query":""}`)})
 	if rpcError == nil {
