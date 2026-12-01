@@ -65,6 +65,8 @@ func (s *Service) diagramRender(request himindjsonrpc.Request) (any, *himindjson
 		RepoRoot      string `json:"repo_root"`
 		Quality       string `json:"quality"`
 		BrowserCheck  string `json:"browser_check"`
+		ProjectID     string `json:"project_id"`
+		ProjectName   string `json:"project_name"`
 	}
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
@@ -118,6 +120,7 @@ func (s *Service) diagramRender(request himindjsonrpc.Request) (any, *himindjson
 		Workspace:     s.WorkspaceRoot,
 		CreatedAt:     time.Now().Format(time.RFC3339),
 		Folder:        filepath.Dir(output),
+		Project:       projectPointer(s.WorkspaceRoot, input.ProjectID, input.ProjectName),
 	}
 	artifact.ID = filepath.Base(artifact.Folder)
 
@@ -213,10 +216,11 @@ func (s *Service) diagramRender(request himindjsonrpc.Request) (any, *himindjson
 		return failure("artifact output is missing: "+err.Error(), nil), nil
 	}
 	artifact.Primary = primary
+	artifact.Candidate, artifact.Commit, artifact.Counts = candidateMetadata(s.WorkspaceRoot, candidate)
 	if err := Register(artifact); err != nil {
 		return failure("register artifact: "+err.Error(), nil), nil
 	}
-	return map[string]any{
+	response := map[string]any{
 		"ok":          true,
 		"status":      "completed",
 		"artifact":    artifact,
@@ -225,7 +229,13 @@ func (s *Service) diagramRender(request himindjsonrpc.Request) (any, *himindjson
 		"duration_ms": time.Since(started).Milliseconds(),
 		"mode":        chooseMode(useBrowser),
 		"workspace":   s.WorkspaceRoot,
-	}, nil
+	}
+	if err := AppendLibraryRecord(s.DataRoot, artifact); err != nil {
+		response["library_warning"] = err.Error()
+	} else {
+		response["library_indexed"] = true
+	}
+	return response, nil
 }
 
 func (s *Service) diagramExport(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
@@ -236,6 +246,8 @@ func (s *Service) diagramExport(request himindjsonrpc.Request) (any, *himindjson
 		Theme         string `json:"theme"`
 		RepoRoot      string `json:"repo_root"`
 		Quality       string `json:"quality"`
+		ProjectID     string `json:"project_id"`
+		ProjectName   string `json:"project_name"`
 	}
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
@@ -315,6 +327,7 @@ func (s *Service) diagramExport(request himindjsonrpc.Request) (any, *himindjson
 			Folder:        folder,
 			Gates:         Gates(receipt),
 			VisualReview:  "not-requested",
+			Project:       projectPointer(s.WorkspaceRoot, input.ProjectID, input.ProjectName),
 		}
 		primary, refErr := fileRef(s.WorkspaceRoot, "primary", files[0])
 		if refErr != nil {
@@ -324,6 +337,7 @@ func (s *Service) diagramExport(request himindjsonrpc.Request) (any, *himindjson
 	}
 	artifact.ID = filepath.Base(artifact.Folder)
 	artifact.Gates["export"] = "pass"
+	artifact.Candidate, artifact.Commit, artifact.Counts = candidateMetadata(s.WorkspaceRoot, candidate)
 	for _, file := range files {
 		if strings.EqualFold(file, artifact.Primary.Path) {
 			continue
@@ -333,26 +347,34 @@ func (s *Service) diagramExport(request himindjsonrpc.Request) (any, *himindjson
 	if err := Register(artifact); err != nil {
 		return failure("register artifact: "+err.Error(), nil), nil
 	}
-	return map[string]any{
+	response := map[string]any{
 		"ok":          true,
 		"status":      "completed",
 		"artifact":    artifact,
 		"diagnostics": NormalizeDiagnostics(receipt),
 		"duration_ms": run.Duration.Milliseconds(),
-	}, nil
+	}
+	if err := AppendLibraryRecord(s.DataRoot, artifact); err != nil {
+		response["library_warning"] = err.Error()
+	} else {
+		response["library_indexed"] = true
+	}
+	return response, nil
 }
 
 func (s *Service) analysisPrepare(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
 	var input struct {
-		RepoRoot string `json:"repo_root"`
-		OutDir   string `json:"out_dir"`
-		Language string `json:"language"`
-		Locale   string `json:"locale"`
-		Scope    string `json:"scope"`
-		Quality  string `json:"quality"`
-		Mode     string `json:"mode"`
-		IR       string `json:"ir"`
-		Baseline string `json:"baseline"`
+		RepoRoot    string `json:"repo_root"`
+		OutDir      string `json:"out_dir"`
+		Language    string `json:"language"`
+		Locale      string `json:"locale"`
+		Scope       string `json:"scope"`
+		Quality     string `json:"quality"`
+		Mode        string `json:"mode"`
+		IR          string `json:"ir"`
+		Baseline    string `json:"baseline"`
+		ProjectID   string `json:"project_id"`
+		ProjectName string `json:"project_name"`
 	}
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
@@ -474,6 +496,8 @@ func (s *Service) analysisPrepare(request himindjsonrpc.Request) (any, *himindjs
 		CreatedAt:     time.Now().Format(time.RFC3339),
 		Folder:        outAbs,
 		Gates:         map[string]string{"analysis": analysisGate},
+		Project:       projectPointer(s.WorkspaceRoot, input.ProjectID, input.ProjectName),
+		Counts:        counts,
 	}
 	artifact.ID = filepath.Base(outAbs)
 
@@ -508,7 +532,7 @@ func (s *Service) analysisPrepare(request himindjsonrpc.Request) (any, *himindjs
 	if err := Register(artifact); err != nil {
 		return failure("register artifact: "+err.Error(), nil), nil
 	}
-	return map[string]any{
+	response := map[string]any{
 		"ok":              true,
 		"status":          "completed",
 		"mode":            mode,
@@ -519,7 +543,13 @@ func (s *Service) analysisPrepare(request himindjsonrpc.Request) (any, *himindjs
 		"artifact":        artifact,
 		"diagnostics":     NormalizeDiagnostics(receipt),
 		"duration_ms":     run.Duration.Milliseconds(),
-	}, nil
+	}
+	if err := AppendLibraryRecord(s.DataRoot, artifact); err != nil {
+		response["library_warning"] = err.Error()
+	} else {
+		response["library_indexed"] = true
+	}
+	return response, nil
 }
 
 func candidateTitle(path string) string {

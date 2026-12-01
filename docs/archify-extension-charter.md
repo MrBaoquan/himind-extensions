@@ -37,8 +37,9 @@ M1（当前）：
 - diagram.validate、diagram.render、diagram.export（10 类图）
 - analysis.prepare（report / findings）
 - artifact.list、artifact.check
+- 产物库 L1：全局索引、library.list/open/remove/reindex、Workbench 视图
 
-M2：explainer、story、产物库视图。
+M2：explainer、story、产物库缩略图与对比。
 M3：PR 评审包、architecture compare、analysis drift、品牌标记。
 
 ## 产物契约
@@ -75,6 +76,6 @@ M3：PR 评审包、architecture compare、analysis drift、品牌标记。
 ## 已知限制
 
 - 上游 `code-analysis prepare` 的交互式重分析需要常驻服务，当前只交付静态报告。
-- 产物库视图在 M2；当前用 `artifact.list` 查看。
+- 产物库 L1 已提供列表、筛选、打开和定位；缩略图、收藏复制和跨项目对比在 M2/M3。
 - 视频和 Story 依赖 Chrome 的 H.264 编码能力。
 - Rust 首次分析会编译 helper，完整 Tauri 仓库可能超过 900 秒；当前返回 `timed_out`，M2 需要 job 模式或预热流程。

@@ -73,6 +73,30 @@
       "required": false,
       "min_version": "0.1.0",
       "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.list",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.open",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.reindex",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.remove",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
     }
   ],
   "plugin_dependencies": [

@@ -30,6 +30,10 @@ type Artifact struct {
 	Type          string            `json:"type,omitempty"`
 	Title         string            `json:"title,omitempty"`
 	Primary       FileRef           `json:"primary"`
+	Candidate     *FileRef          `json:"candidate,omitempty"`
+	Commit        *CommitInfo       `json:"commit,omitempty"`
+	Project       *ProjectInfo      `json:"project,omitempty"`
+	Counts        map[string]any    `json:"counts,omitempty"`
 	Sidecars      []FileRef         `json:"sidecars,omitempty"`
 	Gates         map[string]string `json:"gates,omitempty"`
 	VisualReview  string            `json:"visual_review,omitempty"`

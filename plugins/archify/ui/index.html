@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>架构产物库</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1>架构产物库</h1>
+        <p id="subtitle">统一查看各项目的架构图、代码分析与交付产物</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="refresh" class="button">刷新</button>
+    </div>
+  </header>
+
+  <section class="toolbar" aria-label="筛选">
+    <input id="search" class="input search" type="search" placeholder="搜索标题、项目、类型" autocomplete="off">
+    <select id="project-filter" class="input" aria-label="项目">
+      <option value="">全部项目</option>
+    </select>
+    <select id="family-filter" class="input" aria-label="产物类型">
+      <option value="">全部类型</option>
+      <option value="diagram">图</option>
+      <option value="analysis">代码分析</option>
+      <option value="explainer">讲解页</option>
+      <option value="story">Story</option>
+      <option value="pr">PR</option>
+      <option value="compare">对比</option>
+    </select>
+    <select id="gate-filter" class="input" aria-label="门禁">
+      <option value="any">全部门禁</option>
+      <option value="pass">通过</option>
+      <option value="attention">需注意</option>
+      <option value="missing">文件缺失</option>
+    </select>
+    <div class="scan">
+      <input id="scan-root" class="input" type="text" placeholder="项目目录，例如 F:\WebProjects\my-app" spellcheck="false">
+      <button id="scan" class="button">扫描目录</button>
+    </div>
+  </section>
+
+  <div id="notice" class="notice" hidden></div>
+
+  <main class="workspace">
+    <section class="list-pane" aria-label="产物列表">
+      <div id="list" class="list"></div>
+    </section>
+    <aside id="detail" class="detail-pane" aria-label="产物详情">
+      <div class="detail-empty">选择一条产物查看详情</div>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span>产物仍在各自项目的 <code>.archify/</code> 下；这里只保存索引。</span>
+    <span id="library-path" class="mono"></span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

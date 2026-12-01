@@ -45,6 +45,14 @@
 - 不 recap 命令、SHA-256、回执路径；只有用户问可复现性时再给。
 - 失败时说明 `status`、`error` 和 `next_steps`；不要贴大段 stderr。
 
+## 产物库
+
+- 每次成功交付会自动写入全局索引；索引在插件数据目录，不在项目里。
+- `archify.library.list` 可按项目、类型、门禁、关键词筛选；`missing=true` 表示主产物已被移动或删除。
+- `archify.library.reindex` 用于把已有项目补进索引：传入项目根目录，扫描 `<root>/.archify/*/artifact.json`。
+- `archify.library.open` 只是打开/定位，不会修改文件；`archify.library.remove` 只移除索引。
+- 跨项目对比前，先确认 `project.name` 和 `project.id` 正确；同名项目靠 `project.id` 区分。
+
 ## SVG
 
 - `theme=both` 生成明暗两份；README 优先用 SVG，交互页留给需要探索的场景。

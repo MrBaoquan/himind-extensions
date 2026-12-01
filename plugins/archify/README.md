@@ -25,6 +25,16 @@ Node 通过 `HIMIND_NODE_PATH`、`ARCHIFY_NODE`、插件内 `runtime/node/node.e
 - `archify.artifact.list`
 - `archify.artifact.check`
 
+## 产物库
+
+每次成功渲染/分析会写一条全局索引到：
+
+```text
+HIMIND_PLUGIN_DATA_ROOT/archify/library/records/
+```
+
+产物文件仍在各项目的 `.archify/` 下，索引只保存元数据和绝对路径。Workbench 中的「架构产物库」视图可以按项目、类型、门禁筛选，打开或定位产物；`archify.library.reindex` 用于把已有项目补进索引。
+
 ## 运行时包
 
 `runtime/archify-3.3.3.zip` 是固定版本的上游 skill 包，SHA-256 记录在 `runtime/manifest.json`。首次调用时解压到：

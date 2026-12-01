@@ -187,6 +187,14 @@
               "on",
               "off"
             ]
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Workbench 项目 ID；缺省用工作区路径哈希"
+          },
+          "project_name": {
+            "type": "string",
+            "description": "项目显示名；缺省用工作区目录名"
           }
         },
         "required": [
@@ -247,6 +255,14 @@
               "showcase",
               "standard"
             ]
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Workbench 项目 ID；缺省用工作区路径哈希"
+          },
+          "project_name": {
+            "type": "string",
+            "description": "项目显示名；缺省用工作区目录名"
           }
         },
         "required": [
@@ -319,6 +335,14 @@
           "baseline": {
             "type": "string",
             "description": "已有基线 JSON，用于只报告新增问题"
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Workbench 项目 ID；缺省用工作区路径哈希"
+          },
+          "project_name": {
+            "type": "string",
+            "description": "项目显示名；缺省用工作区目录名"
           }
         }
       },
@@ -382,6 +406,121 @@
       "risk_level": "read_only",
       "availability": "local",
       "timeout_seconds": 180
+    },
+    {
+      "id": "archify.library.list",
+      "description": "列出全局产物库，可按项目、类型和门禁筛选",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string",
+            "enum": [
+              "diagram",
+              "analysis",
+              "explainer",
+              "story",
+              "pr",
+              "compare"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "gate": {
+            "type": "string",
+            "enum": [
+              "any",
+              "pass",
+              "attention",
+              "missing"
+            ]
+          },
+          "include_missing": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        }
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "archify.library.open",
+      "description": "打开或定位产物库中的一条产物",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "record_key": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "open",
+              "reveal"
+            ]
+          }
+        },
+        "required": [
+          "record_key"
+        ]
+      },
+      "risk_level": "local_action",
+      "availability": "local",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "archify.library.remove",
+      "description": "从产物库移除索引，不删除产物文件",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "record_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_key"
+        ]
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "archify.library.reindex",
+      "description": "扫描项目目录并补齐历史产物索引",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "roots": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 120
     }
   ],
   "permissions": [
@@ -427,9 +566,28 @@
       {
         "id": "archify.artifact.check",
         "title": "检查产物"
+      },
+      {
+        "id": "archify.library.list",
+        "title": "查看产物库"
+      },
+      {
+        "id": "archify.library.reindex",
+        "title": "扫描产物目录"
       }
     ],
-    "views": []
+    "views": [
+      {
+        "id": "archify.library",
+        "title": "架构产物库",
+        "short_title": "产物库",
+        "icon": "layers",
+        "quick_access": true,
+        "order": 46,
+        "location": "plugin_navigation",
+        "entry": "ui/index.html"
+      }
+    ]
   }
 }
 

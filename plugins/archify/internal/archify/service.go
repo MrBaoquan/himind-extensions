@@ -67,6 +67,14 @@ func (s *Service) Handle(request himindjsonrpc.Request) (any, *himindjsonrpc.Err
 		return s.artifactList(request)
 	case "archify.artifact.check":
 		return s.artifactCheck(request)
+	case "archify.library.list":
+		return s.libraryList(request)
+	case "archify.library.open":
+		return s.libraryOpen(request)
+	case "archify.library.remove":
+		return s.libraryRemove(request)
+	case "archify.library.reindex":
+		return s.libraryReindex(request)
 	default:
 		return nil, &himindjsonrpc.Error{Code: -32601, Message: "unknown capability: " + request.Method}
 	}
@@ -78,7 +86,7 @@ func (s *Service) runtimeStatus() map[string]any {
 		"ok":            status.OK,
 		"status":        status.Status,
 		"runtime":       status,
-		"capabilities":  []string{"archify.runtime.status", "archify.catalog.list", "archify.spec.get", "archify.diagram.validate", "archify.diagram.render", "archify.diagram.export", "archify.analysis.prepare", "archify.artifact.list", "archify.artifact.check"},
+		"capabilities":  []string{"archify.runtime.status", "archify.catalog.list", "archify.spec.get", "archify.diagram.validate", "archify.diagram.render", "archify.diagram.export", "archify.analysis.prepare", "archify.artifact.list", "archify.artifact.check", "archify.library.list", "archify.library.open", "archify.library.remove", "archify.library.reindex"},
 		"workspace":     s.WorkspaceRoot,
 		"runtime_ready": status.Tools["node"].Available,
 	}

@@ -142,6 +142,15 @@ description: "把仓库、系统或流程做成可交互架构图、代码诊断
 - 静态信号不是运行时故障证明，不要写成“系统坏了”。
 - 交互式重分析需要常驻服务，当前版本不提供；只交付静态报告。
 
+## 查看历史产物
+
+- 当前工作区：`archify.artifact.list` 扫描 `.archify/`。
+- 跨项目：`archify.library.list` 读取全局索引；`archify.library.reindex` 传入项目根目录，把已有 `.archify/*/artifact.json` 补进索引。
+- 打开或定位：`archify.library.open`，`action=open|reveal`。
+- 移除索引：`archify.library.remove`，只删索引，不删项目里的文件。
+- 索引在插件数据目录，产物仍在各项目；`missing=true` 说明文件已被移动或删除。
+- Workbench 里也可以直接打开「架构产物库」视图。
+
 ## SVG
 
 `archify.diagram.export` 的 `theme=both` 会生成明暗两份 SVG。给 README 优先用 SVG：
