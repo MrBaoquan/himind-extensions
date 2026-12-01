@@ -27,6 +27,7 @@
 - `label` 面向读者；`sublabel` 放技术细节。
 - `type` 用 schema 枚举：frontend、backend、database、cloud、security、messagebus、external。
 - `sources` 最多 3 条，每条 `{ path, line?, end_line?, label? }`，路径相对仓库根。
+- 只要写了 `sources` 并传 `repo_root`，`meta.repository` 就必须存在：`{ url, provider: "github"|"gitee"|"gitlab", revision: <40 位 commit> }`；否则校验会报 `repository-evidence/repository-required`。
 - 架构图用 `layout.mode=auto`；只有用户明确给了坐标才手排。
 
 ## 关系

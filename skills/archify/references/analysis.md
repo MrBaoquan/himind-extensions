@@ -16,7 +16,9 @@
 | `rust` | Cargo/rustc 1.71+，仓库根有 `Cargo.toml` |
 | `c` / `cpp` | `compile_commands.json`、clang/libclang |
 
-一次只用一个 adapter。混合语言仓库要显式指定 `language`，或者用 `scope` 缩小目录。
+一次只用一个 adapter。混合语言仓库要显式指定 `language`。
+
+`scope` 不是通用的“只分析子目录”开关：上游要求它和 `--pr` 或 `--base/--head` 一起使用。分析单仓库里的前端/子包时，把 `repo_root` 指向子目录（该目录应有 `package.json`、`Cargo.toml` 或 `go.mod`），而不是传 `scope`。
 
 ## 读结果
 

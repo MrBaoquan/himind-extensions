@@ -77,3 +77,4 @@ M3：PR 评审包、architecture compare、analysis drift、品牌标记。
 - 上游 `code-analysis prepare` 的交互式重分析需要常驻服务，当前只交付静态报告。
 - 产物库视图在 M2；当前用 `artifact.list` 查看。
 - 视频和 Story 依赖 Chrome 的 H.264 编码能力。
+- Rust 首次分析会编译 helper，完整 Tauri 仓库可能超过 900 秒；当前返回 `timed_out`，M2 需要 job 模式或预热流程。

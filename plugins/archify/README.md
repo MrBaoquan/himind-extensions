@@ -57,6 +57,10 @@ go run ./tools/cmd/himind-plugin-stage -path plugins/archify -output .tmp/stage-
 go run ./tools/cmd/himind-plugin-package -path .tmp/stage-archify -output .tmp/archify.hmpkg
 ```
 
+## 长任务
+
+Rust 代码分析第一次使用会编译 Archify 的 helper，并可能下载 `syn` / `proc-macro2` / `quote` / `serde_json` 等锁定依赖；大仓库可能超过 900 秒。超时会返回 `timed_out=true`、`detail` 和 `next_steps`，不会返回半成品。建议先预热 helper，或把 `repo_root` 指向子 crate，而不是整个 Tauri 仓库。
+
 ## 许可证与升级
 
 上游 Archify 为 Apache-2.0，许可证和 NOTICE 在 `LICENSES/archify/`。版本固定在 `runtime/manifest.json`，不自动升级；升级时替换 zip、更新 SHA-256 和 commit，并跑完十类图的回归冒烟。

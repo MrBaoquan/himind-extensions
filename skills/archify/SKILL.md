@@ -160,7 +160,7 @@ description: "把仓库、系统或流程做成可交互架构图、代码诊断
 - `blocked`：把 `next_steps` 原样告诉用户；只有用户接受时才降级为 Mermaid 文本。
 - 类型不支持：只承诺 10 类图；explainer、Story、PR 说明后续版本。
 - 浏览器缺失：用 `browser_check=off` 或 `auto`，并明确 `browser-check=skipped`。
-- 分析超时：用 `scope` 缩小目录，或改用 `mode=findings`。
+- 分析超时：把 `repo_root` 指向子模块根（需有 `go.mod`、`Cargo.toml` 或 `package.json`），或改用 `mode=findings`；`scope` 只在 PR/base/head 模式可用。
 
 ## 参考
 

@@ -296,7 +296,7 @@
           },
           "scope": {
             "type": "string",
-            "description": "仓库内相对子目录"
+            "description": "仅 PR/base/head 模式可用的仓库内相对子目录"
           },
           "quality": {
             "type": "string",
