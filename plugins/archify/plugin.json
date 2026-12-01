@@ -521,6 +521,49 @@
       "risk_level": "local_write",
       "availability": "local",
       "timeout_seconds": 120
+    },
+    {
+      "id": "archify.library.sources",
+      "description": "列出产物库已配置的项目目录",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "archify.library.sources.update",
+      "description": "添加、移除或替换产物库的数据源目录",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove",
+              "replace"
+            ]
+          },
+          "roots": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 30
     }
   ],
   "permissions": [

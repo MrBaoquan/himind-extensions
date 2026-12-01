@@ -6,6 +6,56 @@ import (
 	"himind-plugin/archify/internal/himindjsonrpc"
 )
 
+// LibrarySummary is computed from every record, before list filters.
+type LibrarySummary struct {
+	Total         int            `json:"total"`
+	Projects      int            `json:"projects"`
+	Pass          int            `json:"pass"`
+	Attention     int            `json:"attention"`
+	Missing       int            `json:"missing"`
+	Unverified    int            `json:"unverified"`
+	Families      map[string]int `json:"families"`
+	LastIndexedAt string         `json:"last_indexed_at"`
+}
+
+func summarizeLibrary(items []LibraryItem) LibrarySummary {
+	summary := LibrarySummary{Families: map[string]int{}}
+	projects := map[string]bool{}
+	for _, item := range items {
+		summary.Total++
+		projects[item.Project.ID] = true
+		summary.Families[item.Family]++
+		if item.IndexedAt > summary.LastIndexedAt {
+			summary.LastIndexedAt = item.IndexedAt
+		}
+		switch libraryGateState(item) {
+		case "pass":
+			summary.Pass++
+		case "attention":
+			summary.Attention++
+		case "missing":
+			summary.Missing++
+		default:
+			summary.Unverified++
+		}
+	}
+	summary.Projects = len(projects)
+	return summary
+}
+
+func libraryGateState(item LibraryItem) string {
+	if item.Missing {
+		return "missing"
+	}
+	if len(item.Gates) == 0 {
+		return "unverified"
+	}
+	if allGatesPass(item.Gates) {
+		return "pass"
+	}
+	return "attention"
+}
+
 func (s *Service) libraryList(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
 	var input struct {
 		ProjectID      string `json:"project_id"`
@@ -63,9 +113,57 @@ func (s *Service) libraryList(request himindjsonrpc.Request) (any, *himindjsonrp
 	return map[string]any{
 		"ok":          true,
 		"count":       len(filtered),
+		"total":       len(items),
 		"items":       filtered,
+		"summary":     summarizeLibrary(items),
 		"sources":     ReadLibrarySources(s.DataRoot),
 		"library_dir": LibraryDir(s.DataRoot),
+	}, nil
+}
+
+func (s *Service) librarySources(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
+	return map[string]any{
+		"ok":    true,
+		"roots": ReadLibrarySources(s.DataRoot),
+	}, nil
+}
+
+func (s *Service) librarySourcesUpdate(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
+	var input struct {
+		Action string   `json:"action"`
+		Roots  []string `json:"roots"`
+	}
+	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
+		return nil, rpcError
+	}
+	action := strings.ToLower(strings.TrimSpace(input.Action))
+	current := ReadLibrarySources(s.DataRoot)
+	switch action {
+	case "add":
+		current = append(current, input.Roots...)
+	case "remove":
+		remove := map[string]bool{}
+		for _, root := range normalizeRoots(input.Roots) {
+			remove[strings.ToLower(root)] = true
+		}
+		filtered := make([]string, 0, len(current))
+		for _, root := range current {
+			if !remove[strings.ToLower(root)] {
+				filtered = append(filtered, root)
+			}
+		}
+		current = filtered
+	case "replace":
+		current = input.Roots
+	default:
+		return failure("action must be add, remove or replace", nil), nil
+	}
+	if err := WriteLibrarySources(s.DataRoot, current); err != nil {
+		return failure("save library sources: "+err.Error(), nil), nil
+	}
+	return map[string]any{
+		"ok":    true,
+		"roots": ReadLibrarySources(s.DataRoot),
 	}, nil
 }
 

@@ -146,6 +146,7 @@ description: "把仓库、系统或流程做成可交互架构图、代码诊断
 
 - 当前工作区：`archify.artifact.list` 扫描 `.archify/`。
 - 跨项目：`archify.library.list` 读取全局索引；`archify.library.reindex` 传入项目根目录，把已有 `.archify/*/artifact.json` 补进索引。
+- 管理扫描目录：`archify.library.sources` 查看，`archify.library.sources.update` 用 add/remove/replace 维护。
 - 打开或定位：`archify.library.open`，`action=open|reveal`。
 - 移除索引：`archify.library.remove`，只删索引，不删项目里的文件。
 - 索引在插件数据目录，产物仍在各项目；`missing=true` 说明文件已被移动或删除。

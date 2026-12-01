@@ -33,7 +33,7 @@ Node 通过 `HIMIND_NODE_PATH`、`ARCHIFY_NODE`、插件内 `runtime/node/node.e
 HIMIND_PLUGIN_DATA_ROOT/archify/library/records/
 ```
 
-产物文件仍在各项目的 `.archify/` 下，索引只保存元数据和绝对路径。Workbench 中的「架构产物库」视图可以按项目、类型、门禁筛选，打开或定位产物；`archify.library.reindex` 用于把已有项目补进索引。
+产物文件仍在各项目的 `.archify/` 下，索引只保存元数据和绝对路径。Workbench 中的「架构产物库」视图提供概览统计、按项目分组、搜索/排序/门禁筛选、详情与打开/定位；`archify.library.reindex` 用于把已有项目补进索引，`archify.library.sources` / `archify.library.sources.update` 管理扫描目录。
 
 ## 运行时包
 

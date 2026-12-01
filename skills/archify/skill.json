@@ -97,6 +97,18 @@
       "required": false,
       "min_version": "0.1.0",
       "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.sources",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.sources.update",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
     }
   ],
   "plugin_dependencies": [

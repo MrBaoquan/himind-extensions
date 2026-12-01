@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="统一查看各项目的架构图、代码分析与交付产物。">
   <title>架构产物库</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,16 +13,41 @@
       <span class="brand-mark" aria-hidden="true"></span>
       <div>
         <h1>架构产物库</h1>
-        <p id="subtitle">统一查看各项目的架构图、代码分析与交付产物</p>
+        <p>统一查看各项目的架构图、代码分析与交付产物</p>
       </div>
     </div>
     <div class="top-actions">
-      <button id="refresh" class="button">刷新</button>
+      <button id="sources-button" class="button" type="button" aria-haspopup="dialog">数据源</button>
+      <button id="refresh" class="button" type="button">刷新</button>
     </div>
   </header>
 
+  <section class="overview" aria-label="产物库概览">
+    <div class="stat">
+      <strong id="stat-total">0</strong>
+      <span>总产物</span>
+    </div>
+    <div class="stat">
+      <strong id="stat-projects">0</strong>
+      <span>项目</span>
+    </div>
+    <button class="stat stat-button" id="stat-attention" type="button" data-gate="attention">
+      <strong>0</strong>
+      <span>需注意</span>
+    </button>
+    <button class="stat stat-button" id="stat-missing" type="button" data-gate="missing">
+      <strong>0</strong>
+      <span>文件缺失</span>
+    </button>
+    <div class="overview-spacer"></div>
+    <div class="last-scan">
+      <span class="eyebrow">最近索引</span>
+      <span id="last-scan">尚未扫描</span>
+    </div>
+  </section>
+
   <section class="toolbar" aria-label="筛选">
-    <input id="search" class="input search" type="search" placeholder="搜索标题、项目、类型" autocomplete="off">
+    <input id="search" class="input search" type="search" placeholder="搜索标题、项目、类型" aria-label="搜索产物" autocomplete="off">
     <select id="project-filter" class="input" aria-label="项目">
       <option value="">全部项目</option>
     </select>
@@ -40,27 +66,56 @@
       <option value="attention">需注意</option>
       <option value="missing">文件缺失</option>
     </select>
-    <div class="scan">
-      <input id="scan-root" class="input" type="text" placeholder="项目目录，例如 F:\WebProjects\my-app" spellcheck="false">
-      <button id="scan" class="button">扫描目录</button>
-    </div>
+    <select id="sort-filter" class="input" aria-label="排序">
+      <option value="newest">最新优先</option>
+      <option value="oldest">最早优先</option>
+      <option value="project">按项目</option>
+      <option value="attention">需注意优先</option>
+    </select>
+    <button id="group-toggle" class="button" type="button" aria-pressed="true">按项目分组</button>
+    <button id="clear-filters" class="button" type="button">清除筛选</button>
+    <span id="result-count" class="result-count">0 条</span>
   </section>
 
-  <div id="notice" class="notice" hidden></div>
+  <div id="notice-wrap" class="notice-wrap">
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden>
+      <span id="notice-text"></span>
+      <button id="notice-retry" class="button small" type="button" hidden>重试</button>
+    </div>
+  </div>
 
-  <main class="workspace">
+  <main id="workspace" class="workspace">
     <section class="list-pane" aria-label="产物列表">
-      <div id="list" class="list"></div>
+      <div id="list" class="list" aria-busy="false"></div>
     </section>
-    <aside id="detail" class="detail-pane" aria-label="产物详情">
-      <div class="detail-empty">选择一条产物查看详情</div>
-    </aside>
+    <aside id="detail" class="detail-pane" aria-label="产物详情" aria-hidden="true"></aside>
   </main>
 
   <footer class="footer">
     <span>产物仍在各自项目的 <code>.archify/</code> 下；这里只保存索引。</span>
     <span id="library-path" class="mono"></span>
   </footer>
+
+  <div id="sources-backdrop" class="backdrop" hidden></div>
+  <aside id="sources-panel" class="sources-panel" role="dialog" aria-modal="false" aria-labelledby="sources-title" hidden>
+    <div class="panel-head">
+      <div>
+        <span class="eyebrow">Library</span>
+        <h2 id="sources-title">数据源</h2>
+      </div>
+      <button id="sources-close" class="button" type="button">关闭</button>
+    </div>
+    <p class="panel-hint">这里维护扫描目录。产物文件仍在各项目的 <code>.archify/</code> 下，移除数据源不会删除已索引的记录。</p>
+    <div id="sources-list" class="sources-list"></div>
+    <div class="source-add">
+      <input id="source-input" class="input" type="text" placeholder="项目目录，例如 F:\WebProjects\my-app" aria-label="项目目录" spellcheck="false">
+      <button id="source-add" class="button" type="button">添加</button>
+    </div>
+    <div class="panel-actions">
+      <button id="rescan-all" class="button primary" type="button">重新扫描全部</button>
+    </div>
+    <p class="panel-hint mono" id="library-path-panel"></p>
+  </aside>
 
   <script src="app.js"></script>
 </body>
