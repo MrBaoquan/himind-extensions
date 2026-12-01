@@ -47,6 +47,7 @@
 
 ## 产物库
 
+- 插件安装后进程 cwd 是插件包目录；所有工作区能力都要传 `workspace_root`（当前项目根）。
 - 每次成功交付会自动写入全局索引；索引在插件数据目录，不在项目里。
 - `archify.library.list` 可按项目、类型、门禁、关键词筛选；`missing=true` 表示主产物已被移动或删除。
 - `archify.library.reindex` 用于把已有项目补进索引：传入项目根目录，扫描 `<root>/.archify/*/artifact.json`。

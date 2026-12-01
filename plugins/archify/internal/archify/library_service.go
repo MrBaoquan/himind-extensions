@@ -233,12 +233,22 @@ func (s *Service) libraryRemove(request himindjsonrpc.Request) (any, *himindjson
 
 func (s *Service) libraryReindex(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
 	var input struct {
-		Roots []string `json:"roots"`
+		Roots         []string `json:"roots"`
+		WorkspaceRoot string   `json:"workspace_root"`
 	}
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
 	}
-	result, err := ReindexRoots(s.DataRoot, input.Roots, s.WorkspaceRoot)
+	if strings.TrimSpace(input.WorkspaceRoot) != "" {
+		if err := s.setWorkspace(input.WorkspaceRoot); err != nil {
+			return failure(err.Error(), []string{"Pass workspace_root as the current project directory."}), nil
+		}
+	}
+	fallback := ""
+	if s.WorkspaceFromEnv || strings.TrimSpace(input.WorkspaceRoot) != "" {
+		fallback = s.WorkspaceRoot
+	}
+	result, err := ReindexRoots(s.DataRoot, input.Roots, fallback)
 	if err != nil {
 		return failure("reindex library: "+err.Error(), nil), nil
 	}

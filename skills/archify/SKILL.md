@@ -20,6 +20,8 @@ description: "把仓库、系统或流程做成可交互架构图、代码诊断
 
 首次调用、任何失败、或用户问“为什么不能用”时，先调用 `archify.runtime.status`。
 
+插件安装到 Agent 后，进程 cwd 是插件包目录，不是用户项目。所有工作区能力都必须传 `workspace_root`（当前项目根目录）；不传会返回 `workspace_root is required`。
+
 - Node 缺失：返回 `blocked`。把 `next_steps` 原样告诉用户，不要伪造图。
 - 浏览器缺失：图仍可渲染，但 `browser-check` 会标记 `skipped`，SVG 导出不可用。
 - Go/Rust 代码分析分别需要 Go 1.18+、Cargo/rustc 1.71+；TS/Py/Java 只需要 Node。
@@ -95,7 +97,8 @@ description: "把仓库、系统或流程做成可交互架构图、代码诊断
 {
   "type": "architecture",
   "candidate_path": ".archify/architecture-demo-20261201/candidate.json",
-  "repo_root": "."
+  "repo_root": ".",
+  "workspace_root": "F:\\WebProjects\\my-app"
 }
 ```
 
@@ -107,6 +110,7 @@ description: "把仓库、系统或流程做成可交互架构图、代码诊断
   "candidate_path": ".archify/architecture-demo-20261201/candidate.json",
   "output_path": ".archify/architecture-demo-20261201/diagram.html",
   "repo_root": ".",
+  "workspace_root": "F:\\WebProjects\\my-app",
   "browser_check": "auto"
 }
 ```
@@ -130,6 +134,7 @@ description: "把仓库、系统或流程做成可交互架构图、代码诊断
 ```json
 {
   "repo_root": ".",
+  "workspace_root": "F:\\WebProjects\\my-app",
   "language": "auto",
   "mode": "report"
 }
@@ -161,6 +166,7 @@ description: "把仓库、系统或流程做成可交互架构图、代码诊断
   "type": "architecture",
   "candidate_path": ".archify/architecture-demo-20261201/candidate.json",
   "output_path": "docs/architecture.svg",
+  "workspace_root": "F:\\WebProjects\\my-app",
   "theme": "both"
 }
 ```

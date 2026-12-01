@@ -13,6 +13,8 @@
 
 Node 通过 `HIMIND_NODE_PATH`、`ARCHIFY_NODE`、插件内 `runtime/node/node.exe` 或 PATH 查找。浏览器可用 `ARCHIFY_CHROME` 指定。
 
+插件安装到 Agent 后，进程 cwd 是插件包目录，不是用户项目。所有工作区能力（render/export/analysis/artifact/library.reindex）都必须传 `workspace_root`，否则返回 `workspace_root is required`。直接命令行开发时可用 `ARCHIFY_WORKSPACE_ROOT` 作为回退。
+
 ## 能力
 
 - `archify.runtime.status`

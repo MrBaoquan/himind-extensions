@@ -27,7 +27,12 @@
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {}
+        "properties": {
+          "workspace_root": {
+            "type": "string",
+            "description": "当前工作区绝对路径；插件安装后必须传"
+          }
+        }
       },
       "risk_level": "read_only",
       "availability": "local",
@@ -128,6 +133,10 @@
               "showcase",
               "standard"
             ]
+          },
+          "workspace_root": {
+            "type": "string",
+            "description": "当前工作区绝对路径；插件安装后必须传"
           }
         },
         "required": [
@@ -195,6 +204,10 @@
           "project_name": {
             "type": "string",
             "description": "项目显示名；缺省用工作区目录名"
+          },
+          "workspace_root": {
+            "type": "string",
+            "description": "当前工作区绝对路径；插件安装后必须传"
           }
         },
         "required": [
@@ -263,6 +276,10 @@
           "project_name": {
             "type": "string",
             "description": "项目显示名；缺省用工作区目录名"
+          },
+          "workspace_root": {
+            "type": "string",
+            "description": "当前工作区绝对路径；插件安装后必须传"
           }
         },
         "required": [
@@ -343,6 +360,10 @@
           "project_name": {
             "type": "string",
             "description": "项目显示名；缺省用工作区目录名"
+          },
+          "workspace_root": {
+            "type": "string",
+            "description": "当前工作区绝对路径；插件安装后必须传"
           }
         }
       },
@@ -359,7 +380,7 @@
         "properties": {
           "workspace_root": {
             "type": "string",
-            "description": "必须与当前工作区一致"
+            "description": "当前工作区绝对路径；插件安装后必须传"
           },
           "family": {
             "type": "string",
@@ -397,6 +418,10 @@
           "browser_check": {
             "type": "boolean",
             "description": "是否同时执行真实浏览器检查"
+          },
+          "workspace_root": {
+            "type": "string",
+            "description": "当前工作区绝对路径；插件安装后必须传"
           }
         },
         "required": [
@@ -515,6 +540,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "workspace_root": {
+            "type": "string",
+            "description": "当前工作区绝对路径；插件安装后必须传"
           }
         }
       },
@@ -633,4 +662,3 @@
     ]
   }
 }
-

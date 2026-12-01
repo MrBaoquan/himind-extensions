@@ -16,9 +16,13 @@ func (s *Service) diagramValidate(request himindjsonrpc.Request) (any, *himindjs
 		CandidatePath string `json:"candidate_path"`
 		RepoRoot      string `json:"repo_root"`
 		Quality       string `json:"quality"`
+		WorkspaceRoot string `json:"workspace_root"`
 	}
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
+	}
+	if err := s.setWorkspace(input.WorkspaceRoot); err != nil {
+		return failure(err.Error(), []string{"Pass workspace_root as the current project directory."}), nil
 	}
 	entry, ok := findType(input.Type)
 	if !ok || entry.Family != "diagram" {
@@ -67,9 +71,13 @@ func (s *Service) diagramRender(request himindjsonrpc.Request) (any, *himindjson
 		BrowserCheck  string `json:"browser_check"`
 		ProjectID     string `json:"project_id"`
 		ProjectName   string `json:"project_name"`
+		WorkspaceRoot string `json:"workspace_root"`
 	}
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
+	}
+	if err := s.setWorkspace(input.WorkspaceRoot); err != nil {
+		return failure(err.Error(), []string{"Pass workspace_root as the current project directory."}), nil
 	}
 	entry, ok := findType(input.Type)
 	if !ok || entry.Family != "diagram" {
@@ -248,9 +256,13 @@ func (s *Service) diagramExport(request himindjsonrpc.Request) (any, *himindjson
 		Quality       string `json:"quality"`
 		ProjectID     string `json:"project_id"`
 		ProjectName   string `json:"project_name"`
+		WorkspaceRoot string `json:"workspace_root"`
 	}
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
+	}
+	if err := s.setWorkspace(input.WorkspaceRoot); err != nil {
+		return failure(err.Error(), []string{"Pass workspace_root as the current project directory."}), nil
 	}
 	entry, ok := findType(input.Type)
 	if !ok || entry.Family != "diagram" {
@@ -364,20 +376,24 @@ func (s *Service) diagramExport(request himindjsonrpc.Request) (any, *himindjson
 
 func (s *Service) analysisPrepare(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
 	var input struct {
-		RepoRoot    string `json:"repo_root"`
-		OutDir      string `json:"out_dir"`
-		Language    string `json:"language"`
-		Locale      string `json:"locale"`
-		Scope       string `json:"scope"`
-		Quality     string `json:"quality"`
-		Mode        string `json:"mode"`
-		IR          string `json:"ir"`
-		Baseline    string `json:"baseline"`
-		ProjectID   string `json:"project_id"`
-		ProjectName string `json:"project_name"`
+		RepoRoot      string `json:"repo_root"`
+		OutDir        string `json:"out_dir"`
+		Language      string `json:"language"`
+		Locale        string `json:"locale"`
+		Scope         string `json:"scope"`
+		Quality       string `json:"quality"`
+		Mode          string `json:"mode"`
+		IR            string `json:"ir"`
+		Baseline      string `json:"baseline"`
+		ProjectID     string `json:"project_id"`
+		ProjectName   string `json:"project_name"`
+		WorkspaceRoot string `json:"workspace_root"`
 	}
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
+	}
+	if err := s.setWorkspace(input.WorkspaceRoot); err != nil {
+		return failure(err.Error(), []string{"Pass workspace_root as the current project directory."}), nil
 	}
 	mode := strings.TrimSpace(input.Mode)
 	if mode == "" {

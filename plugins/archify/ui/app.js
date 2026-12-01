@@ -564,7 +564,10 @@
       setBusy(true);
       const added = await bridgeInvoke('archify.library.sources.update', { action: 'add', roots: [value] });
       if (!added || !added.ok) throw new Error((added && added.error) || '添加数据源失败');
-      const reindexed = await bridgeInvoke('archify.library.reindex', { roots: [value] });
+      const reindexed = await bridgeInvoke('archify.library.reindex', {
+        roots: [value],
+        workspace_root: state.workspaceRoot || undefined,
+      });
       if (!reindexed || !reindexed.ok) throw new Error((reindexed && reindexed.error) || '扫描失败');
       el('source-input').value = '';
       await load();
@@ -592,7 +595,10 @@
   async function rescanAll() {
     try {
       setBusy(true);
-      const result = await bridgeInvoke('archify.library.reindex', { roots: state.sources });
+      const result = await bridgeInvoke('archify.library.reindex', {
+        roots: state.sources,
+        workspace_root: state.workspaceRoot || undefined,
+      });
       if (!result || !result.ok) throw new Error((result && result.error) || '扫描失败');
       const summary = result.result || {};
       const missing = Array.isArray(summary.missing_roots) ? summary.missing_roots.length : 0;

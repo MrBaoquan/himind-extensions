@@ -14,10 +14,11 @@ import (
 
 // Service owns the plugin runtime and workspace for one JSON-RPC session.
 type Service struct {
-	PluginRoot    string
-	WorkspaceRoot string
-	DataRoot      string
-	Bundle        *runtime.Bundle
+	PluginRoot       string
+	WorkspaceRoot    string
+	WorkspaceFromEnv bool
+	DataRoot         string
+	Bundle           *runtime.Bundle
 }
 
 // NewService discovers the plugin root, workspace and runtime cache.
@@ -26,7 +27,7 @@ func NewService() (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	workspaceRoot, err := resolveWorkspaceRoot()
+	workspaceRoot, workspaceFromEnv, err := resolveWorkspaceRoot()
 	if err != nil {
 		return nil, err
 	}
@@ -39,18 +40,60 @@ func NewService() (*Service, error) {
 		return nil, err
 	}
 	return &Service{
-		PluginRoot:    pluginRoot,
-		WorkspaceRoot: workspaceRoot,
-		DataRoot:      dataRoot,
-		Bundle:        bundle,
+		PluginRoot:       pluginRoot,
+		WorkspaceRoot:    workspaceRoot,
+		WorkspaceFromEnv: workspaceFromEnv,
+		DataRoot:         dataRoot,
+		Bundle:           bundle,
 	}, nil
+}
+
+// setWorkspace applies an explicit workspace_root. When the plugin runs under
+// the Agent the process cwd is the plugin package, so cwd is never accepted as
+// an implicit workspace.
+func (s *Service) setWorkspace(input string) error {
+	if strings.TrimSpace(input) == "" {
+		if s.WorkspaceFromEnv {
+			return nil
+		}
+		return errors.New("workspace_root is required; pass the current workspace directory")
+	}
+	absolute, err := filepath.Abs(input)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(absolute)
+	if err != nil {
+		return fmt.Errorf("workspace_root does not exist: %w", err)
+	}
+	if !info.IsDir() {
+		return errors.New("workspace_root must be a directory")
+	}
+	s.WorkspaceRoot = absolute
+	return nil
+}
+
+// workspaceForStatus returns the workspace used in diagnostics, or an empty
+// string when the caller has not supplied one.
+func (s *Service) workspaceForStatus(input string) string {
+	if strings.TrimSpace(input) != "" {
+		if absolute, err := filepath.Abs(input); err == nil {
+			if info, statErr := os.Stat(absolute); statErr == nil && info.IsDir() {
+				return absolute
+			}
+		}
+	}
+	if s.WorkspaceFromEnv {
+		return s.WorkspaceRoot
+	}
+	return ""
 }
 
 // Handle routes one capability invocation.
 func (s *Service) Handle(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
 	switch request.Method {
 	case "archify.runtime.status":
-		return s.runtimeStatus(), nil
+		return s.runtimeStatus(request)
 	case "archify.catalog.list":
 		return CatalogFor(s.Bundle), nil
 	case "archify.spec.get":
@@ -84,16 +127,27 @@ func (s *Service) Handle(request himindjsonrpc.Request) (any, *himindjsonrpc.Err
 	}
 }
 
-func (s *Service) runtimeStatus() map[string]any {
-	status := s.Bundle.CollectStatus(s.WorkspaceRoot)
+func (s *Service) runtimeStatus(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
+	var input struct {
+		WorkspaceRoot string `json:"workspace_root"`
+	}
+	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
+		return nil, rpcError
+	}
+	workspace := s.workspaceForStatus(input.WorkspaceRoot)
+	status := s.Bundle.CollectStatus(workspace)
+	if workspace == "" {
+		status.Warnings = append(status.Warnings, "workspace_root was not provided; artifact operations will ask for it.")
+		status.NextSteps = append(status.NextSteps, "Pass workspace_root (the current project directory) when invoking workspace-scoped capabilities.")
+	}
 	return map[string]any{
 		"ok":            status.OK,
 		"status":        status.Status,
 		"runtime":       status,
 		"capabilities":  []string{"archify.runtime.status", "archify.catalog.list", "archify.spec.get", "archify.diagram.validate", "archify.diagram.render", "archify.diagram.export", "archify.analysis.prepare", "archify.artifact.list", "archify.artifact.check", "archify.library.list", "archify.library.open", "archify.library.remove", "archify.library.reindex", "archify.library.sources", "archify.library.sources.update"},
-		"workspace":     s.WorkspaceRoot,
+		"workspace":     workspace,
 		"runtime_ready": status.Tools["node"].Available,
-	}
+	}, nil
 }
 
 func (s *Service) specGet(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
@@ -127,10 +181,10 @@ func (s *Service) artifactList(request himindjsonrpc.Request) (any, *himindjsonr
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
 	}
-	workspace, err := s.workspaceFor(input.WorkspaceRoot)
-	if err != nil {
-		return failure(err.Error(), nil), nil
+	if err := s.setWorkspace(input.WorkspaceRoot); err != nil {
+		return failure(err.Error(), []string{"Pass workspace_root as the current project directory."}), nil
 	}
+	workspace := s.WorkspaceRoot
 	items, err := ListArtifacts(workspace, input.Family, input.Limit)
 	if err != nil {
 		return failure("list artifacts: "+err.Error(), nil), nil
@@ -145,11 +199,15 @@ func (s *Service) artifactList(request himindjsonrpc.Request) (any, *himindjsonr
 
 func (s *Service) artifactCheck(request himindjsonrpc.Request) (any, *himindjsonrpc.Error) {
 	var input struct {
-		ArtifactPath string `json:"artifact_path"`
-		BrowserCheck bool   `json:"browser_check"`
+		ArtifactPath  string `json:"artifact_path"`
+		BrowserCheck  bool   `json:"browser_check"`
+		WorkspaceRoot string `json:"workspace_root"`
 	}
 	if rpcError := himindjsonrpc.DecodeParams(request, &input); rpcError != nil {
 		return nil, rpcError
+	}
+	if err := s.setWorkspace(input.WorkspaceRoot); err != nil {
+		return failure(err.Error(), []string{"Pass workspace_root as the current project directory."}), nil
 	}
 	target, err := ResolveWorkspacePath(s.WorkspaceRoot, input.ArtifactPath, true)
 	if err != nil {
@@ -220,20 +278,6 @@ func (s *Service) prepare(browserRequired bool) (Runner, runtime.Status, error) 
 		runner.BrowserPath = status.Tools["browser"].Path
 	}
 	return runner, status, nil
-}
-
-func (s *Service) workspaceFor(input string) (string, error) {
-	if strings.TrimSpace(input) == "" {
-		return s.WorkspaceRoot, nil
-	}
-	candidate, err := filepath.Abs(input)
-	if err != nil {
-		return "", err
-	}
-	if !strings.EqualFold(filepath.Clean(candidate), filepath.Clean(s.WorkspaceRoot)) {
-		return "", errors.New("workspace_root must match the current workspace")
-	}
-	return s.WorkspaceRoot, nil
 }
 
 func (s *Service) resolveRepoRoot(input string) (string, error) {
@@ -335,13 +379,15 @@ func resolvePluginRoot() (string, error) {
 	return "", errors.New("cannot locate the Archify plugin root; set ARCHIFY_PLUGIN_ROOT")
 }
 
-func resolveWorkspaceRoot() (string, error) {
+func resolveWorkspaceRoot() (string, bool, error) {
 	for _, key := range []string{"ARCHIFY_WORKSPACE_ROOT", "HIMIND_WORKSPACE_ROOT"} {
 		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
-			return filepath.Abs(value)
+			absolute, err := filepath.Abs(value)
+			return absolute, true, err
 		}
 	}
-	return os.Getwd()
+	working, err := os.Getwd()
+	return working, false, err
 }
 
 func resolveDataRoot() (string, error) {
