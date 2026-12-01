@@ -261,14 +261,16 @@ func blocked(message string, status runtime.Status, err error) map[string]any {
 
 func runFailure(result RunResult, parseErr error) map[string]any {
 	message := "Archify CLI failed"
-	if parseErr != nil {
+	if result.Err != nil {
+		message = result.Err.Error()
+	} else if parseErr != nil {
 		message = parseErr.Error()
 	}
 	detail := strings.TrimSpace(result.Stderr)
 	if detail == "" {
 		detail = strings.TrimSpace(result.Stdout)
 	}
-	return map[string]any{
+	response := map[string]any{
 		"ok":          false,
 		"status":      "error",
 		"error":       message,
@@ -276,6 +278,20 @@ func runFailure(result RunResult, parseErr error) map[string]any {
 		"stderr":      truncate(detail, 4000),
 		"duration_ms": result.Duration.Milliseconds(),
 	}
+	if parseErr != nil {
+		response["parse_error"] = parseErr.Error()
+	}
+	if result.Err != nil {
+		response["detail"] = result.Err.Error()
+		if strings.Contains(strings.ToLower(result.Err.Error()), "timed out") {
+			response["timed_out"] = true
+			response["next_steps"] = []string{
+				"Reduce the analysis scope or retry with a shorter path.",
+				"Rust analysis compiles Archify's helper on first use; pre-warm it or allow a longer timeout.",
+			}
+		}
+	}
+	return response
 }
 
 func truncate(value string, limit int) string {
