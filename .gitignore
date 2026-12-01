@@ -12,6 +12,8 @@ extension-lock.json
 checksums.sha256
 
 # Local state
+# Archify 的图和分析产物由工作区会话生成，不属于扩展源码。
+.archify/
 # Agent 在工作区生成的媒体、下载任务和临时状态，不属于扩展源码。
 /.himind-data/
 /.himind-downloads/

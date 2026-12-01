@@ -1,0 +1,10 @@
+{
+  "upstream_version": "3.3.3",
+  "source_repository": "https://github.com/tt-a1i/archify",
+  "source_commit": "601d044fcdd86d034e8af0f22807d086e10f3b82",
+  "archive": "archify-3.3.3.zip",
+  "sha256": "2a03c40b9038e40108b92afa551c4934e5dd395aa27f0556d01223eb367ba4c3",
+  "license": "Apache-2.0",
+  "node_minimum": "18",
+  "extracted_bytes": 22607316
+}

@@ -1,0 +1,435 @@
+{
+  "id": "com.himind.archify",
+  "name": "架构图与诊断",
+  "author": "马宝全",
+  "categories": [
+    "software-engineering"
+  ],
+  "description": "把仓库或系统描述渲染成可交互架构图、SVG 和代码诊断。",
+  "icon": "assets/icon.png",
+  "release_notes": "首个版本：接入 Archify 3.3.3，提供 10 类图、SVG 导出、代码分析和产物索引。",
+  "version": "0.1.0",
+  "entry": "bin/archify.exe",
+  "runtime": "process-jsonrpc-stdio",
+  "platforms": [
+    "windows-x64"
+  ],
+  "min_agent_version": "0.3.47",
+  "governance": "optional",
+  "distribution_targets": [
+    "workbench",
+    "github"
+  ],
+  "capabilities": [
+    {
+      "id": "archify.runtime.status",
+      "description": "检查 Node、浏览器、Go、Cargo 与内置运行时是否就绪",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "archify.catalog.list",
+      "description": "列出 10 类图、讲解页、Story、PR 与分析等产物类型",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "archify.spec.get",
+      "description": "按类型返回 schema、官方示例和参考文档摘要",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "architecture",
+              "workflow",
+              "sequence",
+              "dataflow",
+              "lifecycle",
+              "erd",
+              "tree",
+              "class",
+              "timeline",
+              "waterfall",
+              "explainer",
+              "story",
+              "pr"
+            ]
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "schema",
+              "example",
+              "reference",
+              "all"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "description": "references/ 下的文档名，例如 authoring-defaults.md"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "archify.diagram.validate",
+      "description": "校验候选图定义并返回可修复的诊断",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "architecture",
+              "workflow",
+              "sequence",
+              "dataflow",
+              "lifecycle",
+              "erd",
+              "tree",
+              "class",
+              "timeline",
+              "waterfall"
+            ]
+          },
+          "candidate_path": {
+            "type": "string",
+            "description": "工作区内的候选 JSON 路径"
+          },
+          "repo_root": {
+            "type": "string",
+            "description": "工作区内的仓库根目录，用于源码证据"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "showcase",
+              "standard"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "candidate_path"
+        ]
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 120
+    },
+    {
+      "id": "archify.diagram.render",
+      "description": "渲染并交付一张通过自动校验的交互 HTML 图",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "architecture",
+              "workflow",
+              "sequence",
+              "dataflow",
+              "lifecycle",
+              "erd",
+              "tree",
+              "class",
+              "timeline",
+              "waterfall"
+            ]
+          },
+          "candidate_path": {
+            "type": "string",
+            "description": "工作区内的候选 JSON 路径"
+          },
+          "output_path": {
+            "type": "string",
+            "description": ".archify/ 下的 HTML 输出路径"
+          },
+          "repo_root": {
+            "type": "string",
+            "description": "工作区内的仓库根目录，用于源码证据"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "showcase",
+              "standard"
+            ]
+          },
+          "browser_check": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "on",
+              "off"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "candidate_path",
+          "output_path"
+        ]
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 240
+    },
+    {
+      "id": "archify.diagram.export",
+      "description": "导出明暗双主题 SVG",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "architecture",
+              "workflow",
+              "sequence",
+              "dataflow",
+              "lifecycle",
+              "erd",
+              "tree",
+              "class",
+              "timeline",
+              "waterfall"
+            ]
+          },
+          "candidate_path": {
+            "type": "string",
+            "description": "工作区内的候选 JSON 路径"
+          },
+          "output_path": {
+            "type": "string",
+            "description": "工作区内的 SVG 路径或文件名主干"
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "both",
+              "light",
+              "dark"
+            ]
+          },
+          "repo_root": {
+            "type": "string",
+            "description": "工作区内的仓库根目录"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "showcase",
+              "standard"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "candidate_path",
+          "output_path"
+        ]
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 180
+    },
+    {
+      "id": "archify.analysis.prepare",
+      "description": "分析仓库结构、耦合、复杂度和依赖问题",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_root": {
+            "type": "string",
+            "description": "工作区内的仓库根目录，默认当前工作区"
+          },
+          "out_dir": {
+            "type": "string",
+            "description": ".archify/ 下的分析输出目录"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "ts",
+              "py",
+              "java",
+              "go",
+              "rust",
+              "c",
+              "cpp"
+            ]
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "zh-CN",
+              "en"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "description": "仓库内相对子目录"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "showcase",
+              "standard"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "report",
+              "findings"
+            ]
+          },
+          "ir": {
+            "type": "string",
+            "description": "已有的架构候选 JSON，用于对齐边界"
+          },
+          "baseline": {
+            "type": "string",
+            "description": "已有基线 JSON，用于只报告新增问题"
+          }
+        }
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 900
+    },
+    {
+      "id": "archify.artifact.list",
+      "description": "列出工作区内已生成的 Archify 产物",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workspace_root": {
+            "type": "string",
+            "description": "必须与当前工作区一致"
+          },
+          "family": {
+            "type": "string",
+            "enum": [
+              "diagram",
+              "analysis",
+              "explainer",
+              "story",
+              "pr",
+              "compare"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        }
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "archify.artifact.check",
+      "description": "对已有 HTML 产物重新执行完整性检查",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifact_path": {
+            "type": "string",
+            "description": "工作区内的 HTML 产物路径"
+          },
+          "browser_check": {
+            "type": "boolean",
+            "description": "是否同时执行真实浏览器检查"
+          }
+        },
+        "required": [
+          "artifact_path"
+        ]
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 180
+    }
+  ],
+  "permissions": [
+    "filesystem.workspace.read",
+    "filesystem.workspace.write",
+    "process.node",
+    "process.go"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "archify.runtime.status",
+        "title": "检查运行时"
+      },
+      {
+        "id": "archify.catalog.list",
+        "title": "查看图类型"
+      },
+      {
+        "id": "archify.spec.get",
+        "title": "读取图规范"
+      },
+      {
+        "id": "archify.diagram.validate",
+        "title": "校验图定义"
+      },
+      {
+        "id": "archify.diagram.render",
+        "title": "渲染图"
+      },
+      {
+        "id": "archify.diagram.export",
+        "title": "导出 SVG"
+      },
+      {
+        "id": "archify.analysis.prepare",
+        "title": "分析代码结构"
+      },
+      {
+        "id": "archify.artifact.list",
+        "title": "查看产物"
+      },
+      {
+        "id": "archify.artifact.check",
+        "title": "检查产物"
+      }
+    ],
+    "views": []
+  }
+}
+

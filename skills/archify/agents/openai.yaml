@@ -1,0 +1,4 @@
+interface:
+  display_name: "架构图与诊断"
+  short_description: "把仓库画成可交互架构图并给出代码诊断"
+  default_prompt: "使用 $archify 先检查运行时，再选图类型、取证、读取 schema，写出候选 JSON 并调用 archify.diagram.render；交付 HTML 链接和两条关键结论。"
