@@ -8,8 +8,8 @@
     "audio-sound"
   ],
   "description": "对图片、视频与音频做确定性处理与测量：图片批量转换、视频转换、图片转视频、媒体参数分析、抽帧拼图与响度曲线。",
-  "release_notes": "新增像素裁剪、直角旋转和水平垂直翻转，图片处理支持奇数像素尺寸，原图保持不变。",
-  "version": "2.4.0",
+  "release_notes": "优先使用 Agent 统一注入的 ffmpeg/ffprobe，并声明运行环境；未注入时仍按插件包内置、插件数据目录、PATH 依次回退。",
+  "version": "2.4.1",
   "entry": "bin/media-toolkit.exe",
   "runtime": "process-jsonrpc-stdio",
   "platforms": [
@@ -17,6 +17,20 @@
   ],
   "min_agent_version": "0.3.47",
   "governance": "optional",
+  "environment": [
+    {
+      "id": "ffmpeg",
+      "constraint": ">=6",
+      "required": false,
+      "fallback": "degrade"
+    },
+    {
+      "id": "ffprobe",
+      "constraint": ">=6",
+      "required": false,
+      "fallback": "degrade"
+    }
+  ],
   "distribution_targets": [
     "workbench",
     "github"
