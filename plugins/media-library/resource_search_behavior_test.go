@@ -13,6 +13,11 @@ func TestSearchPrefersTitleAndTagMatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, id := range []string{"rank-lib", "filter-lib", "cn-lib"} {
+		if _, err := db.Exec(`INSERT OR IGNORE INTO libraries(id,name,backend_type,root_uri,created_at,updated_at) VALUES(?,?,'local',?,?,?)`, id, id, t.TempDir(), nowRFC3339(), nowRFC3339()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	tx, err := db.Begin()
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +55,11 @@ func TestSearchFiltersBeforeLimitAndCursorPagination(t *testing.T) {
 	db, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, id := range []string{"rank-lib", "filter-lib", "cn-lib"} {
+		if _, err := db.Exec(`INSERT OR IGNORE INTO libraries(id,name,backend_type,root_uri,created_at,updated_at) VALUES(?,?,'local',?,?,?)`, id, id, t.TempDir(), nowRFC3339(), nowRFC3339()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	tx, err := db.Begin()
 	if err != nil {
@@ -118,6 +128,9 @@ func TestShortChineseSearchFindsSubstring(t *testing.T) {
 	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
 	db, err := openLibraryDB()
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO libraries(id,name,backend_type,root_uri,created_at,updated_at) VALUES('cn-lib','Chinese','local',?,?,?)`, t.TempDir(), nowRFC3339(), nowRFC3339()); err != nil {
 		t.Fatal(err)
 	}
 	tx, _ := db.Begin()

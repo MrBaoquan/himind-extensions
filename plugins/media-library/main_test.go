@@ -43,8 +43,8 @@ func TestProviderListReportsConfiguration(t *testing.T) {
 		t.Fatalf("unexpected error: %s", rpcError.Message)
 	}
 	providers := decode(t, result)["providers"].([]any)
-	if len(providers) != 4 {
-		t.Fatalf("expected 4 providers, got %d", len(providers))
+	if len(providers) != 5 {
+		t.Fatalf("expected 5 providers, got %d", len(providers))
 	}
 	configured := map[string]bool{}
 	for _, entry := range providers {
@@ -56,6 +56,9 @@ func TestProviderListReportsConfiguration(t *testing.T) {
 	}
 	if configured["pexels"] {
 		t.Fatalf("pexels should stay unconfigured without a key")
+	}
+	if !configured["openverse"] {
+		t.Fatalf("openverse should be available without credentials")
 	}
 }
 
@@ -413,7 +416,11 @@ func TestLocalLibrarySourceScanAdoptAndSearch(t *testing.T) {
 	if !strings.HasPrefix(asset["local_path"].(string), filepath.Join(libraryRoot, "assets")) {
 		t.Fatalf("asset escaped library: %s", asset["local_path"])
 	}
-	eventPath := filepath.Join(libraryRoot, ".himind-media", "catalog", "users", "tester.jsonl")
+	eventPaths, globErr := filepath.Glob(filepath.Join(libraryRoot, ".himind-media", "catalog", "platform-events", "*.json"))
+	if globErr != nil || len(eventPaths) != 1 {
+		t.Fatalf("portable event missing: %v %v", eventPaths, globErr)
+	}
+	eventPath := eventPaths[0]
 	if _, err := os.Stat(eventPath); err != nil {
 		t.Fatalf("catalog event missing: %v", err)
 	}
@@ -492,7 +499,11 @@ func TestOnlineAssetAdoptionRecordsLicenseAndDeduplicates(t *testing.T) {
 	if len(decode(t, adopted)["saved"].([]any)) != 1 {
 		t.Fatal("expected online asset to be adopted")
 	}
-	events, err := os.ReadFile(filepath.Join(libraryRoot, ".himind-media", "catalog", "users", "tester.jsonl"))
+	eventPaths, globErr := filepath.Glob(filepath.Join(libraryRoot, ".himind-media", "catalog", "platform-events", "*.json"))
+	if globErr != nil || len(eventPaths) != 1 {
+		t.Fatalf("portable event missing: %v %v", eventPaths, globErr)
+	}
+	events, err := os.ReadFile(eventPaths[0])
 	if err != nil {
 		t.Fatal(err)
 	}

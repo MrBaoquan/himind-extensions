@@ -71,6 +71,7 @@ type searchInput struct {
 	Orientation        string   `json:"orientation"`
 	MinWidth           int      `json:"min_width"`
 	MinDurationSeconds float64  `json:"min_duration_seconds"`
+	AudioType          string   `json:"audio_type"`
 }
 
 type providerOutcome struct {
@@ -102,6 +103,30 @@ type fetchInput struct {
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--analysis-worker" {
+		if err := runMediaAnalysisWorker(os.Args[2]); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 3 && os.Args[1] == "--backup-worker" {
+		if err := runMediaBackupWorker(os.Args[2]); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 3 && os.Args[1] == "--transfer-worker" {
+		if _, err := mediaTransferOperation("copy", mediaTransferInput{JobID: os.Args[2]}); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 3 && os.Args[1] == "--ingest-worker" {
+		if err := runMediaIngestWorker(os.Args[2]); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--acquisition-worker" {
 		if err := runAcquisitionWorker(os.Args[2]); err != nil {
 			fmt.Fprintln(os.Stderr, "采集任务已停止，请查看任务状态")
@@ -138,6 +163,109 @@ func handle(request jsonrpc.Request) (any, *jsonrpc.Error) {
 	// ADR 0119 改名前的旧 ID 仍接受，避免已打开的旧界面或既有工作流直接报未知能力。
 	request.Method = legacyCapabilityID(request.Method)
 	switch request.Method {
+	case "media-library.conversation.context":
+		return libraryConversationContext(request)
+	case "media-library.maintenance.list":
+		return rpcResult(mediaMaintenanceJobs())
+	case "media-library.segment.record", "media-library.segment.search":
+		var in mediaSegmentInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		return rpcResult(mediaSegmentOperation(strings.HasSuffix(request.Method, ".record"), in))
+	case "media-library.analysis.start", "media-library.analysis.status", "media-library.analysis.coverage", "media-library.analysis.library.start", "media-library.analysis.retry":
+		var in mediaAnalysisInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		if strings.HasSuffix(request.Method, ".library.start") {
+			return rpcResult(startLibraryAnalysis(in))
+		}
+		if strings.HasSuffix(request.Method, ".retry") {
+			return rpcResult(retryMediaAnalysis(in.JobID))
+		}
+		if strings.HasSuffix(request.Method, ".start") {
+			return rpcResult(startMediaAnalysis(in))
+		}
+		if strings.HasSuffix(request.Method, ".coverage") {
+			return rpcResult(mediaAnalysisCoverage(in.LibraryID))
+		}
+		return rpcResult(mediaAnalysisStatus(in.JobID))
+	case "media-library.backup.status", "media-library.backup.retry":
+		var in struct {
+			JobID string `json:"job_id"`
+		}
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		return rpcResult(mediaBackupJobStatus(in.JobID, strings.HasSuffix(request.Method, ".retry")))
+	case "media-library.transfer.plan", "media-library.transfer.copy", "media-library.transfer.status", "media-library.transfer.switch", "media-library.transfer.rollback":
+		var in mediaTransferInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		action := strings.TrimPrefix(request.Method, "media-library.transfer.")
+		if action == "plan" {
+			return rpcResult(planMediaTransfer(in))
+		}
+		if action == "copy" {
+			return rpcResult(startMediaTransferCopy(in))
+		}
+		return rpcResult(mediaTransferOperation(action, in))
+	case "media-library.backup.plan", "media-library.backup.create", "media-library.backup.verify", "media-library.backup.restore":
+		var in mediaBackupInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		switch strings.TrimPrefix(request.Method, "media-library.backup.") {
+		case "plan":
+			return rpcResult(mediaBackupPlan(in))
+		default:
+			return rpcResult(startMediaBackupJob(strings.TrimPrefix(request.Method, "media-library.backup."), in))
+		}
+	case "media-library.asset.materialize":
+		var in materializeInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		return rpcResult(materializeMediaAsset(in))
+	case "media-library.asset.usage.record":
+		var in assetUseInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		return rpcResult(recordMediaAssetUse(in))
+	case "media-library.asset.verify":
+		var in assetAccessInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		return rpcResult(verifyMediaAsset(in))
+	case "media-library.contract.describe":
+		return map[string]any{"schema": "himind.media-contract.v1", "asset_ref": "himind.media-asset-ref.v1", "storage_layout": "readable-batch-v1", "single_writer": true, "materialize_mode": "copy", "online_fetch_unchanged": true, "manifest_authentication": "caller_asserted", "semantic_search": false, "search": "exact_revision_bound_keyset", "segments": "versioned_text_and_representative_point_bbox", "analysis": "local_probe_optional_720p_proxy", "backup": "formal_catalog_originals_attachments", "backup_exclusions": []string{"proxy_payloads", "editable_workbench_projects", "credentials", "active_jobs"}, "restore": "detached_read_only_catalog", "transfer": "local_copy_verify_switch_rollback_keep_source", "transfer_resume": "verified_files_reused; changed_catalog_requires_new_plan"}, nil
+	case "media-library.asset.get", "media-library.asset.resolve":
+		var in assetAccessInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		if request.Method == "media-library.asset.get" {
+			return rpcResult(getMediaAsset(in))
+		}
+		return rpcResult(resolveMediaAsset(in))
+	case "media-library.ingest.start":
+		var in mediaIngestInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		return rpcResult(startMediaIngest(in))
+	case "media-library.ingest.status", "media-library.ingest.retry", "media-library.ingest.cancel":
+		var in struct {
+			JobID string `json:"job_id"`
+		}
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		return rpcResult(mediaIngestOperation(strings.TrimPrefix(request.Method, "media-library.ingest."), in.JobID))
 	case "media-library.image.open", "media-library.image.get", "media-library.image.apply", "media-library.image.preview", "media-library.image.adopt", "media-library.image.generate":
 		var in imageEditInput
 		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
@@ -473,6 +601,12 @@ func handle(request jsonrpc.Request) (any, *jsonrpc.Error) {
 			return nil, rpcError
 		}
 		return rpcResult(scanSourceBatch(in))
+	case "media-library.music.recommend":
+		var in musicRecommendInput
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		return rpcResult(recommendMusic(in))
 	case "media-library.asset.search":
 		var in resourceSearchInput
 		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
@@ -667,7 +801,7 @@ func listProviders() (any, error) {
 			Requirement:  item.Requirement(),
 		}
 		if item.CredentialID() == "" {
-			status.Configured = strings.TrimSpace(os.Getenv("HIMIND_MEDIA_LIBRARY_FAKE")) == "1"
+			status.Configured = item.ID() != "fake" || strings.TrimSpace(os.Getenv("HIMIND_MEDIA_LIBRARY_FAKE")) == "1"
 			if status.Configured {
 				status.State = "configured"
 			} else {
@@ -693,6 +827,9 @@ func search(in searchInput) (any, error) {
 	query := cleanText(in.Query)
 	if query == "" {
 		return nil, fmt.Errorf("请先给出检索关键词")
+	}
+	if in.AudioType != "" && in.AudioType != "music" && in.AudioType != "sfx" {
+		return nil, fmt.Errorf("audio_type 必须是 music 或 sfx")
 	}
 	for _, kind := range in.Kinds {
 		if kind != "image" && kind != "video" && kind != "audio" {
@@ -729,7 +866,7 @@ func search(in searchInput) (any, error) {
 			outcome := providerOutcome{ID: provider.ID(), Name: provider.Name(), Items: []assetItem{}}
 			var credential map[string]string
 			if provider.CredentialID() == "" {
-				if strings.TrimSpace(os.Getenv("HIMIND_MEDIA_LIBRARY_FAKE")) != "1" {
+				if provider.ID() == "fake" && strings.TrimSpace(os.Getenv("HIMIND_MEDIA_LIBRARY_FAKE")) != "1" {
 					outcome.Status = "skipped"
 					outcome.Error = "离线样例来源未启用"
 					outcomes[slot] = outcome
@@ -757,6 +894,7 @@ func search(in searchInput) (any, error) {
 				Orientation: in.Orientation,
 				MinWidth:    in.MinWidth,
 				MinDuration: in.MinDurationSeconds,
+				AudioType:   in.AudioType,
 			})
 			if err != nil {
 				outcome.Status = "failed"

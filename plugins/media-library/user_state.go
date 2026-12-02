@@ -15,9 +15,12 @@ import (
 // JSONL 是追加式事件，DB 是物化视图；读取以 DB 为准，重建可在后续版本补。
 
 type tagsInput struct {
-	AssetID string   `json:"asset_id"`
-	Tags    []string `json:"tags"`
+	AssetID   string   `json:"asset_id"`
+	Tags      []string `json:"tags"`
+	Preferred *bool    `json:"preferred,omitempty"`
 }
+
+const editingPriorityTag = "剪辑优先"
 
 type ratingInput struct {
 	AssetID string `json:"asset_id"`
@@ -117,35 +120,66 @@ func setAssetTags(in tagsInput) (any, error) {
 		return nil, err
 	}
 	defer db.Close()
-	var assetKey, name, kind, relativePath, updatedAt string
-	if err := db.QueryRow(`SELECT COALESCE(volume_id,'')||'/'||COALESCE(file_id,''),name,kind,relative_path,updated_at
-		FROM candidates WHERE id=?`, assetID).Scan(&assetKey, &name, &kind, &relativePath, &updatedAt); err != nil {
-		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("资产不存在")
-		}
-		return nil, err
-	}
-	encoded, _ := json.Marshal(tags)
 	tx, err := db.Begin()
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
+	var assetKey, name, kind, relativePath, updatedAt string
+	err = tx.QueryRow(`SELECT COALESCE(volume_id,'')||'/'||COALESCE(file_id,''),name,kind,relative_path,updated_at
+		FROM candidates WHERE id=?`, assetID).Scan(&assetKey, &name, &kind, &relativePath, &updatedAt)
+	candidate := err == nil
+	if err == sql.ErrNoRows && in.Preferred != nil {
+		err = tx.QueryRow(`SELECT li.id FROM library_items li JOIN libraries l ON l.id=li.library_id
+			WHERE li.id=? AND li.deleted_at='' AND l.status='active'`, assetID).Scan(&assetKey)
+	}
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("资产不存在")
+		}
+		return nil, err
+	}
+	if in.Preferred != nil {
+		var oldTags string
+		if err := tx.QueryRow(`SELECT COALESCE(
+			(SELECT tags_json FROM user_asset_state WHERE asset_id=?),
+			(SELECT json_extract(metadata_json,'$.tags') FROM library_items WHERE id=?),'[]')`, assetID, assetID).Scan(&oldTags); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(oldTags), &tags); err != nil {
+			return nil, err
+		}
+		updated := []string{}
+		for _, tag := range tags {
+			if tag != editingPriorityTag {
+				updated = append(updated, tag)
+			}
+		}
+		if *in.Preferred {
+			updated = append(updated, editingPriorityTag)
+		}
+		tags = updated
+	}
+	encoded, _ := json.Marshal(tags)
 	if _, err := tx.Exec(`INSERT INTO user_asset_state(asset_id,asset_key,tags_json,updated_at) VALUES(?,?,?,?)
 		ON CONFLICT(asset_id) DO UPDATE SET asset_key=excluded.asset_key,tags_json=excluded.tags_json,updated_at=excluded.updated_at`,
 		assetID, assetKey, string(encoded), nowRFC3339()); err != nil {
 		return nil, err
 	}
-	if err := replaceSearchDocument(tx, searchDocument{
-		EntryType: "candidate", EntryID: assetID, Kind: kind, UpdatedAt: updatedAt,
-		Title: name, Filename: name, Path: relativePath, Tags: strings.Join(tags, " "),
-	}); err != nil {
-		return nil, err
+	if candidate {
+		if err := replaceSearchDocument(tx, searchDocument{
+			EntryType: "candidate", EntryID: assetID, Kind: kind, UpdatedAt: updatedAt,
+			Title: name, Filename: name, Path: relativePath, Tags: strings.Join(tags, " "),
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	_ = appendUserEvent(db, assetID, "tags.set", tags, nil, nil)
+	if candidate {
+		_ = appendUserEvent(db, assetID, "tags.set", tags, nil, nil)
+	}
 	return loadUserState(db, assetID)
 }
 

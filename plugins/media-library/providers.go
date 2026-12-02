@@ -18,10 +18,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/MrBaoquan/himind-extensions/internal/mediadownload"
 )
 
 // httpClient 是来源检索共用的客户端；单次检索另有超时上下文控制总时长。
-var httpClient = &http.Client{Timeout: 20 * time.Second}
+var httpClient = mediadownload.NewDesktopHTTPClient(20 * time.Second)
+var desktopAdoptionClient = mediadownload.NewDesktopHTTPClient(downloadTimeout)
 
 // assetItem 是跨来源统一的素材形状。视图和落盘都只认这一份字段。
 type assetItem struct {
@@ -31,6 +34,7 @@ type assetItem struct {
 	Title           string   `json:"title"`
 	Author          string   `json:"author"`
 	License         string   `json:"license"`
+	LicenseURL      string   `json:"license_url,omitempty"`
 	SourceURL       string   `json:"source_url"`
 	PreviewURL      string   `json:"preview_url"`
 	DownloadURL     string   `json:"download_url"`
@@ -49,6 +53,7 @@ type searchQuery struct {
 	Orientation string
 	MinWidth    int
 	MinDuration float64
+	AudioType   string
 }
 
 type mediaProvider interface {
@@ -66,6 +71,7 @@ func providerRegistry() []mediaProvider {
 		newPexelsProvider(),
 		newUnsplashProvider(),
 		newFreesoundProvider(),
+		openverseAudioProvider{},
 		newFakeProvider(),
 	}
 }

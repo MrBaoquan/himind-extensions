@@ -19,9 +19,32 @@ func TestAIJobRefRoundTrip(t *testing.T) {
 	}); rpcError != nil {
 		t.Fatalf("scan: %s", rpcError.Message)
 	}
+	db, err := openLibraryDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE ai_job_state (
+		selection_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, profile TEXT NOT NULL,
+		service TEXT NOT NULL, created_at TEXT NOT NULL
+	);
+	INSERT INTO ai_job_state VALUES('legacy','old-job','fast','custom:old','2026-01-01T00:00:00Z');`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, rpcError := call(t, "media-library.ai.job.get", map[string]any{"selection_id": "legacy"})
+	if rpcError != nil {
+		t.Fatalf("read old job: %s", rpcError.Message)
+	}
+	if old := decode(t, legacy); old["job_id"] != "old-job" || old["service"] != "custom:old" || old["model"] != "" {
+		t.Fatalf("migration lost the old job: %#v", old)
+	}
+	if _, rpcError := call(t, "media-library.ai.job.clear", map[string]any{"selection_id": "legacy"}); rpcError != nil {
+		t.Fatalf("clear old ref: %s", rpcError.Message)
+	}
 	if _, rpcError := call(t, "media-library.ai.job.set", map[string]any{
 		"selection_id": "sel-test", "job_id": "vision-1-abcd1234",
-		"profile": "fast", "service": "custom:test",
+		"profile": "fast", "service": "custom:test", "model": "vision-test",
 	}); rpcError != nil {
 		t.Fatalf("set ref: %s", rpcError.Message)
 	}
@@ -30,7 +53,7 @@ func TestAIJobRefRoundTrip(t *testing.T) {
 		t.Fatalf("get ref: %s", rpcError.Message)
 	}
 	payload := decode(t, found)
-	if payload["found"] != true || payload["job_id"] != "vision-1-abcd1234" || payload["profile"] != "fast" {
+	if payload["found"] != true || payload["job_id"] != "vision-1-abcd1234" || payload["profile"] != "fast" || payload["model"] != "vision-test" {
 		t.Fatalf("unexpected ref: %#v", payload)
 	}
 	list, rpcError := call(t, "media-library.ai.job.list", map[string]any{})

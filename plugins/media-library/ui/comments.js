@@ -15,12 +15,16 @@
     let items = [], sampleID = '', cursor = '', observed = '', loaded = 0, mode = '', stored = null;
     function status(message, error) { el('comments-status').textContent = message; el('comments-status').classList.toggle('is-error', Boolean(error)); }
     function controls() {
+      el('comments-actions').hidden = !supported;
       el('comments-refresh').disabled = busy || !supported;
       el('comments-cancel').hidden = !busy;
+      el('comments-save').hidden = !sampleID || !items.length;
       el('comments-save').disabled = busy || saving || !sampleID || !items.length;
+      el('comments-snapshot').hidden = !stored;
       el('comments-snapshot').disabled = busy || !stored;
       el('comments-more').hidden = !cursor;
       el('comments-more').disabled = busy;
+      el('comments-sort-field').hidden = !items.length;
       el('comments-sort').disabled = busy || !items.length;
       el('comments-body').setAttribute('aria-busy', String(busy));
     }
@@ -58,7 +62,7 @@
     }
     async function activate() {
       if (initialized) return; initialized = true;
-      if (!supported) { status('评论暂支持有抖音来源的视频与音频。'); return; }
+      if (!supported) { status('这条素材没有可查看的来源评论。'); return; }
       const token = generation;
       let checked = false;
       busy = true; status('正在查找已保存的评论快照…'); controls();
@@ -73,7 +77,7 @@
         // An unlinked local asset is a supported empty state, not a login loop.
         status(describe(error), true);
       } finally { if (token === generation) { busy = false; controls(); } }
-      if (token === generation && supported && checked && !stored) await read(false);
+      if (token === generation && supported && checked && !stored) status('可从官网读取评论。');
     }
     async function save() {
       if (saving || busy || !sampleID) return;
@@ -90,7 +94,7 @@
       close(); reference = item.source_url ? {url:item.source_url} : {item_id:item.id || ''};
       supported = item.source_url ? /^https:\/\/(?:www\.)?douyin\.com\/(?:video\/\d+|\?[^#]*modal_id=\d+)/.test(item.source_url) : item.entry_type === 'library';
       initialized=false; items=[]; sampleID=''; cursor=''; observed=''; loaded=0; mode=''; stored=null;
-      el('comments-sort').value='official'; status(supported ? '打开评论后按需读取。' : '评论暂支持有抖音来源的视频与音频。'); render();
+      el('comments-sort').value='official'; status(supported ? '可从官网读取评论。' : '这条素材没有可查看的来源评论。'); render();
     }
     el('comments-refresh').addEventListener('click', () => { void read(false); });
     el('comments-cancel').addEventListener('click', () => { void cancel(); });

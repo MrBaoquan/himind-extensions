@@ -36,7 +36,8 @@ func aiTokensForUSD(budget float64) int64 {
 
 type aiBudgetInput struct {
 	// 已缓存且完成打标的组数，用于估算本次作业花费。
-	PlannedCalls int `json:"planned_calls"`
+	PlannedCalls int  `json:"planned_calls"`
+	TokenOnly    bool `json:"token_only"`
 }
 
 type aiBudget struct {
@@ -108,6 +109,20 @@ func aiBudgetSummary(in aiBudgetInput) (any, error) {
 	budget, err := loadAIBudget(in)
 	if err != nil {
 		return nil, err
+	}
+	if in.TokenOnly {
+		// Preserve the prior token ceilings without estimating charges for an arbitrary service.
+		reason := ""
+		if !budget.allow {
+			reason = "本次预计用量超过可用 token 额度，请缩小范围。"
+		}
+		return map[string]any{
+			"price_state":            "unknown",
+			"planned":                map[string]any{"calls": in.PlannedCalls, "tokens": budget.plannedTokens},
+			"next_job_budget_tokens": budget.nextBudget,
+			"allowed":                budget.allow,
+			"blocked_reason":         reason,
+		}, nil
 	}
 	return map[string]any{
 		"price_per_million_usd": aiBlendedPricePerMillion(),

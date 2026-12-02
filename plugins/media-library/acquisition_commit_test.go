@@ -53,7 +53,7 @@ func acquisitionTestTask(t *testing.T, db *sql.DB, libraryID, key, url string) (
 	return record, acquisitionFile{Path: path, SHA256: digest, Bytes: 21}
 }
 
-func TestAcquisitionImportRetryUsesDownloadedFilesAndRestoresMissingAsset(t *testing.T) {
+func TestAcquisitionImportRetryUsesDownloadedFilesAndKeepsSeparateOccurrences(t *testing.T) {
 	db, library := acquisitionTestLibrary(t)
 	record, file := acquisitionTestTask(t, db, library.ID, "resume-request-1", "https://www.youtube.com/watch?v=resume")
 	files, _ := json.Marshal([]acquisitionFile{file})
@@ -83,21 +83,21 @@ func TestAcquisitionImportRetryUsesDownloadedFilesAndRestoresMissingAsset(t *tes
 		t.Fatal("claim", err)
 	}
 	restoredID, restoredPath, err := importAcquisitionFile(context.Background(), db, repair, "repair", repairFile)
-	if err != nil || restoredID != itemID || restoredPath != target {
+	if err != nil || restoredID == itemID || restoredPath == target {
 		t.Fatalf("missing file recovery: %s %s %v", restoredID, restoredPath, err)
 	}
-	if digest, err := hashFile(target); err != nil || digest != file.SHA256 {
+	if digest, err := hashFile(restoredPath); err != nil || digest != file.SHA256 {
 		t.Fatal("asset not restored", err)
 	}
 	var assets, origins int
 	_ = db.QueryRow(`SELECT COUNT(*) FROM library_items`).Scan(&assets)
-	_ = db.QueryRow(`SELECT COUNT(*) FROM asset_origins WHERE library_item_id=?`, itemID).Scan(&origins)
-	if assets != 1 || origins != 2 {
+	_ = db.QueryRow(`SELECT COUNT(*) FROM asset_origins`).Scan(&origins)
+	if assets != 2 || origins != 2 {
 		t.Fatalf("dedup lost sources: assets=%d origins=%d", assets, origins)
 	}
 }
 
-func TestAcquisitionConcurrentImportsDeduplicateAndOutboxReplays(t *testing.T) {
+func TestAcquisitionConcurrentImportsShareBytesKeepOriginsAndOutboxReplays(t *testing.T) {
 	db, library := acquisitionTestLibrary(t)
 	db2, err := openLibraryDB()
 	if err != nil {
@@ -140,7 +140,7 @@ func TestAcquisitionConcurrentImportsDeduplicateAndOutboxReplays(t *testing.T) {
 	_ = db.QueryRow(`SELECT COUNT(*) FROM library_items`).Scan(&assets)
 	_ = db.QueryRow(`SELECT COUNT(*) FROM asset_origins`).Scan(&origins)
 	_ = db.QueryRow(`SELECT COUNT(*) FROM acquisition_outbox WHERE delivered=0`).Scan(&pending)
-	if assets != 1 || origins != 2 || pending != 2 {
+	if assets != 2 || origins != 2 || pending != 2 {
 		t.Fatalf("assets=%d origins=%d pending=%d", assets, origins, pending)
 	}
 	if err = flushAcquisitionOutbox(db); err != nil {

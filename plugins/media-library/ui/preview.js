@@ -42,7 +42,7 @@
       if (identity(item) !== identity(current)) return;
       const draft = drafts.get(identity(item));
       if (!dirty) {
-        el('asset-tags').value = draft ? draft.tags : (payload.tags || []).join(', ');
+        el('asset-tags').value = draft ? draft.tags : (payload.tags || []).filter(tag => tag !== options.priorityTag).join(', ');
         el('asset-rating').value = draft ? draft.rating : String(payload.rating || 0);
         el('asset-note').value = draft ? draft.note : payload.note || '';
         dirty = Boolean(draft);
@@ -72,12 +72,24 @@
     }
     function tab(name) {
       activeTab = name; el('preview-adoption-panel').hidden = true;
-      document.querySelectorAll('[data-preview-tab]').forEach(b => { const on = b.dataset.previewTab === name; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+      document.querySelectorAll('[data-preview-tab]').forEach(b => { const on = b.dataset.previewTab === name; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
       document.querySelectorAll('[data-preview-panel]').forEach(p => { p.hidden = p.dataset.previewPanel !== name; });
+      document.querySelector('.preview-inspector-scroll').scrollTop = 0;
       showInfo(true);
       if (name === 'comments') void comments.activate();
     }
     document.querySelectorAll('[data-preview-tab]').forEach(b => b.addEventListener('click', () => tab(b.dataset.previewTab)));
+    document.querySelector('.preview-inspector-tabs').addEventListener('keydown', event => {
+      const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]')];
+      const current = tabs.indexOf(event.target);
+      if (current < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+        : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[index].focus();
+      tab(tabs[index].dataset.previewTab);
+    });
     el('preview-toggle-info').addEventListener('click', () => showInfo(sheet.classList.contains('info-collapsed')));
     el('preview-fullscreen').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await sheet.requestFullscreen(); } catch (_) { options.feedback('当前窗口无法进入全屏，请最大化窗口查看。', 'warn'); } });
     function strip(index) {
@@ -87,8 +99,11 @@
     }
     el('preview-filmstrip').addEventListener('click', event => { const b = event.target.closest('[data-preview-index]'); if (b) options.navigate(Number(b.dataset.previewIndex)); });
     function sources(item) {
-      const rows = [ ['原始作品', safeLink(item.source_url, '打开原作品')], ['作者', html(item.author || item.uploader || '')], ['许可', safeLink(item.license_url, item.license || item.license_name || '查看许可') || html(item.license || item.license_name || '许可未标注')], ['文件位置', item.path ? '<span class="path-text">' + html(item.path) + '</span><button type="button" class="path-copy" data-copy-path="' + html(item.path) + '">复制</button>' : ''], ['分类路径', html(item.collection || item.folder || '')] ];
+      const rows = [ ['来源', html(options.sourceLabel(item))], ['作者', html(item.author || item.uploader || '')], ['许可', safeLink(item.license_url, item.license || item.license_name || '查看许可') || html(item.license || item.license_name || '许可未标注')], ['分类路径', html(item.collection || item.folder || '')], ['原始作品', safeLink(item.source_url, '打开原作品')] ];
       el('preview-source-meta').innerHTML = rows.filter(r => r[1]).map(r => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('');
+      el('preview-source-path').hidden = !item.path;
+      el('preview-source-path-text').textContent = item.path || '';
+      el('preview-copy-path').dataset.copyPath = item.path || '';
       el('preview-engagement').innerHTML = options.engagement(item);
     }
     function begin(item, index, items, switching) {
@@ -123,7 +138,7 @@
       el('preview-adopt-action').hidden = ['platform','generation','generation-reference'].includes(item.origin) || item.entry_type === 'library';
       el('preview-audio-action').hidden = ['online','platform','generation','generation-reference'].includes(item.origin) || !['audio','video'].includes(item.kind) || !item.id;
       el('preview-organize-empty').hidden = item.entry_type === 'candidate' || !el('preview-audio-action').hidden;
-      el('preview-organize-empty').textContent = item.entry_type === 'library' ? '此入库资源暂不支持修改标记；来源与加工记录可在“来源”查看。' : '此在线作品暂不支持编辑本地标记。';
+      el('preview-organize-empty').textContent = item.entry_type === 'library' ? '可在预览顶部标记星标。' : '此素材暂无可整理的标记。';
       el('remote-preview-bookmark').disabled = false; el('remote-preview-bookmark').textContent = '收藏作品';
       el('preview-adoption-panel').hidden = true;
       document.querySelectorAll('[data-preview-panel]').forEach(p => { p.hidden = p.dataset.previewPanel !== activeTab; });

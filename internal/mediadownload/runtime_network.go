@@ -15,6 +15,11 @@ import (
 )
 
 func runtimeHTTPClient() *http.Client {
+	return NewDesktopHTTPClient(75 * time.Second)
+}
+
+// NewDesktopHTTPClient follows environment or per-user Windows proxy settings.
+func NewDesktopHTTPClient(timeout time.Duration) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DialContext = (&net.Dialer{Timeout: 12 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	transport.ResponseHeaderTimeout = 20 * time.Second
@@ -26,7 +31,7 @@ func runtimeHTTPClient() *http.Client {
 			return configuredRuntimeProxy(server, bypass, request)
 		}
 	}
-	return &http.Client{Transport: transport, Timeout: 75 * time.Second}
+	return &http.Client{Transport: transport, Timeout: timeout}
 }
 
 func hasProxyEnvironment() bool {

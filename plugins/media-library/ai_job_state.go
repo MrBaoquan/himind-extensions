@@ -15,6 +15,7 @@ type aiJobRefInput struct {
 	JobID       string `json:"job_id"`
 	Profile     string `json:"profile"`
 	Service     string `json:"service"`
+	Model       string `json:"model"`
 }
 
 func ensureAIJobRefTable(db *sql.DB) error {
@@ -24,9 +25,13 @@ CREATE TABLE IF NOT EXISTS ai_job_state (
   job_id TEXT NOT NULL,
   profile TEXT NOT NULL DEFAULT 'fast',
   service TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );`)
-	return err
+	if err != nil {
+		return err
+	}
+	return ensureColumns(db, "ai_job_state", map[string]string{"model": "TEXT NOT NULL DEFAULT ''"})
 }
 
 func setAIJobRef(in aiJobRefInput) (any, error) {
@@ -43,12 +48,12 @@ func setAIJobRef(in aiJobRefInput) (any, error) {
 	if err := ensureAIJobRefTable(db); err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(`INSERT INTO ai_job_state(selection_id,job_id,profile,service,created_at)
-		VALUES(?,?,?,?,?)
+	if _, err := db.Exec(`INSERT INTO ai_job_state(selection_id,job_id,profile,service,model,created_at)
+		VALUES(?,?,?,?,?,?)
 		ON CONFLICT(selection_id) DO UPDATE SET job_id=excluded.job_id,profile=excluded.profile,
-			service=excluded.service,created_at=excluded.created_at`,
+			service=excluded.service,model=excluded.model,created_at=excluded.created_at`,
 		selectionID, jobID, strings.TrimSpace(in.Profile), strings.TrimSpace(in.Service),
-		nowRFC3339()); err != nil {
+		strings.TrimSpace(in.Model), nowRFC3339()); err != nil {
 		return nil, err
 	}
 	return map[string]any{"saved": true}, nil
@@ -69,9 +74,9 @@ func getAIJobRef(in struct {
 	if err := ensureAIJobRefTable(db); err != nil {
 		return nil, err
 	}
-	var jobID, profile, service, createdAt string
-	err = db.QueryRow(`SELECT job_id,profile,service,created_at FROM ai_job_state WHERE selection_id=?`, selectionID).
-		Scan(&jobID, &profile, &service, &createdAt)
+	var jobID, profile, service, model, createdAt string
+	err = db.QueryRow(`SELECT job_id,profile,service,model,created_at FROM ai_job_state WHERE selection_id=?`, selectionID).
+		Scan(&jobID, &profile, &service, &model, &createdAt)
 	if err == sql.ErrNoRows {
 		return map[string]any{"found": false}, nil
 	}
@@ -80,7 +85,7 @@ func getAIJobRef(in struct {
 	}
 	return map[string]any{
 		"found": true, "selection_id": selectionID, "job_id": jobID,
-		"profile": profile, "service": service, "created_at": createdAt,
+		"profile": profile, "service": service, "model": model, "created_at": createdAt,
 	}, nil
 }
 
@@ -114,20 +119,20 @@ func listAIJobRefs() (any, error) {
 	if err := ensureAIJobRefTable(db); err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(`SELECT selection_id,job_id,profile,service,created_at FROM ai_job_state ORDER BY created_at DESC`)
+	rows, err := db.Query(`SELECT selection_id,job_id,profile,service,model,created_at FROM ai_job_state ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []map[string]any{}
 	for rows.Next() {
-		var selectionID, jobID, profile, service, createdAt string
-		if err := rows.Scan(&selectionID, &jobID, &profile, &service, &createdAt); err != nil {
+		var selectionID, jobID, profile, service, model, createdAt string
+		if err := rows.Scan(&selectionID, &jobID, &profile, &service, &model, &createdAt); err != nil {
 			return nil, err
 		}
 		items = append(items, map[string]any{
 			"selection_id": selectionID, "job_id": jobID, "profile": profile,
-			"service": service, "created_at": createdAt,
+			"service": service, "model": model, "created_at": createdAt,
 		})
 	}
 	return map[string]any{"items": items}, rows.Err()

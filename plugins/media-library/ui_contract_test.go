@@ -55,7 +55,8 @@ func TestMediaLibraryUIAcceptanceContract(t *testing.T) {
 	resourceSearch := readUIAsset(t, "resource_search.go")
 	manifest := readUIAsset(t, "plugin.json")
 	main := between(t, html, `<main class="workspace">`, `</main>`)
-	search := between(t, main, `<section class="search-section"`, `</section>`)
+	assets := between(t, main, `id="view-assets"`, `id="view-selection"`)
+	search := between(t, assets, `<section class="search-section"`, `<nav id="source-browser"`)
 	settings := between(t, html, `<div id="settings-modal"`, `<script src="app.js"></script>`)
 
 	t.Run("A1 configuration is absent from the main workspace", func(t *testing.T) {
@@ -193,7 +194,7 @@ func TestMediaLibraryUIAcceptanceContract(t *testing.T) {
 		requireContains(t, js, "parseTagList", "A15")
 		requireContains(t, js, "normalizeCollection", "A15")
 		requireContains(t, adoption, "Collection            string", "A15")
-		requireContains(t, adoption, "\"collection\": collection", "A15")
+		requireContains(t, readUIAsset(t, "asset_ingest.go"), "\"collection\": in.Collection", "A15")
 		requireContains(t, resourceSearch, "Collection   string", "A15")
 		requireContains(t, manifest, "\"collection\"", "A15")
 	})

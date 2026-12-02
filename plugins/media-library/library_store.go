@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -186,8 +187,11 @@ func nowRFC3339() string {
 }
 
 func randomID(prefix string) string {
-	digest := sha256.Sum256([]byte(fmt.Sprintf("%s|%d|%d", prefix, time.Now().UnixNano(), os.Getpid())))
-	return prefix + "-" + hex.EncodeToString(digest[:16])
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		panic("secure asset identity unavailable: " + err.Error())
+	}
+	return prefix + "-" + hex.EncodeToString(id[:])
 }
 
 func stableID(prefix string, value string) string {
@@ -201,6 +205,10 @@ func openLibraryDB() (*sql.DB, error) {
 		return nil, err
 	}
 	dbPath := filepath.Join(root, "library.db")
+	return openLibraryDBAt(dbPath)
+}
+
+func openLibraryDBAt(dbPath string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(dbPath))
 	if err != nil {
 		return nil, err
@@ -262,6 +270,18 @@ func openLibraryDB() (*sql.DB, error) {
 	if err := ensureMusicSchema(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("初始化音乐与音频记录失败: %w", err)
+	}
+	if err := ensureColumns(db, "scan_queue", map[string]string{"after_name": "TEXT NOT NULL DEFAULT ''"}); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := ensureAssetPlatformSchema(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("初始化稳定资产目录失败: %w", err)
+	}
+	if err := ensureAssetMaintenanceSchema(db); err != nil {
+		db.Close()
+		return nil, err
 	}
 	return db, nil
 }
@@ -676,8 +696,8 @@ func scanSourceBatch(in sourceScanInput) (any, error) {
 	indexedFiles := 0
 	done := false
 	for processed < maxEntries {
-		var dir string
-		err := tx.QueryRow(`SELECT path FROM scan_queue WHERE source_id=? ORDER BY depth,path LIMIT 1`, sourceID).Scan(&dir)
+		var dir, afterName string
+		err := tx.QueryRow(`SELECT path,after_name FROM scan_queue WHERE source_id=? ORDER BY depth,path LIMIT 1`, sourceID).Scan(&dir, &afterName)
 		if err == sql.ErrNoRows {
 			done = true
 			break
@@ -686,11 +706,22 @@ func scanSourceBatch(in sourceScanInput) (any, error) {
 			return nil, err
 		}
 		entries, readErr := os.ReadDir(dir)
+		if readErr != nil {
+			// An unavailable disk is not evidence that its indexed media disappeared.
+			return nil, fmt.Errorf("读取来源目录失败，已保留扫描进度: %w", readErr)
+		}
+		directoryComplete := true
+		lastName := afterName
 		if readErr == nil {
 			for _, entry := range entries {
+				if entry.Name() <= afterName {
+					continue
+				}
 				if processed >= maxEntries {
+					directoryComplete = false
 					break
 				}
+				lastName = entry.Name()
 				if entry.Type()&os.ModeSymlink != 0 {
 					continue
 				}
@@ -764,8 +795,14 @@ func scanSourceBatch(in sourceScanInput) (any, error) {
 				processed++
 			}
 		}
-		if _, err := tx.Exec(`DELETE FROM scan_queue WHERE source_id=? AND path=?`, sourceID, dir); err != nil {
-			return nil, err
+		if directoryComplete {
+			if _, err := tx.Exec(`DELETE FROM scan_queue WHERE source_id=? AND path=?`, sourceID, dir); err != nil {
+				return nil, err
+			}
+		} else {
+			if _, err := tx.Exec(`UPDATE scan_queue SET after_name=? WHERE source_id=? AND path=?`, lastName, sourceID, dir); err != nil {
+				return nil, err
+			}
 		}
 	}
 	var remaining int
