@@ -8,7 +8,7 @@
   ],
   "description": "从钉钉的 @我 消息、待办、审批、听记、日志与日程里挖出需要我处理的事项，整理成可读清单。",
   "release_notes": "增加插件视图：登录授权、环境自检与清单浏览；补齐钉钉 CLI 的环境声明与帮助指南。",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "capability_namespace": "dingtalk",
   "distribution_targets": [
     "workbench",
@@ -22,6 +22,7 @@
   "min_agent_version": "0.3.94",
   "governance": "optional",
   "permissions": [
+    "network.external.write",
     "filesystem.workspace.read",
     "filesystem.workspace.write",
     "process.node"
@@ -85,7 +86,48 @@
   },
   "capabilities": [
     {
+      "id": "dingtalk.feedback.reply",
+      "broker_export": true,
+      "description": "按原账号和群消息身份发出人工确认的引用回复",
+      "availability": "local",
+      "risk_level": "network_write",
+      "timeout_seconds": 105,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "organization_id": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "sender_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "account_id",
+          "conversation_id",
+          "message_id",
+          "sender_id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "dingtalk.feedback.collect",
+      "broker_export": true,
       "description": "按需分页读取单一指定反馈群的 @我 消息，并提取产品反馈候选",
       "availability": "local",
       "risk_level": "read_only",

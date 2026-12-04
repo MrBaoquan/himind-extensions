@@ -6,7 +6,7 @@
     const nav = [...document.querySelectorAll('[data-feedback-tab]')];
     const plan = document.getElementById('todo-plan');
     const call = (action, input = {}) => invoke('work-log.feedback.' + action, input);
-    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, item: '', group: '' };
+    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, item: '', group: '', question: '' };
     const kinds = { bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
     const action = (name, label, value = '', css = '') =>
@@ -36,31 +36,45 @@
     function renderSources() {
       const sources = Object.values(state.data.sources || {});
       const source = state.data.sources?.[state.group] || {};
+      const articles = state.data.articles?.[state.group] || [];
       return '<h2>待办来源</h2><form data-feedback-form="source" class="feedback-form">' +
         '<label class="field"><span>反馈群 ID</span><input name="conversation_id" required maxlength="512" value="' + esc(source.conversation_id || '') + '"></label>' +
         '<label class="field"><span>名称</span><input name="label" maxlength="160" value="' + esc(source.label || '') + '"></label>' +
+        '<label class="field"><span>处理方式</span><select name="mode">' + option('project', '项目待办', source.mode || 'project') +
+        option('support', '产品答疑', source.mode) + '</select></label>' +
         '<label class="field"><span>绑定项目</span><select name="project_id">' + projectOptions(source.project_id || '', '未绑定') + '</select></label>' +
         '<button class="btn primary" type="submit">保存反馈群</button></form>' +
         (sources.length ? '<ul class="feedback-list">' + sources.map(group =>
           '<li><div><strong>' + esc(groupName(group)) + '</strong><p class="meta">' +
-          esc(state.projects.find(project => project.id === group.project_id)?.name || '未绑定') +
+          (group.mode === 'support' ? '产品答疑' : '项目待办') + ' · ' + esc(state.projects.find(project => project.id === group.project_id)?.name || '未绑定项目') +
           (group.account_id ? ' · ' + esc(group.organization_id) + ' / ' + esc(group.account_id) : '') +
-          '</p></div>' + action('source', '编辑', group.conversation_id) + '</li>').join('') + '</ul>' : '');
+          '</p></div>' + action('source', '编辑', group.conversation_id) + '</li>').join('') + '</ul>' : '') +
+        (source.mode === 'support' ? '<section class="support-knowledge"><h3>' + esc(groupName(source)) + ' · 公开答疑资料</h3>' +
+          '<form class="feedback-form" data-feedback-form="knowledge"><input type="hidden" name="conversation_id" value="' + esc(state.group) + '">' +
+          '<label class="field"><span>资料标题</span><input name="title" maxlength="120" required></label>' +
+          '<label class="field"><span>适用版本</span><input name="version" maxlength="48" placeholder="通用资料可留空"></label>' +
+          '<label class="field"><span>公开链接</span><input name="url" type="url" maxlength="400" required></label>' +
+          '<label class="field feedback-wide"><span>公开资料摘录</span><textarea name="text" rows="3" maxlength="3000" required></textarea></label>' +
+          '<button class="btn" type="submit">保存资料</button></form>' +
+          '<ul class="feedback-list">' + articles.map(a => '<li><span>' + esc(a.title + (a.version ? ' · ' + a.version : '')) +
+          '</span>' + action('original', '打开资料', a.url) + '</li>').join('') + '</ul></section>' : '');
+    }
+
+    function renderCollect(sources) {
+      return sources.length ? '<form data-feedback-form="collect" class="feedback-form"><label class="field"><span>反馈群</span><select name="conversation_id">' +
+        sources.map(group => option(group.conversation_id, groupName(group), state.group)).join('') +
+        '</select></label><label class="field"><span>回溯天数</span><input name="days" type="number" min="1" max="30" value="7" required></label>' +
+        '<button class="btn" type="submit">采集 @我的反馈</button></form>' : action('configure', '设置待办来源');
     }
 
     function renderPending() {
-      const sources = Object.values(state.data.sources || {});
-      const candidates = (state.data.feedback || []).filter(row => !row.work_item_id);
+      const sources = Object.values(state.data.sources || {}).filter(group => group.mode !== 'support');
+      const candidates = (state.data.feedback || []).filter(row => !row.work_item_id && (row.mode !== 'support' || row.kind === 'bug' || row.reply?.promoted));
       const selected = candidates.filter(row => state.selected.has(row.id));
       const first = selected[0];
       const selectedProjects = new Set(selected.map(row => state.data.sources?.[row.conversation_id]?.project_id || ''));
       const projectId = selectedProjects.size === 1 ? [...selectedProjects][0] : '';
-      return '<h2>待确认</h2>' + (sources.length
-        ? '<form data-feedback-form="collect" class="feedback-form"><label class="field"><span>反馈群</span><select name="conversation_id">' +
-          sources.map(group => option(group.conversation_id, groupName(group), state.group)).join('') +
-          '</select></label><label class="field"><span>回溯天数</span><input name="days" type="number" min="1" max="30" value="7" required></label>' +
-          '<button class="btn" type="submit">采集 @我的反馈</button></form>'
-        : '<p class="meta">还没有反馈群。</p>' + action('configure', '设置待办来源')) +
+      return '<h2>待确认</h2>' + renderCollect(sources) +
         (candidates.length ? '<ul class="feedback-list">' + candidates.map(row =>
           '<li><div><label class="feedback-choice"><input type="checkbox" data-feedback-id="' + esc(row.id) + '"' +
           (state.selected.has(row.id) ? ' checked' : '') + '><strong>' + esc(row.title) + '</strong></label>' +
@@ -76,6 +90,35 @@
           '<label class="field"><span>待补</span><input name="missing" value="' + esc([...new Set(selected.flatMap(row => row.missing || []))].join('、')) + '"></label>' +
           '<label class="field feedback-wide"><span>整理后的说明</span><textarea name="notes" rows="2"></textarea></label></div>' +
           '<button class="btn primary" type="submit">确认所选反馈</button></form>' : '');
+    }
+
+    function renderReplies() {
+      const sources = Object.values(state.data.sources || {}).filter(group => group.mode === 'support');
+      const rows = (state.data.feedback || []).filter(row => row.mode === 'support');
+      const current = rows.find(row => row.id === state.question) || rows[0];
+      const replyStatus = row => ({ sent: '已发送', unknown: '待核对发送结果', draft: '草稿' })[row.reply?.state] ||
+        (row.reply_state === 'quoted_reply' ? '钉钉已回复' : '待回复');
+      return '<h2>待回复</h2>' + renderCollect(sources) + (!current ? '<p class="meta">暂无产品答疑消息。</p>' :
+        '<div class="support-layout"><ul class="support-questions" aria-label="产品答疑消息">' + rows.map(row =>
+          '<li><button type="button" class="support-question" data-feedback-action="question" data-value="' + esc(row.id) +
+          '" aria-pressed="' + String(row === current) + '"><strong>' + esc(row.title) + '</strong><small>' +
+          esc(groupName(state.data.sources[row.conversation_id]) + ' · ' + replyStatus(row)) + '</small></button></li>').join('') +
+        '</ul><section class="support-editor" aria-label="引用回复"><header><h3>' + esc(current.title) + '</h3><span class="meta">' + replyStatus(current) +
+        '</span></header>' + message(current) +
+        (!['sent', 'unknown'].includes(current.reply?.state) && current.reply_state !== 'quoted_reply' ?
+          '<form data-feedback-form="reply"><input type="hidden" name="feedback_id" value="' + esc(current.id) + '">' +
+          '<label class="field"><span>回复草稿</span><textarea name="text" rows="6" maxlength="1500">' + esc(current.reply?.text || '') + '</textarea></label>' +
+          '<div class="feedback-actions">' + action('generate', '生成 AI 草稿', current.id, 'primary') +
+          '<button class="btn" type="submit">保存草稿</button>' +
+          (!current.work_item_id && !current.reply?.promoted ? action('promote', '转待确认', current.id) : '') +
+          '</div></form>' +
+          (current.reply?.state === 'draft' && current.sender_id ? '<form class="support-send" data-feedback-form="send"><input type="hidden" name="feedback_id" value="' +
+            esc(current.id) + '"><label><input type="checkbox" name="confirmed" required> 确认以当前钉钉账号回复原群</label>' +
+            '<button class="btn" type="submit">发送已保存的引用回复</button></form>' : '') :
+          '<p class="feedback-text">' + esc(current.reply?.text || current.reply_excerpt || '') + '</p>') +
+        (current.reply?.references?.length ? '<ul class="feedback-list">' + current.reply.references.map(a =>
+          '<li><span>' + esc(a.title + (a.version ? ' · ' + a.version : '')) + '</span>' + action('original', '查看依据', a.url) + '</li>').join('') + '</ul>' : '') +
+        '</section></div>');
     }
 
     function renderItem(item) {
@@ -110,7 +153,7 @@
         return;
       }
       const items = state.data.items || [];
-      const body = state.tab === 'sources' ? renderSources() : state.tab === 'pending' ? renderPending() : items.length
+      const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() : state.tab === 'pending' ? renderPending() : items.length
         ? '<h2>反馈工作项</h2><ul class="feedback-list">' + items.map(renderItem).join('') + '</ul>' : '';
       panel.innerHTML = '<p class="feedback-status" role="status"></p>' + body;
       syncBusy();
@@ -164,7 +207,7 @@
       const request = { work_item_id: item.id, route, ...values };
       const data = await call('handoff', request);
       if (data.handoff) {
-        const result = await invoke('host.personal-workbench.handoff.v1', data.handoff);
+        const result = await invoke('host.work-item.handoff.v1', data.handoff);
         await read();
         render();
         status(result.mission_id ? '已打开关联的 Mission。' : result.session_id ? '已打开关联的项目对话。' : '请在 Agent 主对话中审阅草稿。');
@@ -210,6 +253,19 @@
       const { feedbackAction: name, value } = button.dataset;
       if (name === 'configure') return void load('sources', undefined, false);
       if (name === 'source') { state.group = value; return render(); }
+      if (name === 'question') { state.question = value; return render(); }
+      if (name === 'generate') return void run(async () => {
+        await call('reply.generate', { feedback_id: value });
+        state.question = value;
+        await read(); render();
+        status('AI 草稿已生成，请审阅。');
+      }, '正在依据公开资料拟稿…');
+      if (name === 'promote') return void run(async () => {
+        await call('reply.promote', { feedback_id: value });
+        await read();
+        state.tab = 'pending'; state.selected.add(value); render();
+        status('消息已加入待确认。');
+      });
       if (name === 'item') {
         state.item = value;
         render();
@@ -228,6 +284,41 @@
       const form = event.target;
       const fields = Object.fromEntries(new FormData(form));
       switch (form.dataset.feedbackForm) {
+        case 'knowledge':
+          void run(async () => {
+            const { conversation_id, ...article } = fields;
+            await call('knowledge.save', { conversation_id, article });
+            await read(); render();
+            status('答疑资料已保存。');
+          });
+          break;
+        case 'reply':
+          void run(async () => {
+            await call('reply.save', fields);
+            await read(); render();
+            status('回复草稿已保存。');
+          });
+          break;
+        case 'send': {
+          const current = state.data.feedback.find(row => row.id === fields.feedback_id);
+          const editor = panel.querySelector('[data-feedback-form="reply"] textarea');
+          if (!fields.confirmed || editor?.value.trim() !== current?.reply?.text) {
+            status('请先保存当前回复，再确认发送。', true);
+            break;
+          }
+          void run(async () => {
+            const text = current.reply.text;
+            const reply = {
+              organization_id: current.organization_id, account_id: current.account_id,
+              conversation_id: current.conversation_id, message_id: current.message_id,
+              sender_id: current.sender_id, text,
+            };
+            try { await call('reply.send', { feedback_id: fields.feedback_id, text, confirmed: true, reply }); }
+            finally { await read(); render(); }
+            status('钉钉引用回复已发送。');
+          }, '正在发送引用回复…');
+          break;
+        }
         case 'source':
           void run(async () => {
             const result = await call('source.save', { source: fields });

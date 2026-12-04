@@ -38,6 +38,17 @@ func main() {
 }
 
 func handle(request jsonrpc.Request) (any, *jsonrpc.Error) {
+	if request.Method == productfeedback.ReplyCapability {
+		var in productfeedback.ReplyRequest
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		result, err := feedbackReply(in)
+		if err != nil {
+			return nil, asRPCError(err)
+		}
+		return result, nil
+	}
 	if request.Method == productfeedback.Capability {
 		var in productfeedback.Request
 		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {

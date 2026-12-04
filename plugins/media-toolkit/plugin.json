@@ -8,8 +8,8 @@
     "audio-sound"
   ],
   "description": "对图片、视频与音频做确定性处理与测量：图片批量转换、视频转换、图片转视频、媒体参数分析、抽帧拼图与响度曲线。",
-  "release_notes": "优先使用 Agent 统一注入的 ffmpeg/ffprobe，并声明运行环境；未注入时仍按插件包内置、插件数据目录、PATH 依次回退。",
-  "version": "2.4.1",
+  "release_notes": "声明供其他插件调用的图片转换和媒体处理能力。",
+  "version": "2.4.2",
   "entry": "bin/media-toolkit.exe",
   "runtime": "process-jsonrpc-stdio",
   "platforms": [
@@ -51,6 +51,7 @@
     },
     {
       "id": "media.toolkit.image.convert",
+      "broker_export": true,
       "description": "裁剪、旋转、翻转、缩放并转换图片格式",
       "availability": "local",
       "timeout_seconds": 900,
@@ -471,6 +472,7 @@
     },
     {
       "id": "media.toolkit.recipe.run",
+      "broker_export": true,
       "description": "执行媒体处理并返回可跟踪的作业",
       "availability": "local",
       "timeout_seconds": 60,

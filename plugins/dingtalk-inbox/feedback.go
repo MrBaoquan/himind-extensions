@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -123,7 +124,8 @@ func toProductFeedback(identity authInfo, group string, conversation, message ma
 		AccountID: identity.UserID, Account: identity.Name, ConversationID: group,
 		Conversation: asString(conversation, "title"), MessageID: asString(message, "openMessageId"),
 		Sender: asString(message, "sender"), OccurredAt: isoOrEmpty(message["createTime"]),
-		Text: clipText(body, 2000), Title: firstNonEmpty(clipText(firstLine(body), 100), "钉钉产品反馈"),
+		SenderID: asString(message, "senderOpenDingTalkId"),
+		Text:     clipText(body, 2000), Title: firstNonEmpty(clipText(firstLine(body), 100), "钉钉产品反馈"),
 		Kind: "requirement",
 	}
 	if original, err := url.Parse(firstString(message, "messageUrl", "jumpUrl")); err == nil &&
@@ -143,4 +145,42 @@ func toProductFeedback(identity authInfo, group string, conversation, message ma
 		item.Missing = append(item.Missing, "验收信息")
 	}
 	return item
+}
+
+func feedbackReply(in productfeedback.ReplyRequest) (productfeedback.ReplyReceipt, error) {
+	for _, id := range []string{in.OrganizationID, in.AccountID, in.ConversationID, in.MessageID, in.SenderID} {
+		if id == "" || len(id) > 512 || strings.ContainsAny(id, ", \t\r\n\x00") {
+			return productfeedback.ReplyReceipt{}, errors.New("引用回复缺少有效的账号、群或消息身份")
+		}
+	}
+	if strings.TrimSpace(in.Text) == "" || len([]rune(in.Text)) > 1500 || strings.ContainsRune(in.Text, 0) {
+		return productfeedback.ReplyReceipt{}, errors.New("引用回复需要 1–1500 字")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
+	defer cancel()
+	prefix, err := dwsCommand()
+	if err != nil {
+		return productfeedback.ReplyReceipt{}, err
+	}
+	executable := strings.ToLower(filepath.Base(prefix[0]))
+	switch executable {
+	case "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh", "pwsh.exe":
+		return productfeedback.ReplyReceipt{}, errors.New("引用回复需要可直接执行的 dws 或 Node 版 dws")
+	}
+	identity, err := probeAuthContext(ctx)
+	if err != nil || !identity.Authenticated || identity.CorpID != in.OrganizationID || identity.UserID != in.AccountID {
+		return productfeedback.ReplyReceipt{}, errors.New("钉钉登录账号或组织与原消息不一致")
+	}
+	payload, err := runDwsWithPrefix(ctx, prefix, "chat", "message", "reply",
+		"--profile="+in.OrganizationID, "--conversation-id="+in.ConversationID,
+		"--ref-msg-id="+in.MessageID, "--ref-sender="+in.SenderID, "--text="+in.Text)
+	if err != nil {
+		return productfeedback.ReplyReceipt{}, errors.New("钉钉发送结果待核对")
+	}
+	body, _ := asMap(payload["result"])
+	messageID := firstNonEmpty(firstString(body, "openMessageId", "messageId"), firstString(payload, "openMessageId", "messageId"))
+	if !asBool(payload, "success") && messageID == "" {
+		return productfeedback.ReplyReceipt{}, errors.New("钉钉未返回可确认的发送结果")
+	}
+	return productfeedback.ReplyReceipt{Sent: true, MessageID: messageID}, nil
 }

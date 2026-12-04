@@ -6,7 +6,7 @@
     <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.22.0" />
+    <link rel="stylesheet" href="app.css?v=0.23.0" />
   </head>
   <body>
     <header class="topbar">
@@ -69,6 +69,7 @@
       <nav class="seg workbench-subnav" aria-label="待办视图">
         <button type="button" class="seg-btn active" data-feedback-tab="items" aria-pressed="true">工作项与排期</button>
         <button type="button" class="seg-btn" data-feedback-tab="pending" aria-pressed="false">待确认</button>
+        <button type="button" class="seg-btn" data-feedback-tab="replies" aria-pressed="false">待回复</button>
         <button type="button" class="seg-btn" data-feedback-tab="sources" aria-pressed="false">待办来源</button>
       </nav>
       <section class="detail plan-plane" id="todo-plan">
@@ -413,7 +414,7 @@
       </section>
     </div>
 
-    <script src="feedback.js?v=0.22.0"></script>
-    <script src="app.js?v=0.22.0"></script>
+    <script src="feedback.js?v=0.23.0"></script>
+    <script src="app.js?v=0.23.0"></script>
   </body>
 </html>

@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "增加钉钉反馈待确认、工作项关联、Agent 交接和日志回链。",
-  "version": "0.22.0",
+  "release_notes": "增加产品群答疑、资料登记、AI 回复草稿和人工确认发送。",
+  "version": "0.23.0",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -23,6 +23,198 @@
   "min_agent_version": "0.3.92",
   "governance": "optional",
   "capabilities": [
+    {
+      "id": "work-log.feedback.knowledge.save",
+      "description": "登记产品群可引用的公开答疑资料",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "article": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "url",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "conversation_id",
+          "article"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.reply.generate",
+      "description": "从已登记的产品资料生成待审阅草稿",
+      "availability": "local",
+      "risk_level": "local_action",
+      "timeout_seconds": 115,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "feedback_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "feedback_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.reply.save",
+      "description": "保存产品群答疑的人工改稿",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "feedback_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "feedback_id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.reply.send",
+      "broker_write_scope": {
+        "capability": "dingtalk.feedback.reply",
+        "input_field": "reply"
+      },
+      "description": "确认后以当前账号对原群消息发出引用回复",
+      "availability": "local",
+      "risk_level": "network_write",
+      "timeout_seconds": 115,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "feedback_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "reply": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "account_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "conversation_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "message_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "sender_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1500
+              }
+            },
+            "required": [
+              "organization_id",
+              "account_id",
+              "conversation_id",
+              "message_id",
+              "sender_id",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "feedback_id",
+          "text",
+          "confirmed",
+          "reply"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.reply.promote",
+      "description": "将产品群消息加入待确认事项",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "feedback_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "feedback_id"
+        ],
+        "additionalProperties": false
+      }
+    },
     {
       "id": "work-log.feedback.list",
       "description": "查看个人工作台的反馈候选、绑定和关联工作项",
@@ -55,6 +247,10 @@
             "properties": {
               "conversation_id": {
                 "type": "string"
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["project", "support"]
               },
               "project_id": {
                 "type": "string"
@@ -1834,6 +2030,7 @@
     }
   ],
   "permissions": [
+    "network.external.write",
     "filesystem.workspace.read",
     "filesystem.workspace.write"
   ],
@@ -1845,6 +2042,7 @@
     "views": [
       {
         "id": "work-log.timeline",
+        "external_capabilities": ["host.work-item.handoff.v1"],
         "title": "个人工作台",
         "short_title": "个人工作台",
         "icon": "calendar",
@@ -1954,6 +2152,8 @@
     ]
   },
   "capability_dependencies": [
+    "media.text.generate",
+    "dingtalk.feedback.reply",
     "dingtalk.feedback.collect",
     "workspace.session.sources",
     "workspace.session.activity",

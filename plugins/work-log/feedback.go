@@ -20,31 +20,39 @@ type feedbackSource struct {
 	Label          string `json:"label,omitempty"`
 	OrganizationID string `json:"organization_id,omitempty"`
 	AccountID      string `json:"account_id,omitempty"`
+	Mode           string `json:"mode,omitempty"`
 }
 
 type feedbackInbox struct {
 	Sources  map[string]feedbackSource          `json:"sources,omitempty"`
 	Messages map[string]productfeedback.Message `json:"messages,omitempty"`
+	Articles map[string][]supportArticle        `json:"articles,omitempty"`
+	Replies  map[string]supportReply            `json:"replies,omitempty"`
 }
 
 type feedbackInput struct {
-	LogRoot        string         `json:"log_root"`
-	Source         feedbackSource `json:"source"`
-	ConversationID string         `json:"conversation_id"`
-	Days           int            `json:"days"`
-	FeedbackIDs    []string       `json:"feedback_ids"`
-	WorkItemID     string         `json:"work_item_id"`
-	ProjectID      string         `json:"project_id"`
-	WorkspaceID    string         `json:"workspace_id"`
-	Title          string         `json:"title"`
-	Notes          string         `json:"notes"`
-	Kind           string         `json:"kind"`
-	Missing        []string       `json:"missing"`
-	Route          string         `json:"route"`
-	Permission     string         `json:"permission"`
-	Date           string         `json:"date"`
-	Stage          string         `json:"stage"`
-	Evidence       string         `json:"evidence"`
+	LogRoot        string                       `json:"log_root"`
+	Source         feedbackSource               `json:"source"`
+	ConversationID string                       `json:"conversation_id"`
+	Days           int                          `json:"days"`
+	FeedbackIDs    []string                     `json:"feedback_ids"`
+	WorkItemID     string                       `json:"work_item_id"`
+	ProjectID      string                       `json:"project_id"`
+	WorkspaceID    string                       `json:"workspace_id"`
+	Title          string                       `json:"title"`
+	Notes          string                       `json:"notes"`
+	Kind           string                       `json:"kind"`
+	Missing        []string                     `json:"missing"`
+	Route          string                       `json:"route"`
+	Permission     string                       `json:"permission"`
+	Date           string                       `json:"date"`
+	Stage          string                       `json:"stage"`
+	Evidence       string                       `json:"evidence"`
+	FeedbackID     string                       `json:"feedback_id"`
+	Article        *supportArticle              `json:"article"`
+	Text           string                       `json:"text"`
+	Confirmed      bool                         `json:"confirmed"`
+	Reply          productfeedback.ReplyRequest `json:"reply"`
 }
 
 type feedbackHandoff struct {
@@ -84,6 +92,16 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return prepareFeedbackHandoff(root, in)
 	case "work-log.feedback.log":
 		return feedbackLog(root, in)
+	case "work-log.feedback.knowledge.save":
+		return saveSupportArticle(root, in)
+	case "work-log.feedback.reply.generate":
+		return generateSupportReply(root, in)
+	case "work-log.feedback.reply.save":
+		return saveSupportReply(root, in)
+	case "work-log.feedback.reply.send":
+		return sendSupportReply(root, in)
+	case "work-log.feedback.reply.promote":
+		return promoteSupportReply(root, in.FeedbackID)
 	default:
 		return nil, errors.New("未知的产品反馈操作")
 	}
@@ -96,8 +114,10 @@ func listFeedback(root string) (any, error) {
 	}
 	type row struct {
 		productfeedback.Message
-		ID         string `json:"id"`
-		WorkItemID string `json:"work_item_id,omitempty"`
+		ID         string       `json:"id"`
+		WorkItemID string       `json:"work_item_id,omitempty"`
+		Mode       string       `json:"mode,omitempty"`
+		Reply      supportReply `json:"reply,omitzero"`
 	}
 	linked := map[string]string{}
 	var items = []workItem{}
@@ -111,7 +131,7 @@ func listFeedback(root string) (any, error) {
 	}
 	rows := make([]row, 0, len(file.Feedback.Messages))
 	for id, message := range file.Feedback.Messages {
-		rows = append(rows, row{message, id, linked[id]})
+		rows = append(rows, row{message, id, linked[id], file.Feedback.Sources[message.ConversationID].Mode, file.Feedback.Replies[id]})
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].OccurredAt != rows[j].OccurredAt {
@@ -119,13 +139,16 @@ func listFeedback(root string) (any, error) {
 		}
 		return rows[i].ID < rows[j].ID
 	})
-	return map[string]any{"sources": file.Feedback.Sources, "feedback": rows, "items": items}, nil
+	return map[string]any{"sources": file.Feedback.Sources, "feedback": rows, "items": items, "articles": file.Feedback.Articles}, nil
 }
 
 func saveFeedbackSource(root string, source feedbackSource) (any, error) {
 	source.ConversationID = strings.TrimSpace(source.ConversationID)
 	source.ProjectID = strings.TrimSpace(source.ProjectID)
 	source.Label = strings.TrimSpace(source.Label)
+	if source.Mode != "" && source.Mode != "project" && source.Mode != "support" {
+		return nil, errors.New("请选择项目待办或产品答疑")
+	}
 	if source.ConversationID == "" || len(source.ConversationID) > 512 || strings.ContainsAny(source.ConversationID, "\r\n\t ,") {
 		return nil, errors.New("需要一个反馈群 openConversationId")
 	}
@@ -151,6 +174,9 @@ func saveFeedbackSource(root string, source feedbackSource) (any, error) {
 		file.Feedback.Sources = map[string]feedbackSource{}
 	}
 	old := file.Feedback.Sources[source.ConversationID]
+	if source.Mode == "" {
+		source.Mode = old.Mode
+	}
 	source.OrganizationID, source.AccountID = old.OrganizationID, old.AccountID
 	file.Feedback.Sources[source.ConversationID] = source
 	return source, writeWorkItems(root, file)
@@ -208,6 +234,11 @@ func storeFeedbackBatch(root, group string, response productfeedback.Response) (
 	for _, message := range response.Messages {
 		id := message.Key()
 		if old, exists := file.Feedback.Messages[id]; exists {
+			if old.SenderID == "" && message.SenderID != "" && old.AccountID == message.AccountID {
+				old.SenderID = message.SenderID
+				file.Feedback.Messages[id] = old
+				changed = true
+			}
 			if (old.ReplyState == "" || (old.ReplyState == "after_message" && message.ReplyState == "quoted_reply")) && message.ReplyState != "" {
 				old.ReplyState, old.ReplyExcerpt = message.ReplyState, message.ReplyExcerpt
 				file.Feedback.Messages[id] = old

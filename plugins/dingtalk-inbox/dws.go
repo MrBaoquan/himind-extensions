@@ -60,13 +60,13 @@ func dwsCommand() ([]string, error) {
 			return []string{node, explicit}, nil
 		}
 	}
-	// 清单里声明了 dws 之后，Agent 解析出的路径会注入到这里，优先采用。
-	if injected := strings.TrimSpace(os.Getenv("HIMIND_ENV_DWS")); injected != "" {
+	// Prefer a native executable from Agent over the npm shim.
+	injected := strings.TrimSpace(os.Getenv("HIMIND_ENV_DWS"))
+	if injected != "" {
 		ext := strings.ToLower(filepath.Ext(injected))
-		if ext == ".cmd" || ext == ".bat" {
-			return []string{"cmd.exe", "/c", injected}, nil
+		if ext != ".cmd" && ext != ".bat" {
+			return []string{injected}, nil
 		}
-		return []string{injected}, nil
 	}
 	if hasNode {
 		candidate := filepath.Join(
@@ -79,6 +79,9 @@ func dwsCommand() ([]string, error) {
 		if _, statErr := os.Stat(candidate); statErr == nil {
 			return []string{node, candidate}, nil
 		}
+	}
+	if injected != "" {
+		return []string{"cmd.exe", "/c", injected}, nil
 	}
 
 	if path, err := exec.LookPath("dws"); err == nil {
@@ -103,7 +106,10 @@ func runDwsContext(parent context.Context, args ...string) (map[string]any, erro
 	if err != nil {
 		return nil, err
 	}
+	return runDwsWithPrefix(parent, prefix, args...)
+}
 
+func runDwsWithPrefix(parent context.Context, prefix []string, args ...string) (map[string]any, error) {
 	ctx, cancel := context.WithTimeout(parent, dwsCallTimeout)
 	defer cancel()
 
@@ -153,6 +159,9 @@ func runDwsContext(parent context.Context, args ...string) (map[string]any, erro
 	}
 	if success, ok := payload["success"].(bool); ok && !success {
 		return nil, fmt.Errorf("dws %s 返回失败: %s", strings.Join(args, " "), clipText(string(raw), 300))
+	}
+	if runErr != nil {
+		return nil, fmt.Errorf("dws 退出失败: %w", runErr)
 	}
 
 	return payload, nil

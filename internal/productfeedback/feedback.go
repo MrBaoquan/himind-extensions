@@ -8,6 +8,21 @@ import (
 )
 
 const Capability = "dingtalk.feedback.collect"
+const ReplyCapability = "dingtalk.feedback.reply"
+
+type ReplyRequest struct {
+	OrganizationID string `json:"organization_id"`
+	AccountID      string `json:"account_id"`
+	ConversationID string `json:"conversation_id"`
+	MessageID      string `json:"message_id"`
+	SenderID       string `json:"sender_id"`
+	Text           string `json:"text"`
+}
+
+type ReplyReceipt struct {
+	MessageID string `json:"message_id,omitempty"`
+	Sent      bool   `json:"sent"`
+}
 
 type Request struct {
 	ConversationID string `json:"conversation_id"`
@@ -27,6 +42,7 @@ type Message struct {
 	MessageID      string   `json:"message_id"`
 	OriginalURL    string   `json:"original_url,omitempty"`
 	Sender         string   `json:"sender,omitempty"`
+	SenderID       string   `json:"sender_id,omitempty"`
 	OccurredAt     string   `json:"occurred_at,omitempty"`
 	Text           string   `json:"text,omitempty"`
 	Kind           string   `json:"kind"`
