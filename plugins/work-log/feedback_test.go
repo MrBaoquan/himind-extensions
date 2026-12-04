@@ -65,6 +65,11 @@ func TestFeedbackWorkItemLifecycleAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(saveFeedbackSource(root, feedbackSource{ConversationID: group}))
+	ordinary := feedbackInput{WorkItemID: "wi-legacy", Route: "mission", WorkspaceID: "single", Permission: "workspace_write"}
+	plain := must(prepareFeedbackHandoff(root, ordinary)).(map[string]any)["handoff"].(feedbackHandoff)
+	if len(plain.MessageRefs) != 0 || strings.Contains(plain.Draft, "钉钉") || !strings.Contains(plain.Draft, "旧事项") {
+		t.Fatalf("ordinary work item picked up feedback-specific material: %+v", plain)
+	}
 	if _, err := collectFeedback(root, group, 7); err == nil {
 		t.Fatal("collector failure was hidden")
 	}

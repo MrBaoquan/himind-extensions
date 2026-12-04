@@ -6,9 +6,14 @@
     const nav = [...document.querySelectorAll('[data-feedback-tab]')];
     const plan = document.getElementById('todo-plan');
     const call = (action, input = {}) => invoke('work-log.feedback.' + action, input);
-    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, item: '', group: '', question: '' };
+    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, item: '', group: '', question: '', mission: null };
     const kinds = { bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
+    const missionStatuses = {
+      draft: '草稿', awaiting_assignment: '待指派', planned: '已规划', awaiting_confirmation: '待确认计划',
+      active: '执行中', waiting: '等待处理', completed: '已通过验收', failed: '执行失败', canceled: '已取消',
+    };
+    const workItem = id => state.items.find(item => item.id === id) || state.data?.items.find(item => item.id === id);
     const action = (name, label, value = '', css = '') =>
       '<button class="btn ' + css + '" type="button" data-feedback-action="' + name + '" data-value="' + esc(value) + '">' + label + '</button>';
     const option = (value, label, current) =>
@@ -27,7 +32,7 @@
       state.data = await call('list');
       const [projects, items] = await Promise.allSettled([
         invoke('work-log.project.list', { include_stats: false }),
-        invoke('work-log.item.list', { include_done: true, limit: 500 }),
+        invoke('work-log.item.list', { include_done: true }),
       ]);
       state.projects = projects.status === 'fulfilled' ? (projects.value.projects || []).filter(project => project.status !== 'archived') : [];
       state.items = items.status === 'fulfilled' ? items.value.items || [] : [];
@@ -125,14 +130,24 @@
       const refs = (state.data.feedback || []).filter(row => row.work_item_id === item.id);
       const handoffs = item.feedback_handoffs || {};
       const title = '<strong>' + esc(item.title) + '</strong><p class="meta">' +
-        esc([item.project, kinds[item.feedback_kind], statuses[item.status], item.scheduled_for, refs.length + ' 条反馈'].filter(Boolean).join(' · ')) + '</p>';
+        esc([item.project, kinds[item.feedback_kind], statuses[item.status], item.scheduled_for, refs.length ? refs.length + ' 条反馈' : ''].filter(Boolean).join(' · ')) + '</p>';
       if (state.item !== item.id) return '<li><div>' + title + '</div>' + action('item', '查看工作项', item.id) + '</li>';
+      const mission = state.mission?.itemId === item.id ? state.mission : null;
+      const linked = Boolean(mission?.mission_id);
+      const result = linked
+        ? '<p><strong>Mission</strong> · ' + esc(missionStatuses[mission.status] || mission.status) + '</p>' +
+          (mission.verified_deliveries?.length ? '<ul>' + mission.verified_deliveries.map(delivery =>
+            '<li>' + esc(delivery.title) + ' · ' + esc(delivery.evidence_count) + ' 条证据</li>').join('') + '</ul>' : '')
+        : (mission?.unavailable ? '<p class="meta">暂时读不到 Mission 状态。</p>' : '');
       return '<li class="feedback-expanded" id="feedback-work-item" tabindex="-1"><div>' + title +
         (item.notes ? '<p class="feedback-text">' + esc(item.notes) + '</p>' : '') +
         (item.feedback_missing?.length ? '<p class="meta">待补 ' + esc(item.feedback_missing.join('、')) + '</p>' : '') +
         '<div class="feedback-actions">' + action('edit', '编辑工作项', item.id) +
         action('conversation', handoffs.conversation ? '打开项目对话 / 结果' : '在项目对话中处理', item.id, 'primary') +
-        action('mission', handoffs.mission ? '打开 Mission / 结果' : '创建 Mission 草稿', item.id) + '</div>' +
+        action(linked ? 'mission-open' : 'mission', linked ? (mission.status === 'completed' ? '查看正式结果' : '打开 Mission') :
+          handoffs.mission ? '打开或重试 Mission' : '创建 Mission 草稿', item.id) +
+        (linked || mission?.unavailable ? action('mission-refresh', '刷新 Mission 状态', item.id) : '') + '</div>' +
+        result +
         '<div data-feedback-handoff></div><div class="feedback-originals">' + refs.map(message).join('') + '</div>' +
         '<details class="feedback-log"><summary>记录实际进度</summary><form data-feedback-form="log" class="feedback-form">' +
         '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '"><label class="field"><span>日期</span><input name="date" type="date" value="' + today() + '" required></label>' +
@@ -152,10 +167,13 @@
         panel.innerHTML = '<p class="meta">正在读取反馈工作项…</p><p class="feedback-status" role="status"></p>';
         return;
       }
-      const items = state.data.items || [];
+      const selectedItem = workItem(state.item);
+      const items = (state.data.items || []).filter(item => item.id !== selectedItem?.id);
       const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() : state.tab === 'pending' ? renderPending() : items.length
         ? '<h2>反馈工作项</h2><ul class="feedback-list">' + items.map(renderItem).join('') + '</ul>' : '';
-      panel.innerHTML = '<p class="feedback-status" role="status"></p>' + body;
+      const detail = state.tab === 'items' && selectedItem
+        ? '<h2>工作项详情</h2><ul class="feedback-list">' + renderItem(selectedItem) + '</ul>' : '';
+      panel.innerHTML = '<p class="feedback-status" role="status"></p>' + detail + body;
       syncBusy();
     }
 
@@ -194,6 +212,7 @@
       if (state.data && !refresh) return;
       await run(async () => {
         await read();
+        if (state.tab === 'items' && state.item) await readMission(state.item);
         render();
         if (id) {
           const current = document.getElementById('feedback-work-item');
@@ -203,12 +222,22 @@
       });
     }
 
+    async function readMission(id) {
+      try {
+        const result = await invoke('host.work-item.handoff.v1', { operation: 'read_mission', work_item_id: id });
+        state.mission = { itemId: id, ...result };
+      } catch {
+        state.mission = { itemId: id, unavailable: true };
+      }
+    }
+
     async function handoff(item, route, values = {}) {
       const request = { work_item_id: item.id, route, ...values };
       const data = await call('handoff', request);
       if (data.handoff) {
         const result = await invoke('host.work-item.handoff.v1', data.handoff);
         await read();
+        if (route === 'mission') await readMission(item.id);
         render();
         status(result.mission_id ? '已打开关联的 Mission。' : result.session_id ? '已打开关联的项目对话。' : '请在 Agent 主对话中审阅草稿。');
         return;
@@ -217,7 +246,7 @@
       if (!container) return;
       container.innerHTML = '<form class="feedback-form" data-feedback-form="handoff"><input type="hidden" name="work_item_id" value="' +
         esc(item.id) + '"><input type="hidden" name="route" value="' + esc(route) + '">' +
-        '<label class="field"><span>项目</span><select name="project_id">' +
+        '<label class="field"><span>项目</span><select name="project_id" required>' +
         projectOptions(values.project_id || item.project_id, '选择项目') + '</select></label>' +
         '<label class="field"><span>登记目录</span><select name="workspace_id" required>' + option('', '选择目录', data.suggested || '') +
         (data.workspaces || []).map(workspace => option(workspace.id, workspace.path, data.suggested)).join('') + '</select></label>' +
@@ -240,7 +269,7 @@
         if (fields) fields.hidden = Boolean(input.value);
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'handoff') {
         const form = Object.fromEntries(new FormData(input.form));
-        const item = state.data.items.find(row => row.id === form.work_item_id);
+        const item = workItem(form.work_item_id);
         if (item && input.value) {
           input.form.querySelector('[name="workspace_id"]').replaceChildren(new Option('读取目录…', ''));
           void run(() => handoff(item, form.route, { project_id: input.value }));
@@ -266,13 +295,15 @@
         state.tab = 'pending'; state.selected.add(value); render();
         status('消息已加入待确认。');
       });
-      if (name === 'item') {
-        state.item = value;
+      if (name === 'item') return void load('items', value);
+      if (name === 'mission-refresh') return void run(async () => { await readMission(value); render(); });
+      if (name === 'mission-open') return void run(async () => {
+        const result = await invoke('host.work-item.handoff.v1', { operation: 'open_mission', work_item_id: value });
+        if (!result.mission_id) throw new Error('关联的 Mission 已不可用。');
+        state.mission = { itemId: value, ...result };
         render();
-        document.getElementById('feedback-work-item')?.focus();
-        return;
-      }
-      const item = state.data.items.find(row => row.id === value);
+      });
+      const item = workItem(value);
       if (name === 'edit' && item) return editItem(item);
       if (name === 'original' && /^https:\/\//i.test(value)) {
         return void run(() => invoke('work-log.link.open', { url: value }));
@@ -347,7 +378,7 @@
           });
           break;
         case 'handoff': {
-          const item = state.data.items.find(row => row.id === fields.work_item_id);
+          const item = workItem(fields.work_item_id);
           if (item) void run(() => handoff(item, fields.route, fields));
           break;
         }

@@ -2755,7 +2755,9 @@
               escapeHTML(item.id) +
               '">排入</button><button class="btn subtle" type="button" data-plan-item-edit="' +
               escapeHTML(item.id) +
-              '">编辑</button></div></article>',
+              '">编辑</button><button class="btn subtle" type="button" data-plan-item-details="' +
+              escapeHTML(item.id) +
+              '">处理与结果</button></div></article>',
           )
           .join('')
       : '<p class="meta pad">没有待排工作项。先新增一个，或把已完成的工作项重新打开。</p>';
@@ -2842,6 +2844,9 @@
         const item = (state.workItemCache || []).find((x) => text(x.id) === button.getAttribute('data-plan-item-edit'));
         if (item) openItemModal(item);
       });
+    });
+    node.querySelectorAll('[data-plan-item-details]').forEach((button) => {
+      button.addEventListener('click', () => void feedback.load('items', button.dataset.planItemDetails));
     });
     node.querySelectorAll('[data-plan-block-done]').forEach((button) => {
       button.addEventListener('click', () => togglePlanBlockDone(button.getAttribute('data-plan-block-done')));
