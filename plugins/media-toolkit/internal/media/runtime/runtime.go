@@ -28,13 +28,31 @@ import (
 const ManifestName = "manifest.json"
 
 const (
+	SourceEnvironment  = "environment"
 	SourcePluginBundle = "plugin_bundle"
 	SourcePluginData   = "plugin_data"
 	SourcePath         = "path"
 )
 
-// ErrNotAvailable 表示三级位置都没有找到成对的 ffmpeg / ffprobe。
+// ErrNotAvailable 表示所有位置都没有找到成对的 ffmpeg / ffprobe。
 var ErrNotAvailable = errors.New("未找到成对的 ffmpeg / ffprobe 运行时")
+
+// environmentTools 优先采用 Agent 统一注入的路径：环境由宿主安装、校验与升级，
+// 插件只消费；两个变量必须同时可用，避免 ffmpeg/ffprobe 版本错配。
+func environmentTools() (Tools, bool) {
+	ffmpeg := strings.TrimSpace(os.Getenv("HIMIND_ENV_FFMPEG"))
+	ffprobe := strings.TrimSpace(os.Getenv("HIMIND_ENV_FFPROBE"))
+	if ffmpeg == "" || ffprobe == "" {
+		return Tools{}, false
+	}
+	for _, path := range []string{ffmpeg, ffprobe} {
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() {
+			return Tools{}, false
+		}
+	}
+	return Tools{FFmpeg: ffmpeg, FFprobe: ffprobe, Source: SourceEnvironment}, true
+}
 
 // Tools 是定位结果，不含执行逻辑。
 type Tools struct {
@@ -64,8 +82,12 @@ func DefaultLocator() Locator {
 	}
 }
 
-// Locate 按固定顺序返回第一组完整且通过校验的运行时。
+// Locate 按固定顺序返回第一组完整且通过校验的运行时：
+// Agent 注入 → 插件包内置 → 插件私有数据目录 → 系统 PATH。
 func (locator Locator) Locate() (Tools, error) {
+	if tools, ok := environmentTools(); ok {
+		return tools, nil
+	}
 	lookPath := locator.LookPath
 	if lookPath == nil {
 		lookPath = exec.LookPath

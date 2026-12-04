@@ -3,18 +3,21 @@
 
   const STORAGE_KEY = 'himind.media-library.ui.v2';
   const ALL_KINDS = ['image', 'video', 'audio'];
+  const PRIORITY_TAG = '剪辑优先';
   const state = {
     providers: [], libraries: [], sources: [], results: [], localResults: [], onlineResults: [], nextCursor: '', loadingMore: false, query: '',
-    scope: 'all', kinds: new Set(ALL_KINDS), providerFilters: new Set(),
-    filters: { orientation: '', minWidth: '', minDuration: '', folder: '', resolution: '', duration: '' },
+    scope: 'all', kinds: new Set(ALL_KINDS), providerFilters: new Set(), starredOnly: false,
+    sourceLocation: null, childFolders: [], searchVersion: 0, localTotal: 0,
+    markWrites: new Set(),
+    filters: { orientation: '', minWidth: '', minDuration: '', resolution: '', duration: '' },
     defaultLibraryId: '', previewLibraryId: '', cardAudio: null, cardAudioLoadingIndex: -1, previewItem: null, previewIndex: -1, previewRequestId: 0,
     settingsOpen: false, previewOpen: false, filterOpen: false, busy: false,
     scanned: false, scanningSourceId: '', scanProgress: '', libraryDraftDirty: false,
-    thumbs: {}, thumbPaths: {}, hydrationToken: 0, hydrating: false, aiBatchToken: 0,
+    thumbs: {}, thumbPaths: {}, hydrationToken: 0, aiBatchToken: 0,
     aiJob: null, aiJobMapping: null, aiApplied: {}, aiPoll: null,
     view: 'assets', selectionList: [], selectionLibrary: null, selectionCreateOpen: false,
     pipelineFilter: '', selectionSort: 'rank', groupSimilar: false, selectionDirty: false,
-    mediaWarmed: false, previewList: null, seenContent: new Set(),
+    mediaWarmed: false, previewList: null,
     libraryView: null,
     selection: null, selectionItems: [], selectionBusy: false, selectionLastFocus: null,
     lastFocus: null, settingsLastFocus: null, editingLibraryId: '', editingSourceId: '', confirmOpen: false, confirmResolver: null, confirmLastFocus: null,
@@ -25,27 +28,42 @@
   let previewUI = null;
   let generationUI = null;
   let imageEditorUI = null;
+  const visualService = window.MediaLibraryVisualService;
+  let visualTargetRevision = 0;
+
+  function renderVisualTarget(value) {
+    visualTargetRevision++;
+    el('asset-ai-service-note').textContent = value;
+    if (!state.aiJob) el('selection-ai-service-note').textContent = value;
+  }
+
+  async function refreshVisualTarget() {
+    const revision = ++visualTargetRevision;
+    try {
+      const target = await visualService.target();
+      if (revision === visualTargetRevision) renderVisualTarget(visualService.label(target.displayName, target.model));
+    } catch (_) {
+      if (revision === visualTargetRevision) renderVisualTarget('请检查 AI 服务');
+    }
+  }
 
   function readPrefs() {
     try {
       const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      if (['all', 'online', 'library', 'sources'].includes(stored.scope)) state.scope = stored.scope;
-      if (Array.isArray(stored.kinds) && stored.kinds.length) state.kinds = new Set(stored.kinds.filter((kind) => ALL_KINDS.includes(kind)));
       if (typeof stored.defaultLibraryId === 'string') state.defaultLibraryId = stored.defaultLibraryId;
-      if (stored.filters && typeof stored.filters === 'object') Object.assign(state.filters, stored.filters);
     } catch (_) {}
   }
 
   function savePrefs() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ scope: state.scope, kinds: Array.from(state.kinds), defaultLibraryId: state.defaultLibraryId, filters: state.filters }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ defaultLibraryId: state.defaultLibraryId }));
     } catch (_) {}
   }
 
   function syncFilterControls() {
     const mapping = {
       orientation: 'filter-orientation', minWidth: 'filter-min-width', minDuration: 'filter-min-duration',
-      folder: 'filter-folder', resolution: 'filter-resolution', duration: 'filter-duration',
+      resolution: 'filter-resolution', duration: 'filter-duration',
     };
     Object.entries(mapping).forEach(([key, id]) => {
       const control = el(id);
@@ -201,6 +219,8 @@
   function selectedAdoptionLibrary() { const id = el('adopt-library') && el('adopt-library').value ? el('adopt-library').value : state.previewLibraryId || state.defaultLibraryId; return state.libraries.find((item) => item.id === id) || null; }
 
   function updateScopeUI() {
+    const starFilter = el('starred-filter');
+    starFilter.setAttribute('aria-pressed', String(state.starredOnly));
     document.querySelectorAll('[data-scope]').forEach((button) => {
       const active = button.getAttribute('data-scope') === state.scope;
       button.classList.toggle('active', active);
@@ -211,12 +231,17 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
-    if (state.scope !== 'library' || state.kinds.size !== 1 || !state.kinds.has('audio')) state.bgm = false;
-    el('browse-bgm').classList.toggle('active', Boolean(state.bgm)); el('browse-bgm').setAttribute('aria-pressed', String(Boolean(state.bgm)));
+    const hasAudioPurpose = state.scope === 'library' && state.kinds.size === 1 && state.kinds.has('audio');
+    const droppedBGM = state.bgm && !hasAudioPurpose;
+    if (droppedBGM) state.bgm = false;
+    starFilter.hidden = state.scope === 'online' || Boolean(state.bgm);
+    el('filter-audio-purpose-field').hidden = !hasAudioPurpose;
+    el('filter-audio-purpose').value = state.bgm ? 'bgm' : '';
     const onlineOnly = state.scope === 'online' || state.scope === 'all';
     el('provider-filter-group').hidden = !onlineOnly;
     el('filter-toggle').disabled = false;
     el('filter-toggle').title = '筛选';
+    if (droppedBGM) updateFilterCount();
   }
 
   function renderTargetLibrary() {
@@ -280,24 +305,6 @@
     updateFilterCount();
   }
 
-  async function loadFacets() {
-    try {
-      const payload = await bridgeInvoke('media-library.asset.facets', {});
-      const select = el('filter-folder');
-      if (!select) return;
-      const current = state.filters.folder || select.value;
-      const folders = payload.folders || [];
-      select.innerHTML = '<option value="">全部</option>' + folders.map((folder) => {
-        const label = String(folder.label || folder.value).split('/').filter(Boolean).pop() || folder.value;
-        return '<option value="' + escapeHtml(folder.value) + '" title="' + escapeHtml(folder.value) + '">' + escapeHtml(label) + ' (' + folder.count + ')</option>';
-      }).join('');
-      select.value = folders.some((folder) => folder.value === current) ? current : '';
-      if (select.value !== current) state.filters.folder = select.value;
-      updateFilterCount();
-    } catch (_) {
-      // facet 是增强项，失败时保留“全部”。
-    }
-  }
 
   async function loadLibraries() {
     const payload = await bridgeInvoke('media-library.repository.list', {});
@@ -351,8 +358,53 @@
   async function loadSources() {
     const payload = await bridgeInvoke('media-library.source.list', {});
     state.sources = payload.sources || [];
+    if (state.sourceLocation && !state.sources.some(source => source.id === state.sourceLocation.id)) {
+      state.sourceLocation = null;
+      state.childFolders = [];
+    }
+    renderSourceBrowser();
     renderSources();
     renderIndexOverview();
+  }
+
+  function renderSourceBrowser() {
+    const location = state.sourceLocation;
+    const browser = el('source-browser');
+    browser.hidden = !['all', 'sources'].includes(state.scope) || (!location && !state.sources.length);
+    const path = el('source-breadcrumb');
+    const folders = el('source-folders');
+    if (browser.hidden) return;
+    const focused = browser.contains(document.activeElement);
+    const folderButton = (name, attributes) => '<button type="button" class="ghost" ' + attributes + '>' + icon('folder') + escapeHtml(name) + '</button>';
+    if (!location) {
+      path.innerHTML = '<strong tabindex="-1">本机文件夹</strong>';
+      folders.innerHTML = state.sources.map(source => folderButton(source.display_name, 'data-source-root="' + escapeHtml(source.id) + '" title="' + escapeHtml(source.path) + '"')).join('');
+      if (focused) path.querySelector('strong').focus();
+      return;
+    }
+    const root = state.sources.find(source => source.id === location.id);
+    const segments = location.path ? location.path.split('/') : [];
+    const crumbs = [root.display_name, ...segments];
+    path.innerHTML = '<button type="button" class="ghost" data-source-home>全部素材</button>' + crumbs.map((label, index) => {
+      const separator = '<span aria-hidden="true">/</span>';
+      if (index === crumbs.length - 1) return separator + '<strong tabindex="-1" aria-current="location">' + escapeHtml(label) + '</strong>';
+      const parent = segments.slice(0, index).join('/');
+      return separator + '<button type="button" class="ghost" data-source-path="' + escapeHtml(parent) + '">' + escapeHtml(label) + '</button>';
+    }).join('');
+    if (focused) path.querySelector('strong').focus();
+    folders.innerHTML = state.childFolders.map(folder => {
+      const childPath = [...segments, folder].join('/');
+      return folderButton(folder, 'data-source-path="' + escapeHtml(childPath) + '"');
+    }).join('');
+  }
+
+  function openSourceFolder(id, path) {
+    state.sourceLocation = id ? { id, path } : null;
+    state.childFolders = [];
+    state.scope = id ? 'sources' : 'all';
+    el('query').value = '';
+    updateScopeUI();
+    void runSearch();
   }
 
   function sourceStatusText(source) {
@@ -387,6 +439,7 @@
 
   function updateFilterCount() {
     let count = 0;
+    if (state.bgm) count += 1;
     if (state.providerFilters.size && state.providerFilters.size < state.providers.length) count += 1;
     if (state.filters.orientation) count += 1;
     if (state.filters.minWidth) count += 1;
@@ -404,7 +457,6 @@
     if (key === 'orientation') return ({ landscape: '横屏', portrait: '竖屏', square: '方形' }[value] || value);
     if (key === 'minWidth') return '≥ ' + value + 'px';
     if (key === 'minDuration') return '≥ ' + value + 's';
-    if (key === 'folder') return String(value).split('/').filter(Boolean).pop() || value;
     if (key === 'resolution') return ({ 3800: '4K', 2500: '2K', 1900: '1080p', 1200: '720p' }[value] || value);
     if (key === 'duration') return ({ short: '5 秒内', medium: '5–30 秒', long: '30–120 秒', longer: '2 分钟以上' }[value] || value);
     return value;
@@ -413,8 +465,9 @@
   function renderActiveFilters() {
     const host = el('active-filters');
     const chips = [];
+    if (state.bgm) chips.push({ key: 'bgm', text: '已提取的 BGM' });
     if (state.providerFilters.size && state.providerFilters.size < state.providers.length) chips.push({ key: 'providers', text: state.providerFilters.size + ' 个来源' });
-    ['orientation', 'minWidth', 'minDuration', 'folder', 'resolution', 'duration'].forEach((key) => { if (state.filters[key]) chips.push({ key, text: filterLabel(key, state.filters[key]) }); });
+    ['orientation', 'minWidth', 'minDuration', 'resolution', 'duration'].forEach((key) => { if (state.filters[key]) chips.push({ key, text: filterLabel(key, state.filters[key]) }); });
     host.hidden = chips.length === 0;
     host.innerHTML = chips.map((chip) => '<span class="filter-chip">' + escapeHtml(chip.text) + '<button type="button" data-clear-filter="' + chip.key + '" aria-label="移除筛选">×</button></span>').join('');
   }
@@ -427,31 +480,35 @@
   function openFilters() { if (el('filter-toggle').disabled) return; state.filterOpen = true; el('filter-popover').hidden = false; el('filter-toggle').setAttribute('aria-expanded', 'true'); }
   function closeFilters() { state.filterOpen = false; if (el('filter-popover')) el('filter-popover').hidden = true; el('filter-toggle').setAttribute('aria-expanded', 'false'); }
   function clearFilters() {
+    state.bgm = false;
+    el('filter-audio-purpose').value = '';
     state.providerFilters = new Set();
-    state.filters = { orientation: '', minWidth: '', minDuration: '', folder: '', resolution: '', duration: '' };
+    state.filters = { orientation: '', minWidth: '', minDuration: '', resolution: '', duration: '' };
     el('filter-orientation').value = '';
     el('filter-min-width').value = '';
     el('filter-min-duration').value = '';
-    el('filter-folder').value = '';
     el('filter-resolution').value = '';
     el('filter-duration').value = '';
     renderProviderFilters();
     updateFilterCount();
     savePrefs();
-    if (state.query) void runSearch();
+    void runSearch();
   }
 
   function applyFilters() {
+    state.bgm = !el('filter-audio-purpose-field').hidden && el('filter-audio-purpose').value === 'bgm';
+    if (state.bgm) state.starredOnly = false;
+    updateScopeUI();
     state.filters.orientation = el('filter-orientation').value;
     state.filters.minWidth = el('filter-min-width').value.trim();
     state.filters.minDuration = el('filter-min-duration').value.trim();
-    state.filters.folder = el('filter-folder').value;
     state.filters.resolution = el('filter-resolution').value;
     state.filters.duration = el('filter-duration').value;
     handleProviderFilterChange();
     savePrefs();
     closeFilters();
-    if (state.query) void runSearch();
+    updateFilterCount();
+    void runSearch();
   }
   function skeletonResults() { el('results').innerHTML = Array.from({ length: 6 }, () => '<div class="skeleton" aria-hidden="true"></div>').join(''); }
 
@@ -470,7 +527,11 @@
     const curatedCount = results.filter((item) => item.entry_type === 'library' && item.library_kind === 'curated').length;
     const libraryCount = results.filter((item) => item.entry_type === 'library' && item.library_kind !== 'curated').length;
     const candidateCount = results.length - onlineCount - curatedCount - libraryCount;
-    el('results-title').textContent = results.length ? '找到 ' + results.length + ' 项' : '没有匹配结果';
+    const total = state.localTotal + onlineCount;
+    el('results-title').textContent = total ? (state.query ? '找到 ' : '') + total + ' 项'
+      : state.starredOnly ? '星标素材'
+      : state.childFolders.length ? '文件夹内暂无直接存放的素材'
+      : state.query ? '没有匹配结果' : state.sourceLocation ? '此文件夹暂无素材' : '暂无素材';
     const parts = [];
     if (onlineCount) parts.push('在线 ' + onlineCount);
     if (libraryCount) parts.push('资源库 ' + libraryCount);
@@ -481,8 +542,12 @@
 
   function localSearchFilters() {
     const filters = {};
+    if (state.starredOnly) filters.preferred_only = true;
+    if (state.sourceLocation) {
+      filters.source_id = state.sourceLocation.id;
+      filters.source_folder = state.sourceLocation.path;
+    }
 	if (state.bgm) filters.audio_purpose = 'bgm';
-    if (state.filters.folder) filters.folder = state.filters.folder;
     if (state.filters.resolution) filters.min_dimension = Number(state.filters.resolution);
     const duration = state.filters.duration;
     if (duration === 'short') filters.max_duration_ms = 5000;
@@ -502,57 +567,65 @@
 
   async function loadMoreResults() {
     if (!state.nextCursor || state.loadingMore || state.busy) return;
+    const request = state.searchVersion;
     state.loadingMore = true; setBusy(true, '正在加载更多…');
     try {
       const localScope = state.scope === 'online' ? 'all' : state.scope;
       const payload = await bridgeInvoke('media-library.asset.search', Object.assign({ query: state.query, kinds: selectedKinds(), scope: localScope, limit: 60, cursor: state.nextCursor }, localSearchFilters()));
+      if (request !== state.searchVersion) return;
       const existing = new Set(state.localResults.map((item) => item.id));
       for (const item of (payload.items || [])) {
         if (existing.has(item.id)) continue;
-        // 跨页去重：同一内容在上一页已经出现过（库条目 + 本机副本）。
-        if (item.content_key && state.seenContent.has(item.content_key)) continue;
-        if (item.content_key) state.seenContent.add(item.content_key);
+        existing.add(item.id);
         state.localResults.push(Object.assign({}, item, { origin: item.entry_type || 'candidate' }));
       }
       state.nextCursor = payload.next_cursor || '';
       state.results = combineSearchResults();
       renderResults(); updateResultSummary(); setFeedback('');
-    } catch (error) { setFeedback('加载更多失败：' + describe(error), 'error'); }
-    finally { state.loadingMore = false; setBusy(false); }
+    } catch (error) {
+      if (request !== state.searchVersion) return;
+      if (describe(error).includes('CURSOR_EXPIRED')) {
+        await runSearch();
+        return;
+      }
+      setFeedback('加载更多失败：' + describe(error), 'error');
+    } finally {
+      if (request === state.searchVersion) { state.loadingMore = false; setBusy(false); }
+    }
+  }
+
+  function describeSearchDescriptionError(error) {
+    const message = describe(error);
+    if (message.includes('PLUGIN_CONVERSATION_MODEL_ROUTE')) return '检索词生成服务暂不可用，请检查 Agent 对话服务。';
+    if (message.includes('PLUGIN_CONVERSATION_WORKSPACE_REQUIRED')) return '当前无法读取对话工作区，请重新打开素材浏览后重试。';
+    return '无法开始生成检索词，请重试。';
   }
 
   async function runSearch() {
     const query = el('query').value.trim();
-    if (!query && !state.bgm) {
-      state.query = '';
-      state.scanned = false;
-      state.results = [];
-      state.localResults = [];
-      state.onlineResults = [];
-      state.nextCursor = '';
-      state.hydrationToken += 1;
-      updateResultSummary();
-      renderResults();
-      setFeedback('请输入搜索关键词。', 'warn');
-      el('query').focus();
-      return;
-    }
+    const request = ++state.searchVersion;
+    const scope = state.scope;
     const kinds = selectedKinds();
-    if (!kinds.length) { setFeedback('至少选择一种媒体类型。', 'warn'); return; }
     state.query = query; state.scanned = true; state.nextCursor = ''; state.localResults = []; state.onlineResults = []; state.results = [];
-    state.seenContent = new Set();
+    state.localTotal = 0;
+    state.loadingMore = false;
     state.hydrationToken += 1;
-    setFeedback(''); setBusy(true, '正在搜索…'); skeletonResults();
-    el('results-title').textContent = '正在搜索…'; el('result-detail').textContent = query;
+    renderSourceBrowser();
+    const busyLabel = query ? '正在搜索…' : '正在读取素材…';
+    setFeedback(''); setBusy(true, busyLabel); skeletonResults();
+    el('results-title').textContent = busyLabel; el('result-detail').textContent = query;
     try {
       const localResults = []; const onlineResults = []; const warnings = [];
-      if (state.scope === 'all' || state.scope === 'library' || state.scope === 'sources') {
-        const localScope = state.scope === 'online' ? 'all' : state.scope;
-        const local = await bridgeInvoke('media-library.asset.search', Object.assign({ query, kinds, scope: localScope, limit: 60 }, localSearchFilters()));
+      if (scope !== 'online') {
+        const local = await bridgeInvoke('media-library.asset.search', Object.assign({ query, kinds, scope, limit: 60 }, localSearchFilters()));
+        if (request !== state.searchVersion) return;
         localResults.push(...(local.items || []).map((item) => Object.assign({}, item, { origin: item.entry_type || 'candidate' })));
         state.nextCursor = local.next_cursor || '';
+        state.localTotal = Number(local.total ?? localResults.length);
+        state.childFolders = local.folders || [];
+        renderSourceBrowser();
       }
-      if (state.scope === 'all' || state.scope === 'online') {
+      if (query && !state.starredOnly && (scope === 'all' || scope === 'online')) {
         try {
           const inputs = { query, kinds, per_source: 12, page: 1, providers: state.providerFilters.size ? Array.from(state.providerFilters) : undefined, orientation: state.filters.orientation || undefined, min_width: state.filters.minWidth ? Number(state.filters.minWidth) : (state.filters.resolution ? Number(state.filters.resolution) : undefined), min_duration_seconds: onlineDurationSeconds() };
           Object.keys(inputs).forEach((key) => { if (inputs[key] === undefined) delete inputs[key]; });
@@ -561,16 +634,18 @@
           warnings.push(...(online.warnings || []));
         } catch (error) { warnings.push('在线来源：' + describe(error)); }
       }
+      if (request !== state.searchVersion) return;
       state.localResults = localResults; state.onlineResults = onlineResults; state.results = combineSearchResults();
-      state.seenContent = new Set();
-      for (const item of state.results) {
-        if (item.content_key) state.seenContent.add(item.content_key);
-      }
       renderResults(); updateResultSummary();
       if (warnings.length) { const configured = state.providers.some((provider) => provider.configured); setFeedback(configured ? '部分来源不可用：' + warnings.join('；') : '在线来源尚未配置。打开设置查看来源状态。', 'warn', 'online'); }
-      else if (!state.results.length) setFeedback('没有匹配结果，尝试更换关键词或减少筛选条件。', 'warn');
-    } catch (error) { state.results = []; state.localResults = []; state.onlineResults = []; state.nextCursor = ''; renderResults(); el('results-title').textContent = '搜索失败'; el('result-detail').textContent = ''; setFeedback(describe(error), 'error'); }
-    finally { setBusy(false); }
+    } catch (error) {
+      if (request !== state.searchVersion) return;
+      state.nextCursor = '';
+      el('results').innerHTML = '';
+      el('results-title').textContent = '无法读取素材';
+      el('result-detail').textContent = '';
+      setFeedback(describe(error), 'error');
+    } finally { if (request === state.searchVersion) setBusy(false); }
   }
 
   function resolutionLabel(width, height) {
@@ -712,9 +787,16 @@
     stopCardAudio();
     updateLoadMore();
     const host = el('results');
-    if (!state.scanned) { host.innerHTML = '<div class="empty-state"><strong>搜索图片、视频和音频</strong><span class="meta">按名称、标签、分类路径和来源统一检索。</span><div class="empty-actions"><button type="button" class="ghost" data-open-settings="local">添加本机文件夹</button><button type="button" class="ghost" data-open-settings="online">配置在线来源</button></div></div>'; return; }
-    if (!state.results.length && state.bgm) { host.innerHTML = '<div class="empty-state"><strong>没有匹配的 BGM</strong><span class="meta">在视频或音频预览中提取音轨入库，也可以添加视频链接提取音频。</span><div class="empty-actions"><button type="button" class="ghost" data-add-bgm-link>添加视频链接</button><button type="button" class="ghost" data-clear-all-filters>清空筛选</button></div></div>'; return; }
-    if (!state.results.length) { host.innerHTML = '<div class="empty-state"><strong>没有匹配结果</strong><span class="meta">更换关键词，或清除来源和类型筛选后再试。</span><div class="empty-actions"><button type="button" class="ghost" data-clear-all-filters>清空筛选</button><button type="button" class="ghost" data-open-settings="libraries">检查资源库</button></div></div>'; return; }
+    if (!state.scanned || (!state.results.length && state.childFolders.length && !state.starredOnly)) { host.innerHTML = ''; return; }
+    if (!state.results.length && state.starredOnly) { host.innerHTML = '<div class="empty-state"><strong>没有匹配的星标素材</strong><button type="button" class="ghost" data-clear-starred>显示全部</button></div>'; return; }
+    if (!state.results.length && !state.query && state.scope === 'online') { host.innerHTML = '<div class="empty-state"><strong>输入关键词搜索在线素材</strong></div>'; return; }
+    if (!state.results.length && state.bgm) { host.innerHTML = '<div class="empty-state"><strong>没有匹配的已提取 BGM</strong><div class="empty-actions"><button type="button" class="ghost" data-clear-all-filters>清空筛选</button></div></div>'; return; }
+    if (!state.results.length) {
+      if (state.sourceLocation && !state.query) host.innerHTML = '<div class="empty-state"><span class="meta">在设置中扫描此来源可更新素材。</span></div>';
+      else if (!state.query && !state.sources.length) host.innerHTML = '<div class="empty-state"><button type="button" class="ghost" data-open-settings="local">添加本机文件夹</button></div>';
+      else host.innerHTML = '<div class="empty-state"><span class="meta">试试更换关键词或调整筛选。</span><button type="button" class="ghost" data-clear-all-filters>清空筛选</button></div>';
+      return;
+    }
     host.innerHTML = state.results.map((item, index) => {
       const title = item.title || item.name || item.id || '素材';
       const localThumb = item.origin !== 'online' && item.id && state.thumbs[item.id] ? '<img class="result-thumb-img' + (item.kind === 'audio' ? ' result-waveform' : '') + '" src="' + escapeHtml(state.thumbs[item.id]) + '" alt="" loading="lazy" />' : '';
@@ -723,11 +805,16 @@
       const sourceIcon = item.origin === 'online' ? 'cloud' : item.entry_type === 'library' ? 'library' : 'monitor';
       const duplicateMark = item.also_local ? '<span class="tag-dup" title="本机也有同一文件">' + icon('link') + '</span>' : '';
       const playback = item.kind === 'audio' ? '<div class="card-audio-playback"><button type="button" class="result-play" data-play-index="' + index + '" data-audio-title="' + escapeHtml(title) + '" aria-label="播放 ' + escapeHtml(title) + '" aria-pressed="false"><svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg><svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12M16 6v12"/></svg></button><span class="card-audio-progress" aria-hidden="true"><span></span></span><span class="card-audio-time">试听</span></div>' : '';
-      const tags = Array.isArray(item.tags) ? item.tags.slice(0, 2) : [];
-      const tagMarkup = tags.length ? '<span class="result-tags">' + tags.map((tag) => '<span class="result-tag">' + escapeHtml(tag) + '</span>').join('') + '</span>' : '';
-      return '<article class="result-card" data-result-index="' + index + '" data-asset-id="' + escapeHtml(item.id || '') + '" data-kind="' + escapeHtml(item.kind || '') + '"><span class="result-thumb">' + thumb + '<span class="source-tag ' + sourceClass + '">' + icon(sourceIcon) + escapeHtml(sourceLabel(item)) + duplicateMark + '</span>' + playback + '</span><span class="result-body"><span class="result-title">' + escapeHtml(title) + '</span><span class="result-meta">' + resultMeta(item).map((value) => '<span>' + escapeHtml(value) + '</span>').join('') + '</span>' + tagMarkup + '</span><button type="button" class="result-open" data-open-result="' + index + '" aria-label="预览 ' + escapeHtml(title) + '"></button></article>';
+      const tagMarkup = '<span class="result-tags">' + renderResultTags(item) + '</span>';
+      const star = canStar(item) ? '<button type="button" class="icon-button star-button result-star" data-star-result="' + index + '" aria-label="星标 ' + escapeHtml(title) + '" title="星标素材会在剪辑时优先选用" aria-pressed="' + isStarred(item) + '"' + (state.markWrites.has(item.id) ? ' disabled' : '') + '>' + icon('asset-star') + '</button>' : '';
+      return '<article class="result-card" data-result-index="' + index + '" data-asset-id="' + escapeHtml(item.id || '') + '" data-kind="' + escapeHtml(item.kind || '') + '"><span class="result-thumb">' + thumb + '<span class="source-tag ' + sourceClass + '">' + icon(sourceIcon) + escapeHtml(sourceLabel(item)) + duplicateMark + '</span>' + playback + '</span><span class="result-body"><span class="result-title">' + escapeHtml(title) + '</span><span class="result-meta">' + resultMeta(item).map((value) => '<span>' + escapeHtml(value) + '</span>').join('') + '</span>' + tagMarkup + '</span><button type="button" class="result-open" data-open-result="' + index + '" aria-label="预览 ' + escapeHtml(title) + '"></button>' + star + '</article>';
     }).join('');
     void hydrateLocalResults();
+  }
+
+  function renderResultTags(item) {
+    const tags = item.tags || [];
+    return tags.filter(tag => tag !== PRIORITY_TAG).slice(0, 2).map(tag => '<span class="result-tag">' + escapeHtml(tag) + '</span>').join('');
   }
 
   function resultCardFor(id) {
@@ -764,12 +851,17 @@
       if (!item || !card) continue;
       const meta = card.querySelector('.result-meta');
       if (meta) meta.innerHTML = resultMeta(item).map((value) => '<span>' + escapeHtml(value) + '</span>').join('');
+      const tags = card.querySelector('.result-tags');
+      if (tags) tags.innerHTML = renderResultTags(item);
+      const star = card.querySelector('.result-star');
+      if (star) {
+        star.setAttribute('aria-pressed', String(isStarred(item)));
+        star.disabled = state.markWrites.has(id);
+      }
     }
   }
 
   async function hydrateLocalResults() {
-    if (state.hydrating) return;
-    state.hydrating = true;
     const token = ++state.hydrationToken;
     try {
       // 资源库条目本身没有缩略图：用它的本机路径找回同一素材，复用已生成的缩略图。
@@ -831,10 +923,8 @@
       }
     } catch (_) {
       // 增强失败不打断检索；卡片保留类型图标，预览仍可用。
-    } finally {
-      state.hydrating = false;
     }
-    void warmupMediaPipeline();
+    if (token === state.hydrationToken) void warmupMediaPipeline();
   }
 
   function toFileUrl(path) { const internals = window.__TAURI_INTERNALS__ || {}; if (typeof internals.convertFileSrc === 'function') { try { return internals.convertFileSrc(path); } catch (_) {} } const normalized = String(path || '').replace(/\\/g, '/'); return /^[a-zA-Z]:/.test(normalized) ? 'file:///' + normalized : 'file://' + normalized; }
@@ -932,13 +1022,10 @@
     el('retry-preview').addEventListener('click', () => { void openPreview(state.previewIndex, state.previewList); });
   }
 
-  function renderPreviewDetails(item, platformVideo) {
-      const source = sourceLabel(item);
+  function renderPreviewDetails(item) {
       const durationSeconds = item.duration_ms ? Number(item.duration_ms) / 1000 : Number(item.duration_seconds || item.duration || 0);
       const groups = [
         ['文件', [
-          ['来源', item.entry_type === 'library' ? '' : escapeHtml(source)],
-          ['所属库', item.entry_type === 'library' ? escapeHtml(item.library_kind === 'curated' ? '精选库' : '资源库') : ''],
           ['大小', escapeHtml(formatBytes(item.bytes))],
           ['状态', item.entry_type === 'library' ? '已入库' : item.missing ? '文件不可用' : item.origin === 'platform' ? '在线作品 · 尚未入库' : '尚未入库'],
         ]],
@@ -949,10 +1036,7 @@
           ['拍摄时间', item.captured_at ? escapeHtml(formatTime(item.captured_at)) : ''],
         ]],
         ['归类', [
-          ['分类路径', escapeHtml(item.collection || '')],
-          ['文件夹', escapeHtml(item.folder || '')],
-          ['标签', Array.isArray(item.tags) && item.tags.length ? escapeHtml(item.tags.join(' · ')) : ''],
-          ['作者', escapeHtml(item.author || '')],
+          ['标签', escapeHtml((item.tags || []).filter(tag => tag !== PRIORITY_TAG).join(' · '))],
         ]],
       ];
       const markup = groups.map(([title, rows]) => {
@@ -975,6 +1059,7 @@
     pauseCardAudio();
     state.previewList = list || null;
     state.previewItem = item;
+    renderPriority(item);
     state.previewIndex = index;
     if (!switching) {
       state.previewLibraryId = state.defaultLibraryId;
@@ -991,7 +1076,6 @@
     el('preview-badges').innerHTML = '<span class="detail-badge kind">' + escapeHtml(kindLabel(item.kind)) + '</span><span class="detail-badge">' + escapeHtml(source) + '</span>';
     el('preview-title').textContent = title;
     el('preview-subtitle').textContent = item.author ? source + ' · ' + item.author : source + ' · ' + kindLabel(item.kind);
-    el('preview-kind-label').textContent = kindLabel(item.kind);
     populateAdoptionForm(item);
     updatePreviewNavigation();
     el('preview-media').innerHTML = '<div class="empty-state"><span class="meta">正在加载预览…</span></div>';
@@ -1001,7 +1085,7 @@
     el('remote-preview-source').href = platformVideo ? item.source_url : '#';
     el('remote-preview-source').hidden = !platformVideo;
     if (!switching) el('close-preview').focus();
-    renderPreviewDetails(item, platformVideo);
+    renderPreviewDetails(item);
     if (!platformVideo) updateAdoptionControls(item);
     void loadUserState(item);
 	if (intake) intake.preview(item);
@@ -1065,42 +1149,100 @@
     try {
       el('asset-ai-profile').value = localStorage.getItem('himind.media-library.ai-profile') || 'full';
     } catch (_) {}
-    const aiNote = el('asset-ai-service-note');
-    if (aiNote) aiNote.textContent = 'AI 服务由 Agent 决定';
+    void refreshVisualTarget();
     if (previewUI) previewUI.userLoaded(item, item);
-    el('save-user-state').disabled = false;
+    el('save-user-state').disabled = state.markWrites.has(item.id);
     el('user-state-mode').textContent = '';
     el('user-state-feedback').textContent = '';
     el('user-note').hidden = true;
     el('user-note').textContent = '';
+    const originalTags = item.tags;
     try {
       const payload = await bridgeInvoke('media-library.asset.user-state', { asset_id: item.id });
       if (state.previewItem !== item) return;
+      if (state.markWrites.has(item.id) || item.tags !== originalTags) return;
       if (previewUI) previewUI.userLoaded(item, payload);
       el('user-state-mode').textContent = payload.mode === 'db' ? '标记保存在本机' : '标记会同步到来源 .himind-media';
       el('user-note').hidden = !payload.note;
       el('user-note').textContent = payload.note || '';
       item.tags = payload.tags || [];
       item.rating = payload.rating || 0;
+      renderPriority(item);
     } catch (_) {
       if (state.previewItem === item) el('user-state-mode').textContent = '暂时无法读取标记；编辑内容将保留为草稿';
     }
   }
 
+  function canStar(item) {
+    return Boolean(item?.id && ['candidate', 'library'].includes(item.entry_type) && !item.deleted_at);
+  }
+
+  function isStarred(item) {
+    return Boolean(item.tags?.includes(PRIORITY_TAG));
+  }
+
+  function renderPriority(item) {
+    const button = el('preview-priority');
+    const marked = isStarred(item);
+    button.hidden = !canStar(item);
+    button.disabled = state.markWrites.has(item.id);
+    button.setAttribute('aria-pressed', String(marked));
+    el('preview-priority-label').textContent = marked ? '已星标' : '星标';
+    button.setAttribute('aria-label', '星标素材');
+  }
+
+  async function togglePriority(item) {
+    if (!canStar(item) || state.markWrites.has(item.id)) return;
+    const preferred = !isStarred(item);
+    state.markWrites.add(item.id);
+    patchResultMetadata([item.id]);
+    if (state.previewItem?.id === item.id) {
+      renderPriority(state.previewItem);
+      el('save-user-state').disabled = true;
+    }
+    try {
+      const saved = await bridgeInvoke('media-library.asset.tags.set', { asset_id: item.id, preferred });
+      item.tags = saved.tags || [];
+      const cardItem = state.results.find(result => result.id === item.id);
+      if (cardItem) cardItem.tags = item.tags;
+      patchResultMetadata([item.id]);
+      if (state.previewItem?.id === item.id) {
+        state.previewItem.tags = item.tags;
+        setPreviewFeedback(preferred ? '已星标' : '已取消星标', 'ok');
+      }
+      if (state.starredOnly && !preferred) void runSearch();
+    } catch (error) {
+      if (state.previewItem?.id === item.id) setPreviewFeedback('标记保存失败：' + describe(error), 'error');
+      else setFeedback('星标保存失败：' + describe(error), 'error');
+    } finally {
+      state.markWrites.delete(item.id);
+      patchResultMetadata([item.id]);
+      if (state.previewItem?.id === item.id) {
+        renderPriority(state.previewItem);
+        el('save-user-state').disabled = false;
+      }
+    }
+  }
+
   async function saveUserState() {
     const item = state.previewItem;
-    if (!item || item.entry_type !== 'candidate' || !item.id) return;
+    if (!item || item.entry_type !== 'candidate' || !item.id || state.markWrites.has(item.id)) return;
     const submitted = { tags: el('asset-tags').value, rating: el('asset-rating').value, note: el('asset-note').value };
     const button = el('save-user-state');
+    state.markWrites.add(item.id);
+    renderPriority(item);
     button.disabled = true;
     el('user-state-feedback').textContent = '正在保存…';
     try {
-      const tags = parseTagList(submitted.tags);
+      const tags = parseTagList(submitted.tags).filter(tag => tag !== PRIORITY_TAG);
+      if (isStarred(item)) tags.unshift(PRIORITY_TAG);
+      tags.splice(20);
       const rating = Number(submitted.rating) || 0;
       const saved = await bridgeInvoke('media-library.asset.tags.set', { asset_id: item.id, tags });
+      item.tags = saved.tags || tags;
+      patchResultMetadata([item.id]);
       await bridgeInvoke('media-library.asset.rating.set', { asset_id: item.id, rating });
       await bridgeInvoke('media-library.asset.note.set', { asset_id: item.id, note: submitted.note });
-      item.tags = saved.tags || tags;
       item.rating = rating;
       item.note = submitted.note;
       if (previewUI) previewUI.saved(item, submitted);
@@ -1109,7 +1251,12 @@
     } catch (error) {
       if (state.previewItem === item) el('user-state-feedback').textContent = '保存未完成：' + describe(error) + '；可重试，草稿仍保留。';
     } finally {
-      if (state.previewItem === item) button.disabled = false;
+      state.markWrites.delete(item.id);
+      if (state.previewItem?.id === item.id) {
+        button.disabled = false;
+        renderPriority(state.previewItem);
+        renderPreviewDetails(state.previewItem);
+      }
     }
   }
 
@@ -1124,12 +1271,11 @@
     return { tags, description: String(parsed.description || '').trim(), score: Number(parsed.score) || 0 };
   }
 
-  async function describeAsset(item, profile) {
+  async function describeAsset(item, profile, target) {
     const assetID = item.asset_id || item.id;
     if (!assetID) throw new Error('素材缺少 ID');
     const promptVersion = promptVersionFor(profile);
-    // 服务由 Agent 决定；缓存键只跟任务（模式 + 提示版本）走，服务切换不影响复用。
-    const modelKey = 'agent';
+    const modelKey = await visualService.cacheKey(target.service, target.model);
     try {
       const cached = await bridgeInvoke('media-library.asset.ai-cache.get', {
         asset_id: assetID, profile, model: modelKey, prompt_version: promptVersion,
@@ -1137,7 +1283,8 @@
       const cachedResult = cached && cached.result;
       const valid = cachedResult && (profile === 'ocr' ? typeof cachedResult.text === 'string' : Array.isArray(cachedResult.tags));
       if (cached && cached.hit && valid) {
-        return { result: cachedResult, tokens: cached.tokens || 0, cached: true };
+        return { result: cachedResult, tokens: cached.tokens || 0, cached: true,
+          service: target.service, model: target.model, displayName: target.displayName };
       }
     } catch (_) {}
     let image = state.thumbs[assetID] || '';
@@ -1146,24 +1293,23 @@
       image = ((thumb.items || [])[0] || {}).data_url || '';
     }
     if (!image) throw new Error('没有可用的缩略图，请先补全素材信息');
-    const internals = window.__TAURI_INTERNALS__ || {};
-    if (typeof internals.invoke !== 'function') throw new Error('当前不在 HiMind Agent 扩展视图窗口中');
-    const payload = await internals.invoke('invoke_plugin_view_capability', {
-      capabilityId: 'media.ai.describe',
-      input: {
-        image,
-        profile,
-        max_edge: profile === 'ocr' ? 1024 : (profile === 'fast' ? 512 : 768),
-        max_output_tokens: profile === 'ocr' ? 500 : (profile === 'fast' ? 200 : 400),
-      },
+    const budget = await confirmVisualUsage(1, target, '开始分析');
+    if (!budget) return null;
+    const payload = await invokeAgentCapability('media.ai.describe', {
+      ...target.input,
+      image,
+      profile,
+      max_edge: profile === 'ocr' ? 1024 : (profile === 'fast' ? 512 : 768),
+      max_output_tokens: profile === 'ocr' ? 500 : (profile === 'fast' ? 200 : 400),
     });
     const result = profile === 'ocr'
       ? { text: String(payload.text || '').trim(), tags: [] }
       : parseAIResult(payload.text);
     const tokens = Number((payload.usage || {}).total_tokens || 0);
     try {
-      await bridgeInvoke('media-library.asset.ai-cache.set', {
-        asset_id: assetID, profile, model: modelKey, prompt_version: promptVersion,
+      const actualKey = await visualService.cacheKey(payload.service, payload.model);
+      if (actualKey) await bridgeInvoke('media-library.asset.ai-cache.set', {
+        asset_id: assetID, profile, model: actualKey, prompt_version: promptVersion,
         result, tokens,
       });
     } catch (_) {}
@@ -1181,7 +1327,7 @@
       item.tags = saved.tags || result.tags;
     }
     if (state.previewItem === item) {
-      el('asset-tags').value = Array.isArray(item.tags) ? item.tags.join(', ') : '';
+      el('asset-tags').value = (item.tags || []).filter(tag => tag !== PRIORITY_TAG).join(', ');
       el('user-state-feedback').textContent = note;
     }
   }
@@ -1197,14 +1343,19 @@
       try {
         localStorage.setItem('himind.media-library.ai-profile', profile);
       } catch (_) {}
-      const outcome = await withRetry(() => describeAsset(item, profile), 2);
+      const target = await visualService.target();
+      const outcome = await describeAsset(item, profile, target);
+      if (!outcome) {
+        el('user-state-feedback').textContent = '已取消分析';
+        return;
+      }
       const result = outcome.result;
       const tokenText = outcome.cached ? ' · 缓存' : (outcome.tokens ? ' · ' + outcome.tokens + ' tokens' : '');
       if (outcome.service) {
         const note = el('asset-ai-service-note');
         if (note) {
-          note.textContent = 'AI 服务：' + (outcome.displayName || outcome.service) + (outcome.model ? ' · ' + outcome.model : '');
-          note.title = '由 Agent 统一配置（' + outcome.service + '）';
+          note.textContent = visualService.label(outcome.displayName || outcome.service, outcome.model);
+          note.title = '此次分析使用的服务与模型';
         }
       }
       if (profile === 'ocr') {
@@ -1229,19 +1380,6 @@
     }
   }
 
-  async function withRetry(action, attempts) {
-    let lastError = null;
-    for (let attempt = 0; attempt < (attempts || 2); attempt += 1) {
-      try {
-        return await action();
-      } catch (error) {
-        lastError = error;
-        if (attempt + 1 < (attempts || 2)) await new Promise((resolve) => setTimeout(resolve, 2000));
-      }
-    }
-    throw lastError;
-  }
-
   async function runPool(items, limit, worker) {
     let cursor = 0;
     const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -1256,6 +1394,22 @@
 
   function promptVersionFor(profile) {
     return profile === 'ocr' ? 'ocr-v1' : (profile === 'fast' ? 'tags-v3' : 'full-v2');
+  }
+
+  async function confirmVisualUsage(count, target, action) {
+    const budget = await bridgeInvoke('media-library.ai.budget', { planned_calls: count, token_only: true });
+    if (!budget.allowed || !budget.next_job_budget_tokens) {
+      throw new Error(budget.blocked_reason || 'AI 用量额度不足');
+    }
+    const tokens = Number(budget.planned?.tokens) || 0;
+    const confirmed = await showConfirm({
+      title: '确认 AI 分析',
+      message: visualService.label(target.displayName || target.service, target.model) + ' · ' + count + ' 组'
+        + (tokens ? ' · 预计 ' + tokens + ' tokens' : '')
+        + '。所选服务的价格未知，实际费用按服务商账单计算。',
+      confirmText: action,
+    });
+    return confirmed ? budget : null;
   }
 
   function invokeAgentCapability(capabilityId, input) {
@@ -1281,7 +1435,7 @@
       if (job) {
         await bridgeInvoke('media-library.ai.job.set', {
           selection_id: selectionID, job_id: job.job_id,
-          profile: job.profile || 'fast', service: job.service || '',
+          profile: job.profile || 'fast', service: job.service || '', model: job.model || '',
         });
       } else {
         await bridgeInvoke('media-library.ai.job.clear', { selection_id: selectionID });
@@ -1327,36 +1481,34 @@
     return paths;
   }
 
-  async function applyBatchResult(repID, result, profile, tokens, service, memberIDs, persistCache) {
+  async function applyBatchResult(repID, result, profile, memberIDs, execution) {
     const ids = (memberIDs && memberIDs.length ? memberIDs : [repID]).filter(Boolean);
     if (!ids.length) return;
     if (profile === 'ocr') {
       const note = String(result.text || '').trim();
-      if (!note) return;
-      for (const assetID of ids) {
+      for (const assetID of note ? ids : []) {
         await bridgeInvoke('media-library.asset.note.set', { asset_id: assetID, note });
       }
-      return;
-    }
-    const tags = Array.isArray(result.tags) ? result.tags : [];
-    for (const assetID of ids) {
-      if (tags.length) {
-        await bridgeInvoke('media-library.asset.tags.set', { asset_id: assetID, tags });
+    } else {
+      const tags = Array.isArray(result.tags) ? result.tags : [];
+      for (const assetID of ids) {
+        if (tags.length) {
+          await bridgeInvoke('media-library.asset.tags.set', { asset_id: assetID, tags });
+        }
+        const item = state.selectionItems.find((entry) => entry.asset_id === assetID);
+        if (item) item.tags = tags;
+        if (state.previewItem && (state.previewItem.asset_id === assetID || state.previewItem.id === assetID)) {
+          state.previewItem.tags = tags;
+          if (tags.length) el('asset-tags').value = tags.filter(tag => tag !== PRIORITY_TAG).join(', ');
+        }
       }
-      const item = state.selectionItems.find((entry) => entry.asset_id === assetID);
-      if (item) item.tags = tags;
-      if (state.previewItem && (state.previewItem.asset_id === assetID || state.previewItem.id === assetID)) {
-        state.previewItem.tags = tags;
-        if (tags.length) el('asset-tags').value = tags.join(', ');
-      }
     }
-    // 只有真正调用过模型的结果才写缓存；缓存命中和同组跟随的成员不再写，
-    // 否则会把「调用次数 / token 花费」算重复。
-    if (persistCache && tags.length && Number(tokens) > 0) {
+    if (execution) {
       try {
-        await bridgeInvoke('media-library.asset.ai-cache.set', {
-          asset_id: ids[0], profile, model: service || 'active',
-          prompt_version: promptVersionFor(profile), result, tokens: Number(tokens),
+        const model = await visualService.cacheKey(execution.service, execution.model);
+        if (model) await bridgeInvoke('media-library.asset.ai-cache.set', {
+          asset_id: ids[0], profile, model,
+          prompt_version: promptVersionFor(profile), result, tokens: Number(execution.tokens) || 0,
         });
       } catch (_) {}
     }
@@ -1379,7 +1531,18 @@
   function startAIPoll(job) {
     stopAIPoll();
     applyAIControls();
-    const tick = () => { void pollAIJob(job).catch(() => {}); };
+    let polling = false;
+    const tick = async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        await pollAIJob(job);
+      } catch (_) {
+        // A transient status error should leave the existing job recoverable.
+      } finally {
+        polling = false;
+      }
+    };
     tick();
     state.aiPoll = setInterval(tick, 2500);
   }
@@ -1394,7 +1557,7 @@
       state.aiApplied[item.id] = true;
       try {
         const result = job.profile === 'ocr' ? { text: item.text, tags: [] } : parseAIResult(item.text);
-        await applyBatchResult(item.id, result, job.profile, item.tokens, job.service, mapping[item.id], true);
+        await applyBatchResult(item.id, result, job.profile, mapping[item.id], item);
         applied += 1;
       } catch (error) {
         state.aiApplied[item.id] = false;
@@ -1404,8 +1567,10 @@
     const total = Number(payload.total || 0);
     const aiNote = el('selection-ai-service-note');
     if (aiNote && payload.service) {
-      aiNote.textContent = 'AI 服务：' + payload.service;
-      aiNote.title = '由 Agent 统一配置';
+      const actual = (payload.items || []).find(item => item.status === 'done' && item.service && item.model);
+      aiNote.textContent = actual ? visualService.label(actual.service, actual.model)
+        : visualService.label(payload.service, job.model);
+      aiNote.title = '此作业使用的服务与模型';
     }
     el('selection-progress').textContent = 'AI 后台作业 ' + Number(payload.done || 0) + '/' + total
       + ' · 失败 ' + Number(payload.failed || 0)
@@ -1422,7 +1587,7 @@
       done: '完成', canceled: '已取消', budget_exceeded: '到达预算上限',
       interrupted: '中断（Agent 重启过）',
     }[payload.status] || payload.status;
-    const hint = payload.status === 'interrupted' ? '；再点「AI 打标入选」会跳过已完成的组继续' : '';
+    const hint = payload.status === 'interrupted' ? '；用相同服务和模型重新打标，可复用已完成结果' : '';
     setSelectionFeedback('AI 打标' + statusLabel + '：处理 ' + Number(payload.done || 0) + '/' + total
       + ' 组，失败 ' + Number(payload.failed || 0)
       + '，共 ' + Number(payload.used_tokens || 0) + ' tokens' + hint + '。',
@@ -1441,7 +1606,7 @@
     }
     const job = {
       job_id: ref.job_id, selection_id: selectionID,
-      profile: ref.profile || 'fast', service: ref.service || '', members,
+      profile: ref.profile || 'fast', service: ref.service || '', model: ref.model || '', members,
     };
     const status = await invokeAgentCapability('media.ai.tag.batch.status', { job_id: job.job_id }).catch(() => null);
     if (!status) {
@@ -1496,11 +1661,13 @@
     let cached = 0;
     const pending = [];
     try {
+      const target = await visualService.target();
+      const modelKey = await visualService.cacheKey(target.service, target.model);
       for (const item of reps) {
         let hit = null;
         try {
           const payload = await bridgeInvoke('media-library.asset.ai-cache.get', {
-            asset_id: item.asset_id, profile, model: service || 'active', prompt_version: promptVersionFor(profile),
+            asset_id: item.asset_id, profile, model: modelKey, prompt_version: promptVersionFor(profile),
           });
           if (payload && payload.hit) hit = payload.result;
         } catch (_) {}
@@ -1509,7 +1676,7 @@
           continue;
         }
         cached += 1;
-        await applyBatchResult(item.asset_id, hit, profile, 0, service, members[item.asset_id], false);
+        await applyBatchResult(item.asset_id, hit, profile, members[item.asset_id]);
       }
       if (!pending.length) {
         setSelectionFeedback('AI 打标完成：' + cached + ' 组全部命中缓存，本次没有产生调用。');
@@ -1525,25 +1692,13 @@
         setSelectionFeedback('入选素材还没有缩略图，请先补全素材信息再打标。', 'warn');
         return;
       }
-      const budget = await bridgeInvoke('media-library.ai.budget', { planned_calls: items.length });
-      if (budget && budget.allowed === false) {
-        setSelectionFeedback(String(budget.blocked_reason || 'AI 预算不足，已停止。'), 'error');
+      const budget = await confirmVisualUsage(items.length, target, '开始打标');
+      if (!budget) {
+        setSelectionFeedback('已取消本次 AI 打标，没有产生调用。', 'warn');
         return;
       }
-      const plannedUSD = Number((budget && budget.planned && budget.planned.usd) || 0);
-      if (plannedUSD > 0.5) {
-        const ok = await showConfirm({
-          title: '确认 AI 花费',
-          message: '本次 AI 打标 ' + items.length + ' 组，预计 $' + plannedUSD.toFixed(2)
-            + '（上限：单次 $2 / 每日 $5 / 每月 $20）。继续吗？',
-          confirmText: '开始打标',
-        });
-        if (!ok) {
-          setSelectionFeedback('已取消本次 AI 打标，没有产生调用。', 'warn');
-          return;
-        }
-      }
       const started = await invokeAgentCapability('media.ai.tag.batch.start', {
+        ...target.input,
         items,
         profile,
         concurrency: 2,
@@ -1552,13 +1707,14 @@
         max_output_tokens: profile === 'ocr' ? 500 : (profile === 'fast' ? 200 : 400),
         // 打标不需要长推理：不限制时会单张烧掉上万 token。
         reasoning_effort: 'none',
-        budget_tokens: Number((budget && budget.next_job_budget_tokens) || 0),
+        budget_tokens: budget.next_job_budget_tokens,
       });
       const job = {
         job_id: started.job_id,
         selection_id: state.selection.id,
         profile,
-        service,
+        service: target.service,
+        model: target.model,
         members,
         created_at: Date.now(),
       };
@@ -1664,6 +1820,7 @@
   }
 
   function switchSettingsTab(tab) {
+	if (tab==='maintenance' && window.mediaMaintenance) void window.mediaMaintenance.refresh();
     document.querySelectorAll('[data-settings-tab]').forEach((button) => { const active = button.getAttribute('data-settings-tab') === tab; button.classList.toggle('active', active); button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1; });
     document.querySelectorAll('[data-settings-panel]').forEach((panel) => { panel.hidden = panel.getAttribute('data-settings-panel') !== tab; });
 	if (intake) intake.settings(tab);
@@ -1751,7 +1908,7 @@
       await bridgeInvoke('media-library.repository.remove', { id: libraryId });
       if (state.defaultLibraryId === libraryId) { state.defaultLibraryId = ''; savePrefs(); }
       if (state.editingLibraryId === libraryId) await hideLibraryForm(true);
-      await loadLibraries(); if (state.query) await runSearch();
+      await loadLibraries(); await runSearch();
       setSettingsFeedback('资源库已从 HiMind 移除，磁盘文件未删除。');
     } catch (error) { setSettingsFeedback('移除资源库失败：' + describe(error), 'error'); }
     finally { setBusy(false); }
@@ -1791,7 +1948,7 @@
     try {
       await bridgeInvoke('media-library.source.remove', { id: sourceId });
       if (state.editingSourceId === sourceId) hideSourceEditForm();
-      await loadSources(); if (state.query) await runSearch();
+      await loadSources(); await runSearch();
       setSettingsFeedback('本机来源已移除，磁盘文件未删除。');
     } catch (error) { setSettingsFeedback('移除本机来源失败：' + describe(error), 'error'); }
     finally { setBusy(false); }
@@ -1802,7 +1959,7 @@
   async function scanSource(sourceId) {
     state.scanningSourceId = sourceId; state.scanProgress = '正在扫描…'; renderSources(); renderIndexOverview();
     let restart = true; let total = 0;
-    try { for (let round = 0; round < 2000; round += 1) { const payload = await bridgeInvoke('media-library.source.scan.batch', { source_id: sourceId, restart, max_entries: 200 }); restart = false; total += Number(payload.indexed_files || 0); state.scanProgress = '扫描中 · 已索引 ' + total + ' 个文件'; renderSources(); if (payload.done) break; } await loadSources(); await loadFacets(); setSettingsFeedback('扫描完成，本次索引 ' + total + ' 个文件。'); }
+    try { for (let round = 0; round < 2000; round += 1) { const payload = await bridgeInvoke('media-library.source.scan.batch', { source_id: sourceId, restart, max_entries: 200 }); restart = false; total += Number(payload.indexed_files || 0); state.scanProgress = '扫描中 · 已索引 ' + total + ' 个文件'; renderSources(); if (payload.done) break; } await loadSources(); await runSearch(); setSettingsFeedback('扫描完成，本次索引 ' + total + ' 个文件。'); }
     finally { state.scanningSourceId = ''; state.scanProgress = ''; renderSources(); renderIndexOverview(); }
   }
 
@@ -1815,7 +1972,7 @@
   }
 
   async function scanAllSources() { if (!state.sources.length) { setSettingsFeedback('还没有可扫描的本机来源。', 'warn'); return; } setBusy(true, '正在扫描全部来源…'); try { for (const source of state.sources) await scanSource(source.id); setSettingsFeedback('全部来源扫描完成。'); } catch (error) { setSettingsFeedback('扫描失败：' + describe(error), 'error'); } finally { setBusy(false); } }
-  async function refreshAll() { setBusy(true, '正在刷新…'); try { await loadProviders(); await loadLibraries(); await loadSources(); await loadFacets(); if (state.query) await runSearch(); else setFeedback(''); } catch (error) { setFeedback('刷新失败：' + describe(error), 'error'); } finally { setBusy(false); } }
+  async function refreshAll() { setBusy(true, '正在刷新…'); try { await loadProviders(); await loadLibraries(); await loadSources(); await runSearch(); } catch (error) { setFeedback('刷新失败：' + describe(error), 'error'); } finally { setBusy(false); } }
 
   function trapFocus(event, container) {
     if (event.key !== 'Tab') return;
@@ -2170,6 +2327,7 @@
   }
 
   async function enterSelectionView() {
+    void refreshVisualTarget();
     await loadLibraries();
     renderSelectionLibraries();
     await loadSelectionList();
@@ -2183,17 +2341,17 @@
     for (const name of views) {
       const active = state.view === name;
       el('view-' + name).hidden = !active;
-      const tab = el('view-tab-' + name);
+      const tab = el(name === 'generation' ? 'open-generation' : 'view-tab-' + name);
       if (!tab) continue;
       tab.classList.toggle('active', active);
       tab.setAttribute('aria-selected', String(active));
       tab.tabIndex = active ? 0 : -1;
+      if (active) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     if (state.view === 'selection') void enterSelectionView();
     if (state.view === 'library') void enterLibraryView(preferredLibraryID);
 	if (intake) intake.enterView(state.view);
     if (generationUI) generationUI.enter(state.view);
-    el('open-generation').setAttribute('aria-pressed', String(state.view === 'generation'));
   }
 
   async function createSelection() {
@@ -2554,7 +2712,7 @@
           if (item.status !== 'done' || applied[item.id]) continue;
           applied[item.id] = true;
           try {
-            await applyBatchResult(item.id, parseAIResult(item.text), 'fast', item.tokens, '', [item.id], true);
+            await applyBatchResult(item.id, parseAIResult(item.text), 'fast', [item.id], item);
           } catch (_) {
             applied[item.id] = false;
           }
@@ -3164,7 +3322,7 @@
 
   function bind() {
     readPrefs(); syncFilterControls(); updateScopeUI();
-    el('search-form').addEventListener('submit', (event) => { event.preventDefault(); void runSearch(); });
+    window.MediaLibraryDescriptionSearch.bind({search: runSearch, explainError: describeSearchDescriptionError});
     el('refresh').addEventListener('click', () => { void refreshAll(); });
     el('view-tab-assets').addEventListener('click', () => switchView('assets'));
     el('view-tab-selection').addEventListener('click', () => switchView('selection'));
@@ -3173,11 +3331,11 @@
     el('view-tab-assets').parentElement.addEventListener('keydown', (event) => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
-      const order = ['assets', 'discovery', 'bookmarks', 'selection', 'library'];
+      const order = ['assets', 'discovery', 'bookmarks', 'selection', 'library', 'generation'];
       const index = order.indexOf(state.view);
       const next = order[(index + (event.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length];
       switchView(next);
-      el('view-tab-' + next).focus();
+      el(next === 'generation' ? 'open-generation' : 'view-tab-' + next).focus();
     });
     el('toggle-selection-list').addEventListener('click', () => {
       const layout = document.querySelector('.selection-layout');
@@ -3292,6 +3450,7 @@
     el('selection-open-library').addEventListener('click', () => { void revealSelectionLibrary(); });
     el('selection-auto').addEventListener('click', () => { void autoSelect(); });
     el('selection-ai-tag').addEventListener('click', () => { void aiTagSelection(); });
+    el('selection-ai-service').addEventListener('click', (event) => { void visualService.open(event.currentTarget, renderVisualTarget); });
     el('selection-ai-cancel').addEventListener('click', () => { void cancelAIJob(); });
     el('selection-ai-profile').addEventListener('change', () => { try { localStorage.setItem('himind.media-library.ai-profile', el('selection-ai-profile').value); } catch (_) {} });
     el('selection-promote').addEventListener('click', () => { void promoteSelection(); });
@@ -3327,24 +3486,78 @@
       }
     });
     el('load-more').addEventListener('click', () => { void loadMoreResults(); });
-    el('scope-group').addEventListener('click', (event) => { const button = event.target.closest('[data-scope]'); if (!button) return; state.scope = button.getAttribute('data-scope'); savePrefs(); updateScopeUI(); });
-    el('browse-bgm').addEventListener('click', () => { state.bgm = !state.bgm; state.scope = 'library'; state.kinds = new Set(['audio']); el('query').value = ''; updateScopeUI(); void runSearch(); });
-    el('kind-group').addEventListener('click', (event) => { const button = event.target.closest('[data-kind]'); if (!button) return; const kind = button.getAttribute('data-kind'); if (state.kinds.has(kind)) state.kinds.delete(kind); else state.kinds.add(kind); savePrefs(); updateScopeUI(); });
+    el('source-browser').addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.hasAttribute('data-source-home')) openSourceFolder('', '');
+      else if (button.hasAttribute('data-source-root')) openSourceFolder(button.dataset.sourceRoot, '');
+      else if (button.hasAttribute('data-source-path')) openSourceFolder(state.sourceLocation.id, button.dataset.sourcePath);
+    });
+    el('scope-group').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-scope]');
+      if (!button) return;
+      state.scope = button.dataset.scope;
+      if (state.scope === 'online') state.starredOnly = false;
+      state.sourceLocation = null;
+      state.childFolders = [];
+      updateScopeUI();
+      void runSearch();
+    });
+    el('kind-group').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-kind]');
+      if (!button) return;
+      const kind = button.dataset.kind;
+      if (state.kinds.has(kind)) {
+        if (state.kinds.size === 1) return;
+        state.kinds.delete(kind);
+      } else state.kinds.add(kind);
+      updateScopeUI();
+      void runSearch();
+    });
     el('filter-toggle').addEventListener('click', () => { if (state.filterOpen) closeFilters(); else openFilters(); });
     el('apply-filters').addEventListener('click', applyFilters); el('clear-filters').addEventListener('click', clearFilters);
-    el('active-filters').addEventListener('click', (event) => { const button = event.target.closest('[data-clear-filter]'); if (!button) return; const key = button.getAttribute('data-clear-filter'); if (key === 'providers') state.providerFilters = new Set(); else { state.filters[key] = ''; const control = ({ orientation: 'filter-orientation', minWidth: 'filter-min-width', minDuration: 'filter-min-duration', folder: 'filter-folder', resolution: 'filter-resolution', duration: 'filter-duration' })[key]; if (control) el(control).value = ''; } updateFilterCount(); renderProviderFilters(); });
+    el('active-filters').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-clear-filter]');
+      if (!button) return;
+      const key = button.getAttribute('data-clear-filter');
+      if (key === 'bgm') {
+        state.bgm = false;
+        el('filter-audio-purpose').value = '';
+        updateFilterCount();
+        void runSearch();
+        return;
+      }
+      if (key === 'providers') state.providerFilters = new Set();
+      else {
+        state.filters[key] = '';
+        const control = ({ orientation: 'filter-orientation', minWidth: 'filter-min-width', minDuration: 'filter-min-duration', resolution: 'filter-resolution', duration: 'filter-duration' })[key];
+        if (control) el(control).value = '';
+      }
+      updateFilterCount();
+      renderProviderFilters();
+      void runSearch();
+    });
+    function setStarFilter(value) {
+      state.starredOnly = value;
+      updateScopeUI();
+      void runSearch();
+    }
+    el('starred-filter').addEventListener('click', () => setStarFilter(!state.starredOnly));
     el('results').addEventListener('click', (event) => {
-      if (event.target.closest('[data-add-bgm-link]')) { void intake.open('', true); return; }
+      if (event.target.closest('[data-clear-starred]')) { setStarFilter(false); return; }
+      const star = event.target.closest('[data-star-result]');
+      if (star) { void togglePriority(state.results[Number(star.dataset.starResult)]); return; }
       const settingsButton = event.target.closest('[data-open-settings]');
       if (settingsButton) { openSettings(settingsButton.getAttribute('data-open-settings')); return; }
-      if (event.target.closest('[data-clear-all-filters]')) { clearFilters(); renderResults(); return; }
+      if (event.target.closest('[data-clear-all-filters]')) { clearFilters(); return; }
       const playButton = event.target.closest('[data-play-index]');
       if (playButton) { event.preventDefault(); void toggleCardAudio(Number(playButton.getAttribute('data-play-index'))); return; }
       const openButton = event.target.closest('[data-open-result]');
       if (openButton) void openPreview(Number(openButton.getAttribute('data-open-result')));
     });
+    el('preview-priority').addEventListener('click', () => { void togglePriority(state.previewItem); });
     el('close-preview').addEventListener('click', closePreview); el('preview-scrim').addEventListener('click', closePreview); el('previous-preview').addEventListener('click', () => navigatePreview(-1)); el('next-preview').addEventListener('click', () => navigatePreview(1)); el('adopt-button').addEventListener('click', () => { void adoptCurrent(); });
-    el('preview-source-meta').addEventListener('click', (event) => {
+    el('preview-source-panel').addEventListener('click', (event) => {
       const button = event.target.closest('[data-copy-path]');
       if (!button) return;
       const value = button.getAttribute('data-copy-path');
@@ -3368,6 +3581,7 @@
     el('reveal-asset').addEventListener('click', () => { void revealPreviewAsset(); });
     el('save-user-state').addEventListener('click', () => { void saveUserState(); });
     el('ai-tag-asset').addEventListener('click', () => { void aiTagAsset(); });
+    el('asset-ai-service').addEventListener('click', (event) => { void visualService.open(event.currentTarget, renderVisualTarget); });
     el('target-library').addEventListener('change', () => { state.defaultLibraryId = el('target-library').value; savePrefs(); renderLibraries(); if (state.previewItem) updateAdoptionControls(state.previewItem); });
     el('adopt-library').addEventListener('change', () => { state.previewLibraryId = el('adopt-library').value; setPreviewFeedback(''); if (state.previewItem) updateAdoptionControls(state.previewItem); });
     el('open-settings').addEventListener('click', () => openSettings('libraries')); el('close-settings').addEventListener('click', closeSettings);
@@ -3455,15 +3669,17 @@
   }
 
   async function start() {
+    window.HiMindView?.begin('正在读取媒体库…');
     bind();
     generationUI = window.MediaLibraryGeneration.create({invoke:bridgeInvoke,describe,libraries:()=>state.libraries,defaultLibrary:()=>state.defaultLibraryId,back:()=>switchView('assets'),open:()=>{closePreview();switchView('generation');},openLibrary:id=>switchView('library',id),confirm:showConfirm,thumbnail:item=>state.thumbs[item.id]||item.thumbnail||item.preview_url||'',preview:(items,index)=>void openPreview(index,items),previewFeedback:setPreviewFeedback});
+	window.mediaMaintenance=window.MediaLibraryMaintenance.create({invoke:bridgeInvoke,describe,libraries:()=>state.libraries});
     imageEditorUI = window.MediaLibraryImageEditor.create({invoke:bridgeInvoke,describe,libraries:()=>state.libraries,defaultLibrary:()=>state.defaultLibraryId,confirm:(title,message,confirmText)=>showConfirm({title,message,confirmText}),confirming:()=>state.confirmOpen,opened:()=>{closePreview();document.body.classList.add('has-overlay');},closed:()=>document.body.classList.remove('has-overlay'),openLibrary:id=>{switchView('library',id);}});
     el('open-generation').addEventListener('click',()=>switchView('generation'));
     el('open-generation-tasks').addEventListener('click',()=>{el('close-acquisitions').click();switchView('generation');void generationUI.records();});
-    intake = window.MediaLibraryIntake.create({ invoke: bridgeInvoke, describe, openSettings, confirm: showConfirm, acquisitionStarted: (job, source) => previewUI.started(job, source), jobsChanged: jobs => { if (previewUI) previewUI.jobsChanged(jobs); }, openLibrary: (id) => { closePreview(); switchView('library', id); }, previewRemote: (items, index) => { void openPreview(index, items.map((item) => Object.assign({}, item, { origin: 'platform', kind: 'video' }))); }, previewOnline: (item) => { void openPreview(0, [Object.assign({}, item, { origin: 'online' })]); }, defaultLibrary: () => state.defaultLibraryId });
+    intake = window.MediaLibraryIntake.create({ invoke: bridgeInvoke, describe, openSettings, confirm: showConfirm, acquisitionStarted: (job, source) => previewUI.started(job, source), jobsChanged: jobs => { if (previewUI) previewUI.jobsChanged(jobs); }, openLibrary: (id) => { closePreview(); switchView('library', id); }, previewLocal: (items, index) => { void openPreview(index, items); }, previewRemote: (items, index) => { void openPreview(index, items.map((item) => Object.assign({}, item, { origin: 'platform', kind: 'video' }))); }, previewOnline: (item) => { void openPreview(0, [Object.assign({}, item, { origin: 'online' })]); }, defaultLibrary: () => state.defaultLibraryId });
     ['collect','audio'].forEach((action) => el('remote-preview-' + action).addEventListener('click', () => { const item = state.previewItem; if (!item || item.origin !== 'platform') return; void intake.open(item.source_url, action === 'audio', { embedded: true, source: item }); }));
     el('remote-preview-bookmark').addEventListener('click', () => { if (state.previewItem) void intake.bookmark(state.previewItem, el('remote-preview-bookmark')); });
-    previewUI = window.MediaLibraryPreview.create({ invoke: bridgeInvoke, describe, feedback: setPreviewFeedback, engagement: window.MediaLibraryIntake.engagementMarkup, thumbnail: item => state.thumbs[item.id] || item.thumbnail || item.preview_url || '', navigate: index => { void openPreview(index, state.previewList); }, jobs: () => { void intake.jobs(); }, openLibrary: id => { closePreview(); switchView('library', id); }, openGeneration:(id,reuse)=>void generationUI.openSession(id,reuse), previewReference:(record,index)=>void openPreview(0,[{origin:'generation-reference',kind:'image',id:'reference:'+record.session_id+':'+index,title:'生成参考图 '+(index+1),generation_session:record.session_id,generation_index:index}]), taskStarted: () => { void intake.refreshJobs().catch(() => setPreviewFeedback('任务状态暂不可用，请打开任务面板重试。', 'warn')); } });
+    previewUI = window.MediaLibraryPreview.create({ invoke: bridgeInvoke, describe, sourceLabel, priorityTag: PRIORITY_TAG, feedback: setPreviewFeedback, engagement: window.MediaLibraryIntake.engagementMarkup, thumbnail: item => state.thumbs[item.id] || item.thumbnail || item.preview_url || '', navigate: index => { void openPreview(index, state.previewList); }, jobs: () => { void intake.jobs(); }, openLibrary: id => { closePreview(); switchView('library', id); }, openGeneration:(id,reuse)=>void generationUI.openSession(id,reuse), previewReference:(record,index)=>void openPreview(0,[{origin:'generation-reference',kind:'image',id:'reference:'+record.session_id+':'+index,title:'生成参考图 '+(index+1),generation_session:record.session_id,generation_index:index}]), taskStarted: () => { void intake.refreshJobs().catch(() => setPreviewFeedback('任务状态暂不可用，请打开任务面板重试。', 'warn')); } });
     el('preview-edit-image').addEventListener('click',()=>{if(state.previewItem)void imageEditorUI.open(state.previewItem);});
     el('preview-image-video').addEventListener('click',()=>{if(state.previewItem)generationUI.fromAsset(state.previewItem,'video.generate');});
     audio = window.MediaLibraryAudio.create({ invoke: bridgeInvoke, describe, defaultLibrary: () => state.defaultLibraryId, waveform: item => previewUI.waveform(item), drawWave: (canvas, peaks) => previewUI.drawWave(canvas, peaks), started: (job, source) => previewUI.started(job, source) });
@@ -3473,11 +3689,13 @@
     renderSelection();
     switchView('assets');
     try {
-      await loadProviders(); await loadLibraries(); await loadSources(); await loadFacets(); renderIndexOverview();
+      await loadSources(); await loadLibraries(); await loadProviders(); renderIndexOverview();
       renderSelectionLibraries();
     } catch (error) {
       setFeedback(describe(error), 'error');
     }
+    window.HiMindView?.ready();
+    if (!state.scanned) void runSearch();
   }
-  document.addEventListener('DOMContentLoaded', () => { void start(); });
+  document.addEventListener('DOMContentLoaded', () => { void start().catch((error) => window.HiMindView?.fail(error)); });
 })();

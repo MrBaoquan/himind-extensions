@@ -25,6 +25,7 @@
       <symbol id="icon-sort" viewBox="0 0 24 24"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></symbol>
       <symbol id="icon-layers" viewBox="0 0 24 24"><path d="m12 4 8 4-8 4-8-4z"/><path d="m4 13 8 4 8-4"/></symbol>
       <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M4 7h6l2 2h8v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 7V5a1 1 0 0 1 1-1h4l2 2"/></symbol>
+      <symbol id="icon-asset-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></symbol>
       <symbol id="icon-inbox" viewBox="0 0 24 24"><path d="M4 13 6 5h12l2 8v6H4z"/><path d="M4 13h5l1 2h4l1-2h5"/></symbol>
       <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
       <symbol id="icon-bookmark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3-5 3z"/></symbol>
@@ -54,12 +55,12 @@
       </div>
       <nav class="view-tabs" role="tablist" aria-label="视图">
         <button type="button" id="view-tab-assets" class="view-tab active" role="tab" aria-selected="true" aria-controls="view-assets" data-view="assets"><svg class="icon" aria-hidden="true"><use href="#icon-grid"/></svg>素材</button>
-        <button type="button" id="view-tab-discovery" class="view-tab" role="tab" aria-selected="false" aria-controls="view-discovery" data-view="discovery"><svg class="icon" aria-hidden="true"><use href="#icon-cloud"/></svg>在线发现</button>
+        <button type="button" id="view-tab-discovery" class="view-tab" role="tab" aria-selected="false" aria-controls="view-discovery" data-view="discovery"><svg class="icon" aria-hidden="true"><use href="#icon-cloud"/></svg>发现</button>
         <button type="button" id="view-tab-bookmarks" class="view-tab" role="tab" aria-selected="false" aria-controls="view-bookmarks" data-view="bookmarks"><svg class="icon" aria-hidden="true"><use href="#icon-bookmark"/></svg>收藏</button>
         <button type="button" id="view-tab-selection" class="view-tab" role="tab" aria-selected="false" aria-controls="view-selection" data-view="selection"><svg class="icon" aria-hidden="true"><use href="#icon-library"/></svg>精选</button>
         <button type="button" id="view-tab-library" class="view-tab" role="tab" aria-selected="false" aria-controls="view-library" data-view="library"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>库</button>
+        <button type="button" id="open-generation" class="view-tab" role="tab" aria-selected="false" aria-controls="view-generation" data-view="generation"><svg class="icon" aria-hidden="true"><use href="#icon-wand"/></svg>AI 生成</button>
       </nav>
-      <button type="button" id="open-generation" class="ghost">AI 生成</button>
       <div class="app-actions">
         <button type="button" id="open-intake" class="primary"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>添加链接</button>
         <button type="button" id="open-acquisitions" class="ghost" aria-haspopup="dialog">后台任务<span id="acquisition-count" class="acquisition-count" hidden></span></button>
@@ -70,42 +71,73 @@
     </header>
 
     <main class="workspace">
-      <section id="view-generation" class="view-panel generation-workspace" hidden>
-        <header class="generation-head"><h2>AI 生成</h2><div class="generation-actions"><button type="button" id="generation-new" class="ghost">新建生成</button><button type="button" id="generation-records" class="ghost">生成记录</button><button type="button" id="generation-collapse" class="ghost" aria-expanded="true">收起参数</button><button type="button" id="generation-refresh" class="ghost">重新检查</button><button type="button" id="generation-back" class="ghost">返回素材</button></div></header>
+      <section id="view-generation" class="view-panel generation-workspace" role="tabpanel" aria-labelledby="open-generation" hidden>
+        <header class="generation-head">
+          <div class="generation-head-title"><h2>AI 生成</h2><p class="meta">结果保存在本机，随时可以回来查看</p></div>
+          <div class="generation-actions generation-head-actions"><button type="button" id="generation-new" class="ghost">新建生成</button><button type="button" id="generation-undo" class="ghost" hidden>恢复上份草稿</button><button type="button" id="generation-records" class="ghost">生成记录</button><button type="button" id="generation-collapse" class="ghost" aria-expanded="true">收起参数</button><button type="button" id="generation-refresh" class="icon-button" aria-label="重新检查生成能力" title="重新检查生成能力"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button></div>
+        </header>
         <div class="generation-layout">
           <form id="generation-form" class="generation-form">
+            <div class="generation-form-head"><h3>新生成</h3></div>
             <div class="generation-form-fields">
-            <h3>新生成</h3>
             <label>生成类型<select id="generation-type"><option value="image.generate">生成图片</option><option value="image.edit">修改图片</option><option value="video.generate">生成视频</option><option value="audio.speech">合成语音</option></select></label>
-            <p id="generation-route" class="meta">正在读取 Agent 能力…</p>
-            <label id="generation-prompt-label">画面描述<textarea id="generation-prompt" maxlength="8000" rows="6" required placeholder="描述主体、场景、风格和构图"></textarea></label>
-            <section id="generation-references" hidden><div class="generation-actions"><strong>参考图片</strong><button type="button" id="generation-pick-reference" class="ghost">从素材库选择</button></div><div id="generation-reference-list"></div></section>
+            <div id="generation-route" class="generation-route">正在读取 Agent 能力…</div>
+            <div class="generation-field">
+              <div class="generation-field-head"><label id="generation-prompt-label" for="generation-prompt">画面描述</label><span id="generation-prompt-count" class="generation-counter">0 / 8000</span></div>
+              <textarea id="generation-prompt" maxlength="8000" rows="6" required placeholder="描述主体、场景、风格和构图"></textarea>
+            </div>
+            <section id="generation-references" hidden><div class="generation-field-head"><strong>参考图片</strong><button type="button" id="generation-pick-reference" class="ghost">从素材库选择</button></div><div id="generation-reference-list"></div></section>
             <div class="generation-fields">
               <label id="generation-n-field">数量<select id="generation-n"><option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option><option value="4">4 张</option></select></label>
               <label id="generation-size-field">尺寸<select id="generation-size"><option value="">跟随模型</option><option value="1024x1024">1024 × 1024</option><option value="1536x1024">1536 × 1024</option><option value="1024x1536">1024 × 1536</option></select></label>
               <label id="generation-duration-field" hidden>时长（秒）<input id="generation-duration" type="number" min="1" max="60" placeholder="跟随模型" /></label>
               <label id="generation-ratio-field" hidden>比例<select id="generation-ratio"><option value="">跟随模型</option><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
-              <label id="generation-voice-field" hidden>音色<input id="generation-voice" type="text" maxlength="120" placeholder="默认音色" list="generation-voices" /><datalist id="generation-voices"></datalist><button type="button" id="generation-browse-voices" class="ghost">选择音色</button></label>
+              <label id="generation-voice-field" hidden>音色<span class="generation-inline"><input id="generation-voice" type="text" maxlength="120" readonly placeholder="默认音色" list="generation-voices" /><datalist id="generation-voices"></datalist><button type="button" id="generation-browse-voices" class="ghost">选择音色</button></span></label>
               <label id="generation-speed-field" hidden>语速<select id="generation-speed"><option value="1">1 倍</option><option value="0.75">0.75 倍</option><option value="1.25">1.25 倍</option><option value="1.5">1.5 倍</option></select></label>
             </div><p id="generation-parameter-note" class="meta">参数范围以 Agent 当前能力为准。</p>
             </div>
-            <div class="generation-form-footer"><p id="generation-spec" class="meta"></p><div id="generation-availability" class="inline-feedback" hidden></div><button type="button" id="generation-help" class="ghost" hidden>查看处理方法</button><button type="submit" id="generation-submit" class="primary">生成图片</button><p class="meta">新请求可能收费；价格与用量以 Agent 为准。</p><button type="button" id="generation-undo" class="ghost" hidden>恢复上份草稿</button></div>
+            <div class="generation-form-footer"><p id="generation-spec" class="generation-spec"></p><div id="generation-availability" class="inline-feedback" hidden></div><button type="button" id="generation-help" class="ghost" hidden>查看处理方法</button><button type="submit" id="generation-submit" class="primary">生成图片</button><p class="generation-cost-note">提交即调用服务，可能产生费用；价格与用量以 Agent 为准。</p></div>
           </form>
           <section id="generation-results" class="generation-results">
             <div class="generation-result-head"><h3>本次生成</h3><span id="generation-record-date" class="meta"></span></div>
-            <div id="generation-feedback" class="inline-feedback" hidden></div>
-            <div class="generation-result-body"><div id="generation-run-state" class="generation-run-state"></div><details id="generation-snapshot" hidden><summary>查看本次参数</summary><div id="generation-snapshot-body"></div></details>
-            <div class="generation-actions"><button type="button" id="generation-reuse" class="ghost" hidden>复用参数</button><button type="button" id="generation-verify" class="ghost" hidden>核对原任务</button><button type="button" id="generation-resubmit" class="ghost" hidden>提交这份记录</button><button type="button" id="generation-cancel" class="ghost" hidden>取消生成</button></div>
+            <div id="generation-feedback" class="inline-feedback" role="status" hidden></div>
+            <div class="generation-result-body"><div id="generation-run-state" class="generation-run-state" aria-live="polite"></div><p id="generation-error" class="inline-feedback error" role="alert" hidden></p><details id="generation-snapshot" hidden><summary>查看本次参数</summary><div id="generation-snapshot-body"></div></details>
+            <div class="generation-actions generation-result-actions"><button type="button" id="generation-reuse" class="ghost" hidden>复用参数</button><button type="button" id="generation-verify" class="ghost" hidden>核对原任务</button><button type="button" id="generation-resubmit" class="ghost" hidden>提交这份记录</button><button type="button" id="generation-cancel" class="ghost" hidden>取消生成</button></div>
             <div id="generation-output-list" class="generation-output-list"><p class="meta">填写内容并生成，结果会保存在这里。</p></div></div>
-            <div id="generation-savebar" class="generation-savebar" hidden><div class="generation-actions"><span id="generation-selected" class="meta"></span><button type="button" id="generation-select-all" class="ghost">全选</button><button type="button" id="generation-clear-selection" class="ghost">清空选择</button><button type="button" id="generation-compare" class="ghost" hidden>比较所选图片</button></div><label>保存到<select id="generation-library"><option value="">选择资源库</option></select></label><div class="generation-actions"><button type="button" id="generation-adopt" class="primary">添加到资源库</button><button type="button" id="generation-open-library" class="ghost" hidden>在库中查看</button></div></div>
+            <div id="generation-savebar" class="generation-savebar" hidden>
+              <div class="generation-savebar-head"><span id="generation-selected" class="generation-selected-count">已选 0 / 0</span><div class="generation-actions"><button type="button" id="generation-select-all" class="ghost">全选</button><button type="button" id="generation-clear-selection" class="ghost">清空</button><button type="button" id="generation-compare" class="ghost" hidden>比较所选</button></div></div>
+              <div class="generation-savebar-row"><label>保存到<select id="generation-library"><option value="">选择资源库</option></select></label><button type="button" id="generation-adopt" class="primary">添加到资源库</button></div>
+              <button type="button" id="generation-open-library" class="ghost" hidden>在库中查看</button>
+            </div>
           </section>
         </div>
       </section>
       <section id="view-discovery" class="view-panel remote-shell" role="tabpanel" aria-labelledby="view-tab-discovery" hidden>
-        <header class="remote-head"><div><h2>在线发现</h2><p class="meta">按平台查找作品，收藏作品或下载到资源库</p></div><div id="discovery-modes" class="segmented" hidden><button type="button" id="discovery-video" class="segment active" aria-pressed="true">视频</button><button type="button" id="discovery-music" class="segment" aria-pressed="false">音乐 / BGM</button></div></header>
+        <header class="remote-head"><h2>发现</h2></header>
         <div class="remote-body">
+          <div id="discovery-modes" class="segmented discovery-modes" role="group" aria-label="发现方式">
+            <button type="button" id="discovery-works" class="segment active" aria-pressed="true" aria-controls="discovery-work-panel">搜作品</button>
+            <button type="button" id="discovery-audio" class="segment" aria-pressed="false" aria-controls="music-recommend">找音频</button>
+          </div>
+          <section id="music-recommend" class="discovery-panel" aria-labelledby="discovery-audio" hidden>
+            <div class="segmented music-type-control" role="group" aria-label="音频类型">
+              <button type="button" class="segment active" id="music-type-music" aria-pressed="true">背景音乐（BGM）</button>
+              <button type="button" class="segment" id="music-type-sfx" aria-pressed="false">音效</button>
+            </div>
+            <form id="music-recommend-form" class="music-recommend-form">
+              <label>使用场景<input id="music-recommend-scene" type="search" maxlength="200" placeholder="例如：中国舞课堂，轻器乐，保留老师口令" required /></label>
+              <button type="submit" id="music-recommend-submit" class="primary">推荐背景音乐</button>
+            </form>
+            <div id="music-recommend-feedback" class="inline-feedback" role="status" hidden></div>
+            <div id="music-results-toolbar" class="music-results-toolbar" hidden>
+              <strong id="music-results-title"></strong>
+              <button type="button" id="music-recommend-online" class="ghost">搜索在线音频</button>
+            </div>
+            <div id="music-recommend-results" class="remote-results"></div>
+          </section>
+          <section id="discovery-work-panel" class="discovery-panel" aria-labelledby="discovery-works">
           <form id="discovery-form" class="discovery-form">
-            <label>平台<select id="discovery-platform"><option value="stock">素材站</option><option value="douyin">抖音</option><option value="bilibili">哔哩哔哩</option><option value="youtube">YouTube</option></select></label>
+            <label>来源<select id="discovery-platform"><option value="stock">素材站</option><option value="douyin">抖音视频</option><option value="douyin-music">抖音视频用曲</option><option value="bilibili">哔哩哔哩</option><option value="youtube">YouTube</option></select></label>
             <label class="discovery-query">关键词<input id="discovery-query" type="search" required maxlength="100" placeholder="搜索视频、图片或音频" /></label>
             <div class="discovery-actions"><button type="submit" id="discovery-submit" class="primary">搜索</button><button type="button" id="discovery-cancel" class="ghost" hidden>取消</button></div>
           </form>
@@ -113,6 +145,7 @@
           <div id="discovery-feedback" class="inline-feedback" role="status" hidden></div>
           <div id="discovery-results" class="remote-results"><div class="remote-empty"><strong>输入关键词查找素材</strong><span class="meta">已有作品链接时，点击右上角“添加链接”。</span></div></div>
           <button type="button" id="discovery-more" class="ghost" hidden>加载更多</button>
+          </section>
         </div>
       </section>
       <section id="view-bookmarks" class="view-panel remote-shell" role="tabpanel" aria-labelledby="view-tab-bookmarks" hidden>
@@ -126,16 +159,29 @@
       <div id="view-assets" class="view-panel" role="tabpanel" aria-labelledby="view-tab-assets">
       <section class="search-section" aria-label="搜索">
         <form id="search-form" class="search-form">
-          <label class="search-field" for="query">
-            <input id="query" type="search" placeholder="搜索名称、标签、分类路径或来源" autocomplete="off" />
-          </label>
+          <div id="search-modes" class="search-modes" role="group" aria-label="搜索方式">
+            <button type="button" id="search-mode-keyword" aria-pressed="true">关键词</button>
+            <button type="button" id="search-mode-description" aria-pressed="false">按描述</button>
+          </div>
+          <input class="search-field" id="query" type="search" aria-label="搜索关键词" placeholder="搜索名称、标签、分类路径或来源" autocomplete="off" />
           <button type="submit" id="search-button" class="primary icon-button search-submit" aria-label="搜索" title="搜索（Enter）">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
           </button>
+          <input class="search-field" id="search-description" type="text" aria-label="素材描述" placeholder="例如：老师扶着学生做把杆练习的侧拍" maxlength="120" autocomplete="off" hidden />
+          <button type="submit" id="search-generate" class="primary search-action" hidden>生成检索词</button>
+          <button type="button" id="search-stop" class="ghost search-action" hidden>停止生成</button>
+          <div class="search-suggestion-field" id="search-suggestion-field" hidden>
+            <label for="search-suggestion">建议检索词</label>
+            <input id="search-suggestion" type="text" maxlength="120" autocomplete="off" />
+          </div>
+          <button type="submit" id="search-use-suggestion" class="ghost search-action" hidden>用此词搜索</button>
+          <div id="search-description-feedback" class="search-description-feedback" hidden>
+            <p id="search-description-status" role="status"></p>
+            <button type="button" id="search-check" class="ghost" hidden>核对状态</button>
+          </div>
         </form>
 
         <div class="search-options">
-          <button type="button" id="browse-bgm" class="ghost" aria-pressed="false">我的 BGM</button>
           <div id="scope-group" class="segmented" role="group" aria-label="搜索范围">
             <button type="button" class="segment active" data-scope="all" aria-pressed="true">全部</button>
             <button type="button" class="segment" data-scope="online" aria-pressed="false">在线</button>
@@ -149,6 +195,7 @@
             <button type="button" class="type-option active" data-kind="audio" aria-pressed="true">音频</button>
           </div>
 
+          <button type="button" id="starred-filter" class="ghost star-button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-asset-star"/></svg>仅看星标</button>
           <button type="button" id="filter-toggle" class="filter-toggle" aria-expanded="false" aria-controls="filter-popover">
             筛选<span id="filter-count" class="filter-count" hidden></span>
             <svg class="filter-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9 5 5 5-5"/></svg>
@@ -161,6 +208,12 @@
             <div id="provider-filters" class="filter-options"></div>
           </fieldset>
           <div class="filter-grid">
+            <label id="filter-audio-purpose-field" hidden>库内音频用途
+              <select id="filter-audio-purpose">
+                <option value="">不限</option>
+                <option value="bgm">已提取的 BGM</option>
+              </select>
+            </label>
             <label>画面方向
               <select id="filter-orientation">
                 <option value="">不限</option>
@@ -174,11 +227,6 @@
             </label>
             <label>最小时长
               <input id="filter-min-duration" type="number" min="0" max="3600" step="1" placeholder="秒" />
-            </label>
-            <label>文件夹
-              <select id="filter-folder">
-                <option value="">全部</option>
-              </select>
             </label>
             <label>分辨率
               <select id="filter-resolution">
@@ -210,10 +258,14 @@
       </section>
 
       <section class="results-section" aria-labelledby="results-title" aria-live="polite">
+        <nav id="source-browser" class="source-browser" aria-label="本机文件夹" hidden>
+          <div id="source-breadcrumb" class="source-breadcrumb"></div>
+          <div id="source-folders" class="source-folders"></div>
+        </nav>
         <div class="results-head">
           <div class="results-copy">
-            <strong id="results-title">开始搜索</strong>
-            <span id="result-detail" class="meta">从在线来源、资源库和本机文件夹中查找素材</span>
+            <strong id="results-title">全部素材</strong>
+            <span id="result-detail" class="meta"></span>
           </div>
           <div class="results-actions">
             <span id="busy-state" class="meta" hidden>正在处理…</span>
@@ -290,7 +342,8 @@
                       <option value="ocr">OCR · 画面文字</option>
                     </select>
                   </label>
-                  <span class="meta" id="selection-ai-service-note" title="服务与模型由 Agent 统一配置">AI 服务由 Agent 决定</span>
+                  <button type="button" class="ghost" id="selection-ai-service">AI 服务</button>
+                  <span class="meta" id="selection-ai-service-note">跟随 Agent 默认</span>
                 </div>
               </details>
               <span class="selection-toolbar-spacer"></span>
@@ -396,6 +449,10 @@
       </div>
       <div class="detail-toolbar">
         <span id="preview-position" class="detail-position"></span>
+        <button type="button" id="preview-priority" class="ghost star-button" aria-pressed="false" title="星标素材会在剪辑时优先选用" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#icon-asset-star"/></svg>
+          <span id="preview-priority-label">星标</span>
+        </button>
         <button type="button" id="preview-toggle-info" class="ghost" aria-expanded="true">收起信息</button>
         <button type="button" id="preview-fullscreen" class="ghost">全屏</button>
         <button type="button" id="reveal-asset" class="icon-button compact" aria-label="在文件管理器中显示" title="在文件管理器中显示">
@@ -422,19 +479,22 @@
         <section id="preview-filmstrip" class="preview-filmstrip" aria-label="当前结果" hidden></section>
       </section>
       <aside id="preview-inspector" class="preview-inspector">
-        <div class="preview-inspector-tabs" role="tablist" aria-label="资源详情"><button type="button" class="active" data-preview-tab="info" role="tab" aria-selected="true">信息</button><button type="button" data-preview-tab="organize" role="tab" aria-selected="false">整理</button><button type="button" data-preview-tab="source" role="tab" aria-selected="false">来源</button><button type="button" id="preview-comments-tab" data-preview-tab="comments" role="tab" aria-selected="false">评论</button></div>
+        <div class="preview-inspector-tabs" role="tablist" aria-label="素材详情">
+          <button type="button" id="preview-info-tab" class="active" data-preview-tab="info" role="tab" aria-selected="true" aria-controls="preview-info-panel">信息</button>
+          <button type="button" id="preview-organize-tab" data-preview-tab="organize" role="tab" aria-selected="false" aria-controls="preview-organize-panel" tabindex="-1">整理</button>
+          <button type="button" id="preview-source-tab" data-preview-tab="source" role="tab" aria-selected="false" aria-controls="preview-source-panel" tabindex="-1">来源</button>
+          <button type="button" id="preview-comments-tab" data-preview-tab="comments" role="tab" aria-selected="false" aria-controls="preview-comments-panel" tabindex="-1">评论</button>
+        </div>
         <div class="preview-inspector-scroll">
-      <section class="detail-info" data-preview-panel="info" aria-labelledby="detail-info-title">
+      <section id="preview-info-panel" class="detail-info" data-preview-panel="info" role="tabpanel" aria-labelledby="preview-info-tab">
         <div class="detail-info-head">
           <h3 id="detail-info-title">素材信息</h3>
-          <span id="preview-kind-label" class="meta"></span>
         </div>
         <dl id="preview-meta" class="detail-meta"></dl>
         <div id="preview-engagement"></div>
       </section>
-      <section class="preview-panel" data-preview-panel="organize" hidden>
-        <h3>整理素材</h3>
-        <p id="preview-organize-empty" class="meta">此资源暂不支持编辑标记，可先下载或添加到资源库。</p>
+      <section id="preview-organize-panel" class="preview-panel" data-preview-panel="organize" role="tabpanel" aria-labelledby="preview-organize-tab" hidden>
+        <p id="preview-organize-empty" class="inspector-empty"></p>
         <details id="audio-editor" class="audio-editor" hidden>
           <summary id="audio-editor-summary">提取音频</summary>
           <form id="audio-extract-form" class="audio-extract-form">
@@ -459,11 +519,12 @@
             <h3 id="user-state-title">我的标记</h3>
             <span id="user-state-mode" class="meta"></span>
           </div>
-          <label>标签
-            <input id="asset-tags" type="text" maxlength="500" autocomplete="off" placeholder="城市, 夜景, 精选" />
-          </label>
-          <div id="asset-tag-chips" class="asset-tag-chips"></div>
-          <label>评分
+          <div class="inspector-field">
+            <label for="asset-tags">标签</label>
+            <input id="asset-tags" type="text" maxlength="500" autocomplete="off" placeholder="用逗号分隔标签" />
+            <div id="asset-tag-chips" class="asset-tag-chips"></div>
+          </div>
+          <div hidden>
             <select id="asset-rating">
               <option value="0">未评分</option>
               <option value="1">1 星</option>
@@ -472,10 +533,13 @@
               <option value="4">4 星</option>
               <option value="5">5 星</option>
             </select>
-          </label>
-          <div id="asset-stars" class="asset-stars" aria-label="素材评分"></div>
+          </div>
+          <div class="inspector-field"><span id="asset-rating-label">评分</span><div id="asset-stars" class="asset-stars" role="group" aria-labelledby="asset-rating-label"></div></div>
           <label>备注<textarea id="asset-note" rows="4" maxlength="10000" placeholder="记录用途、适用场景或画面文字"></textarea></label>
-          <span id="asset-ai-service-note" class="meta" title="服务与模型由 Agent 统一配置">AI 服务由 Agent 决定</span>
+          <div class="inspector-save"><span id="user-state-feedback" class="meta" role="status"></span><button type="button" id="save-user-state" class="primary">保存标记</button></div>
+          <p id="user-note" class="meta" hidden></p>
+          <details class="inspector-tools">
+          <summary>AI 打标</summary>
           <label>AI 模式
             <select id="asset-ai-profile">
               <option value="full">标签+描述</option>
@@ -483,16 +547,20 @@
               <option value="ocr">OCR 文字</option>
             </select>
           </label>
-          <button type="button" id="ai-tag-asset" class="ghost">AI 打标</button>
-          <button type="button" id="save-user-state" class="ghost">保存标记</button>
-          <span id="user-state-feedback" class="meta"></span>
-          <p id="user-note" class="meta" hidden></p>
+          <div class="inspector-actions"><button type="button" class="ghost" id="asset-ai-service">AI 服务</button><button type="button" id="ai-tag-asset" class="ghost">运行打标</button></div>
+          <p id="asset-ai-service-note" class="meta">跟随 Agent 默认</p>
+          </details>
         </section>
       </section>
-      <section id="preview-source-panel" class="preview-panel" data-preview-panel="source" hidden><h3>来源与许可</h3><dl id="preview-source-meta" class="detail-meta"></dl><section id="asset-provenance" class="asset-provenance" hidden></section></section>
-      <section id="preview-comments-panel" class="preview-panel" data-preview-panel="comments" hidden>
-        <header class="comments-head"><h3>评论 <span id="comments-count" class="meta"></span></h3><label class="comment-sort-label">排序<select id="comments-sort"><option value="official">官网顺序</option><option value="likes">点赞优先（已加载）</option></select></label></header>
-        <div class="comments-actions"><button type="button" id="comments-refresh" class="ghost">读取官网评论</button><button type="button" id="comments-cancel" class="ghost" hidden>取消读取</button><button type="button" id="comments-snapshot" class="ghost" disabled>查看已存快照</button><button type="button" id="comments-save" class="ghost" title="保存本次官网采样中按点赞排序的最多 20 条评论，不代表完整热评排行" disabled>保存热门快照</button></div>
+      <section id="preview-source-panel" class="preview-panel" data-preview-panel="source" role="tabpanel" aria-labelledby="preview-source-tab" hidden>
+        <h3>来源与许可</h3>
+        <dl id="preview-source-meta" class="detail-meta"></dl>
+        <div id="preview-source-path" class="inspector-path" hidden><div class="inspector-actions"><strong>文件位置</strong><button type="button" id="preview-copy-path" class="ghost">复制路径</button></div><p id="preview-source-path-text"></p></div>
+        <section id="asset-provenance" class="asset-provenance" hidden></section>
+      </section>
+      <section id="preview-comments-panel" class="preview-panel" data-preview-panel="comments" role="tabpanel" aria-labelledby="preview-comments-tab" hidden>
+        <header class="comments-head"><h3>评论 <span id="comments-count" class="meta"></span></h3><label class="comment-sort-label" id="comments-sort-field" hidden><select id="comments-sort" aria-label="评论排序"><option value="official">官网顺序</option><option value="likes">点赞优先</option></select></label></header>
+        <div class="comments-actions" id="comments-actions" hidden><button type="button" id="comments-refresh" class="ghost">读取官网评论</button><button type="button" id="comments-cancel" class="ghost" hidden>取消读取</button><button type="button" id="comments-snapshot" class="ghost" hidden>查看已存快照</button><button type="button" id="comments-save" class="ghost" title="保存本次采样中点赞最多的 20 条评论" hidden>保存热门快照</button></div>
         <p id="comments-status" class="comment-status" role="status"></p>
         <p id="comments-context" class="meta"></p>
         <div id="comments-body"><div id="comments-list" class="comments-list"></div><button type="button" id="comments-more" class="ghost" hidden>加载更多评论</button></div>
@@ -562,8 +630,22 @@
           <button type="button" id="settings-tab-online" class="settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-online" data-settings-tab="online">在线来源</button>
           <button type="button" id="settings-tab-acquisition" class="settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-acquisition" data-settings-tab="acquisition">平台与下载</button>
           <button type="button" id="settings-tab-index" class="settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-index" data-settings-tab="index">索引状态</button>
+		  <button type="button" id="settings-tab-maintenance" class="settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-maintenance" data-settings-tab="maintenance">迁移与备份</button>
         </nav>
         <div class="settings-panels">
+		  <section id="settings-panel-maintenance" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-maintenance" data-settings-panel="maintenance" hidden>
+		    <div class="section-head"><div><h3>迁移与备份</h3><p class="meta">复制并校验文件，保留原位置以便回退。</p></div><button type="button" id="maintenance-refresh" class="ghost">刷新状态</button></div>
+		    <form id="maintenance-form" class="config-form">
+		      <div class="form-grid"><label class="span-2">资源库<select id="maintenance-library" required></select></label><label>操作<select id="maintenance-mode"><option value="backup">创建备份</option><option value="transfer">迁移到新位置</option><option value="restore">恢复备份</option><option value="verify">校验备份</option></select></label><label id="maintenance-metadata-label" class="checkbox-line"><input id="maintenance-metadata" type="checkbox" />仅备份元数据</label><label class="span-2" id="maintenance-snapshot-label" hidden>备份目录<input id="maintenance-snapshot" type="text" maxlength="2000" /></label><label class="span-2" id="maintenance-destination-label">目标目录<input id="maintenance-destination" type="text" maxlength="2000" /></label></div>
+		      <p class="field-hint" id="maintenance-hint">完整备份需先完成原片摘要校验。恢复会新建只读目录，项目可编辑性不在本次备份范围内。</p>
+		      <div class="form-actions"><button type="button" id="maintenance-plan" class="ghost">预检</button><button type="submit" id="maintenance-submit" class="primary">创建备份</button></div>
+		    </form>
+		    <div class="form-actions"><label class="checkbox-line"><input id="maintenance-proxy" type="checkbox" />同时生成 720p 代理</label><button type="button" id="maintenance-prepare" class="ghost">校验并补全素材信息</button></div>
+		    <p class="meta">按资源库顺序校验原片并读取规格，进度保存到后台任务；仅在勾选时生成代理。</p>
+		    <div id="maintenance-feedback" class="inline-feedback" role="status" hidden></div>
+		    <p id="maintenance-coverage" class="meta"></p>
+		    <div id="maintenance-jobs" class="config-list" aria-live="polite"><p class="meta">还没有迁移或备份任务。</p></div>
+		  </section>
           <section id="settings-panel-acquisition" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-acquisition" data-settings-panel="acquisition" hidden>
             <div class="section-head"><div><h3>平台与下载</h3><p class="meta">账号仅保存在本机，连接后自动复用</p></div></div>
             <div id="acquisition-settings-feedback" class="inline-feedback" role="status" hidden></div>
@@ -741,6 +823,17 @@
       <footer class="image-editor-footer"><div id="image-editor-feedback" class="inline-feedback" role="status">编辑会生成新版本，原图保留。</div><div class="image-editor-save"><label>名称<input type="text" id="image-editor-title" maxlength="120"></label><label>保存到<select id="image-editor-library"></select></label><button type="button" id="image-editor-save" class="primary">保存为新素材</button><button type="button" id="image-editor-open-library" class="ghost" hidden>查看素材</button></div></footer>
     </section>
   </div>
+  <dialog id="visual-service-dialog" class="confirm-dialog visual-service-dialog" aria-labelledby="visual-service-title">
+    <h2 id="visual-service-title">AI 服务</h2>
+    <div id="visual-service-content"></div>
+    <div id="visual-service-message" class="meta" role="status"></div>
+    <label class="checkbox-line"><input type="checkbox" id="visual-service-remember" />记住此选择</label>
+    <form method="dialog" class="visual-service-actions">
+      <button type="submit" class="ghost">取消</button>
+      <button type="button" class="primary" id="visual-service-apply" disabled>使用此选择</button>
+    </form>
+  </dialog>
+  <script src="ai-service.js"></script>
   <script src="image-editor.js"></script>
   <script src="intake.js"></script>
   <script src="audio.js"></script>
@@ -748,6 +841,8 @@
   <script src="preview.js"></script>
   <script src="generation.js"></script>
   <script src="geometry.js"></script>
+  <script src="maintenance.js"></script>
+  <script src="search-description.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

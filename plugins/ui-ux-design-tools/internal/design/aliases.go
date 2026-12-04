@@ -22,6 +22,7 @@ var chineseAliases = map[string]string{
 	"落地页": "landing page", "首屏": "hero", "营销": "marketing",
 	"移动端": "mobile", "桌面端": "desktop", "响应式": "responsive",
 	"无障碍": "accessibility a11y", "键盘": "keyboard focus", "焦点": "focus states",
+	"输入法": "ime composition enter", "回车": "enter",
 	"深色": "dark mode", "浅色": "light mode", "主题": "theme",
 	"极简": "minimalism", "玻璃": "glassmorphism", "新拟态": "neumorphism",
 	"粗野": "brutalism", "便当": "bento grid", "复古": "retro", "赛博": "cyberpunk",

@@ -1,6 +1,30 @@
 {
   "id": "com.himind.media-library",
   "capability_namespace": "media-library",
+  "environment": [
+    {
+      "id": "ffmpeg",
+      "constraint": ">=6",
+      "required": false,
+      "fallback": "degrade"
+    },
+    {
+      "id": "yt-dlp",
+      "constraint": ">=2024.11",
+      "required": false,
+      "fallback": "degrade",
+      "source": {
+        "id": "yt-dlp-official",
+        "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe",
+        "size": 23627865,
+        "sha256": "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c",
+        "license": "Unlicense",
+        "layout": "file",
+        "version": "2026.11.23",
+        "variant": "official"
+      }
+    }
+  ],
   "icon": "assets/icon.png",
   "name": "媒体资源库",
   "author": "本地开发者",
@@ -10,8 +34,8 @@
     "audio-sound"
   ],
   "description": "检索、收藏和下载在线作品，管理图片、视频与音频的本机及共享资源库，记录来源与许可。",
-  "release_notes": "新增图片编辑工作区：裁剪、旋转、翻转、尺寸与格式，版本比较和另存素材；接入底座描述改图及局部蒙版。",
-  "version": "2.17.4",
+  "release_notes": "归并素材浏览、剪辑优先与按描述搜索，接入 Agent 管理的 FFmpeg、yt-dlp。",
+  "version": "2.18.17",
   "distribution_targets": [
     "workbench",
     "github"
@@ -24,6 +48,48 @@
   "min_agent_version": "0.3.47",
   "governance": "optional",
   "capabilities": [
+    {
+      "id": "media-library.conversation.context",
+      "description": "读取素材描述或检索词上下文，生成可编辑的检索建议",
+      "availability": "local",
+      "risk_level": "read_only",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "workspace_root": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": ["asset-search", "asset-description"]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "workspace_root",
+          "target"
+        ],
+        "additionalProperties": false
+      }
+    },
     {
       "id": "media-library.generation.voices",
       "description": "读取底座当前音色目录",
@@ -407,7 +473,7 @@
     },
     {
       "id": "media-library.search",
-      "description": "按关键词跨来源检索图片、视频与音效",
+      "description": "按关键词跨来源检索图片、视频、背景音乐与音效",
       "availability": "local",
       "timeout_seconds": 60,
       "input_schema": {
@@ -461,6 +527,12 @@
             "type": "number",
             "minimum": 0,
             "maximum": 3600
+          },
+          "audio_type": {
+            "enum": [
+              "music",
+              "sfx"
+            ]
           }
         },
         "required": [
@@ -988,6 +1060,41 @@
       }
     },
     {
+      "id": "media-library.music.recommend",
+      "description": "按使用场景、素材标记和目标时长推荐库内背景音乐或音效，并返回推荐理由和在线搜索词。",
+      "availability": "local",
+      "timeout_seconds": 30,
+      "risk_level": "read_only",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "scene"
+        ],
+        "properties": {
+          "scene": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "type": {
+            "enum": [
+              "music",
+              "sfx"
+            ]
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24
+          }
+        }
+      }
+    },
+    {
       "id": "media-library.asset.search",
       "description": "统一检索资源库条目和本机候选资源",
       "availability": "local",
@@ -996,6 +1103,34 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "audio_discovery": {
+            "type": "object",
+            "required": [
+              "scene",
+              "type"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "scene": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "type": {
+                "enum": [
+                  "music",
+                  "sfx"
+                ]
+              },
+              "duration_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "online": {
+                "type": "boolean"
+              }
+            }
+          },
           "query": {
             "type": "string",
             "maxLength": 200
@@ -1031,6 +1166,15 @@
             "type": "string",
             "maxLength": 1000
           },
+          "source_id": {"type": "string", "maxLength": 100},
+          "source_folder": {"type": "string", "maxLength": 2000},
+          "preferred_only": {"type": "boolean"},
+          "asset_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {"type": "string", "minLength": 1, "maxLength": 100}
+          },
           "folder": {
             "type": "string",
             "maxLength": 2000
@@ -1051,6 +1195,12 @@
           "audio_purpose": {
             "enum": [
               "bgm"
+            ]
+          },
+          "mode": {
+            "enum": [
+              "exact",
+              "recent"
             ]
           }
         },
@@ -1218,7 +1368,7 @@
     },
     {
       "id": "media-library.asset.tags.set",
-      "description": "保存素材标签",
+      "description": "保存素材标签或修改剪辑优先标记",
       "availability": "local",
       "timeout_seconds": 30,
       "risk_level": "local_write",
@@ -1229,6 +1379,7 @@
             "type": "string",
             "maxLength": 100
           },
+          "preferred": {"type": "boolean"},
           "tags": {
             "type": "array",
             "maxItems": 20,
@@ -1239,9 +1390,9 @@
           }
         },
         "required": [
-          "asset_id",
-          "tags"
+          "asset_id"
         ],
+        "oneOf": [{"required": ["tags"]}, {"required": ["preferred"]}],
         "additionalProperties": false
       }
     },
@@ -1383,6 +1534,9 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "token_only": {
+            "type": "boolean"
+          },
           "planned_calls": {
             "type": "integer",
             "minimum": 0,
@@ -1417,6 +1571,10 @@
           "service": {
             "type": "string",
             "maxLength": 120
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 500
           }
         },
         "required": [
@@ -1818,6 +1976,36 @@
                 "collection": {
                   "type": "string",
                   "maxLength": 200
+                },
+                "idempotency_key": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "origin_type": {
+                  "enum": [
+                    "capture",
+                    "import",
+                    "download",
+                    "generation",
+                    "render",
+                    "processing"
+                  ]
+                },
+                "batch": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "batch_id": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "生产方稳定批次编号；同批使用相同名称和编号，文件保留原目录及防冲突短后缀"
+                },
+                "original_relative_path": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "manifest": {
+                  "type": "object"
                 }
               }
             }
@@ -3174,6 +3362,1440 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "id": "media-library.contract.describe",
+      "description": "读取稳定素材引用、入库与消费协议",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "media-library.asset.get",
+      "description": "读取正式资产及固定版本身份",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "himind.media-asset-ref.v1"
+              },
+              "catalog_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "library_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "asset_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "version_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "file_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "content_digest": {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "sha256"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "role": {
+                "const": "original"
+              }
+            },
+            "required": [
+              "schema",
+              "catalog_id",
+              "library_id",
+              "asset_id",
+              "version_id",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.asset.resolve",
+      "description": "校验固定原片版本并解析本机可读位置",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "himind.media-asset-ref.v1"
+              },
+              "catalog_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "library_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "asset_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "version_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "file_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "content_digest": {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "sha256"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "role": {
+                "const": "original"
+              }
+            },
+            "required": [
+              "schema",
+              "catalog_id",
+              "library_id",
+              "asset_id",
+              "version_id",
+              "role"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 3600
+    },
+    {
+      "id": "media-library.asset.verify",
+      "description": "为旧素材执行完整摘要校验",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "himind.media-asset-ref.v1"
+              },
+              "catalog_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "library_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "asset_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "version_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "file_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "content_digest": {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "sha256"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "role": {
+                "const": "original"
+              }
+            },
+            "required": [
+              "schema",
+              "catalog_id",
+              "library_id",
+              "asset_id",
+              "version_id",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 3600
+    },
+    {
+      "id": "media-library.ingest.start",
+      "description": "创建可恢复的媒体入库任务",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "producer": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "source_path": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "expected_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "mode": {
+            "enum": [
+              "copy",
+              "reference"
+            ]
+          },
+          "origin_type": {
+            "enum": [
+              "capture",
+              "import",
+              "download",
+              "generation",
+              "render",
+              "processing"
+            ]
+          },
+          "batch": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch_id": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "生产方稳定批次编号；同批使用相同名称和编号，文件保留原目录及防冲突短后缀"
+          },
+          "original_relative_path": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "collection": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "license_name": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "license_url": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "author": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "source_url": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "manifest": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "library_id",
+          "producer",
+          "idempotency_key",
+          "source_path",
+          "origin_type"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.ingest.status",
+      "description": "查询或控制持久媒体入库任务",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.ingest.retry",
+      "description": "查询或控制持久媒体入库任务",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.ingest.cancel",
+      "description": "查询或控制持久媒体入库任务",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.asset.materialize",
+      "description": "按固定版本校验并复制到消费工作区，返回物化回执",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "himind.media-asset-ref.v1"
+              },
+              "catalog_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "library_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "asset_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "version_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "file_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "content_digest": {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "sha256"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "role": {
+                "const": "original"
+              }
+            },
+            "required": [
+              "schema",
+              "catalog_id",
+              "library_id",
+              "asset_id",
+              "version_id",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "workspace_root": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "relative_path": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "consumer": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "ref",
+          "workspace_root",
+          "relative_path",
+          "consumer",
+          "idempotency_key"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 3600
+    },
+    {
+      "id": "media-library.asset.usage.record",
+      "description": "消费方提交项目使用成功后登记幂等回执",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "consumer": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "materialization_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "consumer_ref": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "consumer",
+          "idempotency_key",
+          "materialization_id",
+          "consumer_ref"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.backup.plan",
+      "description": "备份正式素材及元数据，或校验恢复为只读目录",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "snapshot_path": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "restore_root": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "metadata_only": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.backup.create",
+      "description": "备份正式素材及元数据，或校验恢复为只读目录",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "snapshot_path": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "restore_root": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "metadata_only": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.backup.verify",
+      "description": "备份正式素材及元数据，或校验恢复为只读目录",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "snapshot_path": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "restore_root": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "metadata_only": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.backup.restore",
+      "description": "备份正式素材及元数据，或校验恢复为只读目录",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "snapshot_path": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "restore_root": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "metadata_only": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.backup.status",
+      "description": "查询或重试持久备份任务",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.backup.retry",
+      "description": "查询或重试持久备份任务",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.transfer.plan",
+      "description": "保留原片的复制校验、位置切换及回退",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.transfer.copy",
+      "description": "保留原片的复制校验、位置切换及回退",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.transfer.status",
+      "description": "保留原片的复制校验、位置切换及回退",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.transfer.switch",
+      "description": "保留原片的复制校验、位置切换及回退",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 3600
+    },
+    {
+      "id": "media-library.transfer.rollback",
+      "description": "保留原片的复制校验、位置切换及回退",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 3600
+    },
+    {
+      "id": "media-library.maintenance.list",
+      "description": "读取迁移和备份任务状态",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.analysis.start",
+      "description": "本地技术信息与代理任务和独立覆盖率",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "himind.media-asset-ref.v1"
+              },
+              "catalog_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "library_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "asset_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "version_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "file_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "content_digest": {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "sha256"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "role": {
+                "const": "original"
+              }
+            },
+            "required": [
+              "schema",
+              "catalog_id",
+              "library_id",
+              "asset_id",
+              "version_id",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "proxy": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.analysis.status",
+      "description": "本地技术信息与代理任务和独立覆盖率",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "himind.media-asset-ref.v1"
+              },
+              "catalog_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "library_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "asset_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "version_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "file_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "content_digest": {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "sha256"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "role": {
+                "const": "original"
+              }
+            },
+            "required": [
+              "schema",
+              "catalog_id",
+              "library_id",
+              "asset_id",
+              "version_id",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "proxy": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.analysis.coverage",
+      "description": "本地技术信息与代理任务和独立覆盖率",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "himind.media-asset-ref.v1"
+              },
+              "catalog_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "library_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "asset_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "version_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "file_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "content_digest": {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "sha256"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "role": {
+                "const": "original"
+              }
+            },
+            "required": [
+              "schema",
+              "catalog_id",
+              "library_id",
+              "asset_id",
+              "version_id",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "library_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "job_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "proxy": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.segment.record",
+      "description": "按固定版本及分析修订登记或精确检索片段和位置",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "himind.media-asset-ref.v1"
+              },
+              "catalog_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "library_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "asset_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "version_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "file_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "content_digest": {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "sha256"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "role": {
+                "const": "original"
+              }
+            },
+            "required": [
+              "schema",
+              "catalog_id",
+              "library_id",
+              "asset_id",
+              "version_id",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "analysis_revision": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "after": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "segments": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "latitude": {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90
+                },
+                "longitude": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "metadata": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "min_lat": {
+            "type": "number"
+          },
+          "max_lat": {
+            "type": "number"
+          },
+          "min_lon": {
+            "type": "number"
+          },
+          "max_lon": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ref",
+          "analysis_revision"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.segment.search",
+      "description": "按固定版本及分析修订登记或精确检索片段和位置",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "himind.media-asset-ref.v1"
+              },
+              "catalog_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "library_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "asset_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "version_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "file_id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "content_digest": {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "sha256"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "role": {
+                "const": "original"
+              }
+            },
+            "required": [
+              "schema",
+              "catalog_id",
+              "library_id",
+              "asset_id",
+              "version_id",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "analysis_revision": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "after": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "segments": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "latitude": {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90
+                },
+                "longitude": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "metadata": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "min_lat": {
+            "type": "number"
+          },
+          "max_lat": {
+            "type": "number"
+          },
+          "min_lon": {
+            "type": "number"
+          },
+          "max_lon": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ref",
+          "analysis_revision"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.analysis.library.start",
+      "description": "按资源库冻结版本并后台顺序校验原片、读取规格，可选生成代理",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "proxy": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "library_id"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "media-library.analysis.retry",
+      "description": "从持久检查点继续素材信息任务",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_write",
+      "availability": "local",
+      "timeout_seconds": 60
     }
   ],
   "plugin_dependencies": [
@@ -3184,6 +4806,7 @@
     }
   ],
   "permissions": [
+    "conversation.proposals",
     "secret.broker.acquire",
     "filesystem.workspace.read",
     "filesystem.workspace.write",
@@ -3201,6 +4824,8 @@
         "location": "plugin_navigation",
         "entry": "ui/index.html",
         "external_capabilities": [
+          "media.provider.catalog",
+          "media.route.plan",
           "media.ai.*",
           "media.downloader.job.list"
         ]
@@ -3213,7 +4838,7 @@
       },
       {
         "id": "media-library.search",
-        "title": "检索媒体素材"
+        "title": "检索图片、视频、背景音乐与音效"
       },
       {
         "id": "media-library.asset.fetch",
@@ -3262,6 +4887,10 @@
       {
         "id": "media-library.source.scan.batch",
         "title": "扫描候选资源"
+      },
+      {
+        "id": "media-library.music.recommend",
+        "title": "按使用场景推荐配乐"
       },
       {
         "id": "media-library.asset.search",

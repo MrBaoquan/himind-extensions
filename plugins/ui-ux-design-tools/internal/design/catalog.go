@@ -211,7 +211,7 @@ func (c *Catalog) upstreamMeta() map[string]any {
 	meta := map[string]any{
 		"project": "UI UX Pro Max",
 		"version": "2.15.0",
-		"commit":  "d14efff8ed1faa4187f004f79926f428c8074ec7",
+		"commit":  "2de1134dc4d1cfe112934611ae5803ae17a1bd7e",
 		"license": "MIT",
 		"url":     "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
 	}

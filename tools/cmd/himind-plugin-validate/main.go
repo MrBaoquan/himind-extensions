@@ -18,24 +18,25 @@ import (
 )
 
 type manifest struct {
-	ID           string        `json:"id"`
-	Name         string        `json:"name"`
-	Author       string        `json:"author"`
-	Categories   []string      `json:"categories"`
-	Description  string        `json:"description"`
-	ReleaseNotes string        `json:"release_notes"`
-	Version      string        `json:"version"`
-	Entry        string        `json:"entry"`
-	Runtime      string        `json:"runtime"`
-	Platforms    []string      `json:"platforms"`
-	MinAgent     string        `json:"min_agent_version"`
-	Governance   string        `json:"governance"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Author       string   `json:"author"`
+	Categories   []string `json:"categories"`
+	Description  string   `json:"description"`
+	ReleaseNotes string   `json:"release_notes"`
+	Version      string   `json:"version"`
+	Entry        string   `json:"entry"`
+	Runtime      string   `json:"runtime"`
+	Platforms    []string `json:"platforms"`
+	MinAgent     string   `json:"min_agent_version"`
+	Governance   string   `json:"governance"`
 	// CapabilityNamespace 声明能力前缀。以前这个字段**没有出现在本结构体里**，
 	// 于是「多段前缀必须声明命名空间」这条规范没有任何执行点 —— 校验器连读都不读它。
-	CapabilityNamespace string        `json:"capability_namespace"`
-	Capabilities        []capability  `json:"capabilities"`
-	Permissions         []string      `json:"permissions"`
-	Contributes         contributions `json:"contributes"`
+	CapabilityNamespace    string        `json:"capability_namespace"`
+	Capabilities           []capability  `json:"capabilities"`
+	CapabilityDependencies []string      `json:"capability_dependencies"`
+	Permissions            []string      `json:"permissions"`
+	Contributes            contributions `json:"contributes"`
 }
 
 type capability struct {
@@ -47,8 +48,9 @@ type capability struct {
 }
 
 type contributions struct {
-	Views    []view    `json:"views"`
-	Commands []command `json:"commands"`
+	Help     *helpContribution `json:"help"`
+	Views    []view            `json:"views"`
+	Commands []command         `json:"commands"`
 }
 
 type view struct {
@@ -121,6 +123,9 @@ func ValidateDirectory(root string) error {
 	if err := validateManifestFiles(root, item); err != nil {
 		return err
 	}
+	if err := validateHelp(item, directoryHelpReader(root)); err != nil {
+		return err
+	}
 	return validateDirectoryPaths(root)
 }
 
@@ -168,6 +173,15 @@ func ValidateArchive(path string) error {
 	}
 	if !seen[item.Entry] {
 		return fmt.Errorf("entry is missing from archive: %s", item.Entry)
+	}
+	if err := validateHelp(item, func(path string) ([]byte, error) {
+		data, ok := files[path]
+		if !ok {
+			return nil, fmt.Errorf("help file is missing: %s", path)
+		}
+		return data, nil
+	}); err != nil {
+		return err
 	}
 	return validateArchiveChecksums(files)
 }

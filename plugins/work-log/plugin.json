@@ -1838,6 +1838,10 @@
     "filesystem.workspace.write"
   ],
   "contributes": {
+    "help": {
+      "schema_version": 1,
+      "entry": "help/index.json"
+    },
     "views": [
       {
         "id": "work-log.timeline",

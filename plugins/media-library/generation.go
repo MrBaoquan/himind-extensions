@@ -2,14 +2,12 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -476,101 +474,9 @@ func adoptGeneration(in generationInput) (any, error) {
 	return map[string]any{"items": results}, nil
 }
 func adoptGenerationOutput(db *sql.DB, library *libraryRecord, s generationSession, index int) (map[string]any, error) {
-	output := s.Outputs[index]
-	path, _ := output["path"].(string)
-	digest, _ := output["sha256"].(string)
-	if len(digest) != 64 {
-		return nil, fmt.Errorf("生成结果缺少内容校验值")
-	}
-	actual, err := hashFile(path)
-	if err != nil || actual != digest {
-		return nil, fmt.Errorf("生成结果已丢失或变化，请核对原任务；无需重新调用模型")
-	}
-	ext := strings.ToLower(filepath.Ext(path))
-	kind := mediaExtensions[ext]
-	if kind == "" {
-		return nil, fmt.Errorf("此结果格式暂不支持入库")
-	}
-	relative := filepath.ToSlash(filepath.Join("assets", digest[:2], digest+ext))
-	target := filepath.Join(library.RootURI, filepath.FromSlash(relative))
-	if err = commitAcquisitionCopy(context.Background(), path, target, digest); err != nil {
-		return nil, err
-	}
-	manifest := map[string]any{"schema_version": "himind.generation-manifest.v1", "session_id": s.ID, "job_id": s.JobID, "capability": s.Capability, "input": s.Input, "references": s.References, "created_at": s.CreatedAt, "output": output, "execution": s.Job["result"], "license_state": "unknown", "usage_state": "provider_reported_or_unknown"}
-	sourceProvider, actor := "ai", "generation"
-	if s.Capability == "image.process" {
-		sourceProvider, actor = "processing", "image-editor"
-		manifest["schema_version"] = "himind.image-edit-manifest.v1"
-		manifest["width"], manifest["height"] = s.Input["width"], s.Input["height"]
-		delete(manifest, "usage_state")
-		delete(manifest, "execution")
-	}
-	manifestData, err := json.Marshal(manifest)
-	if err != nil {
-		return nil, err
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-	// Lock before checking hashes so concurrent saves keep every generation event.
-	if _, err = tx.Exec(`UPDATE generation_sessions SET created_at=created_at WHERE id=?`, s.ID); err != nil {
-		return nil, err
-	}
-	var id, existingPath, deleted string
-	err = tx.QueryRow(`SELECT id,local_path,deleted_at FROM library_items WHERE library_id=? AND sha256=?`, library.ID, digest).Scan(&id, &existingPath, &deleted)
-	if err != nil && err != sql.ErrNoRows {
-		return nil, err
-	}
-	if deleted != "" {
-		return nil, fmt.Errorf("相同素材在回收站中，请先恢复")
-	}
-	dedup := id != ""
-	now := nowRFC3339()
-	title := string([]rune(s.Prompt)[:min(len([]rune(s.Prompt)), 60)])
-	if dedup {
-		if h, e := hashFile(existingPath); e != nil || h != digest {
-			return nil, fmt.Errorf("已有素材文件不可用，请恢复后重试")
-		}
-		target = existingPath
-		rel, e := filepath.Rel(library.RootURI, target)
-		if e == nil {
-			relative = filepath.ToSlash(rel)
-		}
-	} else {
-		id = stableID("asset", library.ID+":"+digest)
-		_, err = tx.Exec(`INSERT INTO library_items(id,library_id,sha256,relative_path,local_path,kind,title,mime,bytes,source_provider,source_id,adopted_by,adopted_at,updated_at,metadata_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, library.ID, digest, relative, target, kind, title, mime.TypeByExtension(ext), output["size_bytes"], sourceProvider, s.ID, actor, now, now, string(manifestData))
-		if err != nil {
-			return nil, err
-		}
-		if err = replaceSearchDocument(tx, searchDocument{EntryType: "library", EntryID: id, LibraryID: library.ID, Kind: kind, Title: title, Filename: filepath.Base(target), Path: relative, UpdatedAt: now}); err != nil {
-			return nil, err
-		}
-	}
-	if _, err = tx.Exec(`INSERT OR IGNORE INTO asset_derivations(asset_id,session_id,output_index,manifest_json,created_at) VALUES(?,?,?,?,?)`, id, s.ID, index, string(manifestData), now); err != nil {
-		return nil, err
-	}
-	if _, err = tx.Exec(`INSERT INTO generation_outputs(session_id,output_index,library_id,asset_id,state,updated_at) VALUES(?,?,?,?,'adopted',?) ON CONFLICT(session_id,output_index,library_id) DO UPDATE SET state='adopted',asset_id=excluded.asset_id,error='',updated_at=excluded.updated_at`, s.ID, index, library.ID, id, now); err != nil {
-		return nil, err
-	}
-	event := catalogEvent{EventID: stableID("event", s.ID+fmt.Sprint(index)+library.ID), Type: "asset.adopt", LibraryID: library.ID, AssetID: id, RelativePath: relative, Title: title, Kind: kind, SHA256: digest, SourceProvider: sourceProvider, Actor: actor, CreatedAt: now, Deduplicated: dedup, GenerationManifest: manifestData}
-	if s.Capability == "audio.speech" {
-		event.Role = "voiceover"
-		_, err = tx.Exec(`INSERT OR IGNORE INTO audio_derivations(asset_id,job_id,role,purpose,parameters_json,engine,created_at) VALUES(?,?,'voiceover','voiceover',?,'agent',?)`, id, s.JobID, string(manifestData), now)
-		if err != nil {
-			return nil, err
-		}
-	}
-	eventJSON, _ := json.Marshal(event)
-	if _, err = tx.Exec(`INSERT OR IGNORE INTO acquisition_outbox(event_id,library_id,payload_json,created_at) VALUES(?,?,?,?)`, event.EventID, library.ID, string(eventJSON), now); err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, err
-	}
-	return map[string]any{"index": index, "state": "adopted", "asset_id": id, "library_id": library.ID, "deduplicated": dedup}, nil
+	return adoptGenerationViaPlatform(db, library, s, index)
 }
+
 func generationPreview(in generationInput) (any, error) {
 	db, err := openLibraryDB()
 	if err != nil {

@@ -1,202 +1,74 @@
-# 模板与状态字段
+# 最小任务记录模板
 
-复制即用。所有模板都保持在长度上限内：契约卡 ≤40 行，`task.md` ≤80 行，`state.json` ≤60 行，`handoff.md` ≤30 行。
+使用已有记录，不为模板建立平行系统。可按任务删减字段；预算未知写未约定，用户取消上限写 `null`，不默认填 40 轮/240 分钟。
 
-## 1. 任务契约卡（立项阶段唯一输出）
-
-```markdown
-## 任务契约：<一句话标题>
-状态：待确认 · 预算：<N> 轮 / <N> 小时 · 授权：<范围>
-
-### 目标结果
-<完成后可观察到的结果，一句话>
-
-### 验收（逐条可验证）
-- [ ] A1 <标准>            （命令 / 文件 / 外部 / 人工）
-- [ ] A2 <标准>            （命令）
-- [ ] A3 <标准>            （人工，需你确认）
-
-### 范围与非目标
-做：<路径、模块或交付物>
-不做：<明确排除项>
-
-### 已决（沿用讨论结论，执行期不再重开）
-- D1 <结论> —— <理由>
-- D2 <结论> —— <理由>
-
-### 未决（按假设推进，冲突再回报）
-- Q1 <问题> → 假设：<默认取法>
-
-### 执行期规则
-每轮推进一个可验证步；每 <3–5> 轮汇报一次；
-只在「需要决策的阻塞 / 需超授权 / 目标矛盾 / 不可逆风险」时打断你；
-停止条件：验收全绿 / 连续 2 轮无进展 / 预算耗尽。
-
-回复「确认」开始，或指出要改的条目。
-```
-
-## 2. task.md
+## 契约与批次（task.md）
 
 ```markdown
-# <任务标题>
-
-## 目标
-<可观察结果>
-
-## 验收
-- [ ] A1 <标准>（验证方式）
-- [ ] A2 <标准>（验证方式）
-
-## 范围
-- 做：<...>
-- 不做：<...>
-
-## 已决
-- D1 <结论>（理由：<...>）
-
-## 未决与假设
-- Q1 <问题> → 假设：<...>
-
-## 授权
-- 允许：只读；工作区内写
-- 需确认：工作区外写、删除、提交、推送、发布、外发、付费
-
-## 预算与停止
-- 轮次上限：40
-- 时长上限：240 分钟
-- 停止规则：见 SKILL.md「停止与阻塞」
+# <任务>
+目标：<可观察结果>
+授权：<已有用户指令、路径及权限边界>
+预算：<用户约定；未约定/明确无总上限>
+本批次：<有限交付物>
+验收：
+- [ ] A1 <标准、检查方法>
+- [ ] A2 <标准、证据或必要人工项>
+范围/非目标：<边界>
+已决/假设：<仅影响实施的结论>
+执行选择：<累计基线 → 风险与调用方 → 执行/复用检查 → 结束条件>
+后续待办：<本批次以外>
 ```
 
-## 3. state.json
+未授权业务实施时附待确认说明；已明确要求执行时注明沿用授权并继续。
 
-| 字段 | 含义 |
-|---|---|
-| `task_id` | 目录名，如 `20261020-auth-strategy` |
-| `title` | 的一句话标题 |
-| `status` | `pending_confirmation` / `active` / `paused` / `blocked` / `done` / `stopped` |
-| `round` | 已完成的轮次数 |
-| `phase` | 当前阶段，如 `explore` / `implement` / `verify` / `review` |
-| `goal` | 目标摘要 |
-| `acceptance` | `[{id, text, verify, done}]`，`verify` 取 `command` / `file` / `external` / `manual` |
-| `next_action` | 下一轮的具体动作 |
-| `blockers` | `[{reason, rounds, needs}]` |
-| `no_progress_rounds` | 连续无进展轮数 |
-| `budget` | `{max_rounds, max_minutes}` |
-| `capabilities` | 探测结果，见下表 |
-| `native_goal_id` | 原生目标 ID；无原生机制时为 `null` |
-| `native_goal_state` | 原生目标当前状态（`active` / `paused` / `blocked` / `complete` / `budgetLimited`） |
-| `rollback_point` | 最近回滚点（提交号或备份路径） |
-| `confirmed_at` / `updated_at` | 时间戳 |
-
-`capabilities` 字段：
-
-| 键 | 含义 |
-|---|---|
-| `native_goal` | `{kind, create, update, get}`；无则为 `null` |
-| `loop` | `{kind, invoke}`；无则为 `null` |
-| `cli_queue` | `{cmd}`；无则为 `null` |
-| `shell` | 能否执行命令 |
-| `background_job` | 能否提交长时任务 |
-| `subagent` | 能否派生子任务 |
-
-探测顺序与对应档位见 `clients.md`；**`native_goal` 非空就必须用它，不得降级**。
-
-示例：
+## 当前状态（新任务 state.json；旧任务可用 current.json）
 
 ```json
 {
-  "task_id": "20261020-auth-strategy",
-  "title": "auth 模块改策略模式",
+  "task_id": "<id>",
+  "updated_at": "<ISO时间>",
   "status": "active",
-  "round": 3,
-  "phase": "implement",
-  "goal": "auth 拆成 strategy，测试全绿，行为不变",
-  "acceptance": [
-    {"id": "A1", "text": "测试全绿", "verify": "command", "done": true},
-    {"id": "A2", "text": "无新增 lint error", "verify": "command", "done": false},
-    {"id": "A3", "text": "登录/登出/刷新手工验证", "verify": "manual", "done": false}
-  ],
-  "next_action": "修掉 3 个 lint 错误",
+  "batch": "<有限交付物>",
+  "baseline": "<提交/产物/累计差异>",
+  "remaining": [{"id": "A2", "gap": "<尚缺事实>"}],
+  "next_action": "<具体动作及其验收>",
   "blockers": [],
-  "no_progress_rounds": 0,
-  "budget": {"max_rounds": 40, "max_minutes": 240},
-  "capabilities": {
-    "native_goal": {"kind": "goal-tool", "create": "create_goal", "update": "update_goal", "get": "get_goal"},
-    "loop": null,
-    "cli_queue": null,
-    "shell": true,
-    "background_job": false,
-    "subagent": false
-  },
-  "native_goal_id": "goal_01J8ZK3Q",
-  "native_goal_state": "active",
-  "rollback_point": "git:9f2c1ab",
-  "confirmed_at": "2026-10-20T10:40:00+08:00",
-  "updated_at": "2026-10-20T11:12:00+08:00"
+  "jobs": [],
+  "evidence": [{"path": "evidence/<原件>", "disposition": "executed", "result": "PASS"}],
+  "budget": {"max_rounds": null, "max_minutes": null, "source": "<用户指令或未约定>"},
+  "native_goal": {"observed_state": "<实测或未验证>", "creation_authorized": false},
+  "sources": ["task.md", "progress.md"]
 }
 ```
 
-## 4. progress.md 条目
+状态不要求特定原生字段；记录实际 Schema 支持操作和目标 ID（如有）。`jobs` 记录真实 ID、输入身份、日志路径与下次查询条件。`evidence.disposition` 区分 executed/reused/unverified，失败和 unknown 保留原记录。建议当前摘要约 4 KB 内；历史单独索引。旧任务仅添加摘要时注明兼容状态保留位置。
+
+## 关键进展（progress.md，只追加）
 
 ```markdown
-## 第 N 轮 · <阶段> · <时间>
-- 目标：<本轮 next_action>
-- 动作：<做了什么，关键文件与命令>
-- 证据：evidence/<文件> 的关键行，或一行结论
-- 结果：通过 / 失败（<原因>）
-- 下一步：<下一轮 next_action>
+## <时间> · <批次/工作单元>
+- 关闭缺口：<验收/风险；没有则写无>
+- 改动/决策：<路径、理由>
+- 执行/复用：<检查、输入/原件身份、结果、耗时>
+- 失败/限制：<原件路径与原因，保持原始结论>
+- 下一步：<唯一可交付目标，等待则记录真实作业与查看条件>
 ```
 
-## 5. decisions.md 条目
+## 交接（handoff.md，约 30 行内）
 
 ```markdown
-- D<n> <决策内容>：<理由>；影响：<范围>；记录于第 <N> 轮
+# 交接 · <task-id>
+事实时间：<时间>；当前摘要：<state.json 或 current.json>
+目标/本批次：<...>
+已关闭/剩余缺口：<...>
+下一步：<...>
+作业/实例：<真实 ID、身份与状态；未验证则明说>
+目标机制：<实测状态；用户已清除时不得重建>
+权限/预算：<沿用哪条指令>
+证据/历史：<按需读取路径>
+限制/回滚点：<...>
 ```
 
-## 6. handoff.md（≤30 行）
+## 交付或停止报告
 
-```markdown
-# 交接卡 · <task-id>
-状态：<status> · 第 <N> 轮 · 阶段 <phase>
-目标：<一句话>
-已完成：A1、A2（证据见 progress.md）
-下一步：<next_action>
-阻塞/假设：<...>
-回滚点：<...>
-续跑：说「继续长任务 <task-id>」
-```
-
-## 7. 续跑块（仅 L2/L3 使用）
-
-有原生目标时不要用它——那是 L0 该走的路径。
-
-```markdown
-[长任务] <task-id> · 第 N 轮 · <phase>
-本客户端无自动续跑，需要你发指令接续。
-进度：<x/y> 验收项 · 本轮证据：<一行>
-下一步：<next_action>
-继续请说：「继续长任务 <task-id>」
-```
-
-## 8. 停止报告
-
-```markdown
-## 长任务 <task-id> 已停止：<状态>
-原因：<一句话>
-
-### 验收
-| 编号 | 标准 | 状态 | 证据 |
-|---|---|---|---|
-| A1 | <...> | 通过 | evidence/... |
-
-### 变更
-<文件清单>
-
-### 回滚点
-<提交号或备份路径>
-
-### 遗留
-- 未完成：<...>
-- 阻塞：<需要用户提供什么>
-- 假设：<未决项当前取法>
-```
+给出结果、改动原因、关闭/剩余缺口；分别列出本轮执行、历史复用、真实验收、未执行项及耗时/阻塞；提供产物身份、原件入口、回滚点和下一步。只在必要时要求新决策。没有后台续跑时如实说明；只完成批次时不标整体完成。

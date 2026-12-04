@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "inspect-media",
+      "kind": "task",
+      "title": "查看媒体下载选项",
+      "summary": "解析链接，查看可选画质、音轨与字幕。",
+      "keywords": ["视频格式", "画质", "字幕", "解析链接"],
+      "content_path": "help/inspect-media.md",
+      "arguments_schema": {
+        "type": "object",
+        "properties": {"url": {"type": "string", "title": "媒体链接", "pattern": "^https?://\\S+$", "maxLength": 2000}},
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "prompt_template": "查看这个媒体链接的可下载选项：{{url}}。先检查下载运行时，再解析作品、画质、音轨和字幕，说明可选方案及限制。此次只解析，不下载、不安装运行时、不连接或断开站点账号。",
+      "required_capabilities": ["media.downloader.runtime.status", "media.downloader.info.get"],
+      "prerequisites": ["yt-dlp 与 ffmpeg 等所需运行时已就绪。", "站点访问和账号条件以真实解析结果为准。"],
+      "expected_output": "作品信息、可选格式和字幕，以及当前阻塞原因"
+    },
+    {
+      "id": "download-media",
+      "kind": "task",
+      "title": "下载媒体与字幕",
+      "summary": "按目标用途选择格式并跟踪下载结果。",
+      "keywords": ["下载视频", "保存音频", "下载字幕"],
+      "content_path": "help/download-media.md",
+      "arguments_schema": {
+        "type": "object",
+        "properties": {
+          "url": {"type": "string", "title": "媒体链接", "pattern": "^https?://\\S+$", "maxLength": 2000},
+          "goal": {"type": "string", "title": "下载要求", "minLength": 1, "maxLength": 1000}
+        },
+        "required": ["url", "goal"],
+        "additionalProperties": false
+      },
+      "prompt_template": "下载我有权使用的媒体：{{url}}。要求：{{goal}}。先检查运行时和真实可用格式，说明目标文件及保存位置，按现有审批策略创建任务并跟踪到明确结果。条件不足时说明缺失项，不自行安装运行时或修改站点连接。",
+      "required_capabilities": ["media.downloader.runtime.status", "media.downloader.info.get", "media.downloader.job.start", "media.downloader.job.status"],
+      "prerequisites": ["用户对目标媒体具有使用权限。", "下载运行时、站点访问及磁盘条件满足要求。"],
+      "expected_output": "下载任务标识、实际保存文件及成功或失败原因"
+    }
+  ]
+}

@@ -13,11 +13,20 @@ import (
 const searchBM25Weights = "0.0,0.0,0.0,0.0,0.0,8.0,5.0,2.0,6.0,6.0,1.0,1.0"
 
 type resourceSearchInput struct {
+	AudioDiscovery *struct {
+		musicRecommendInput
+		Online bool `json:"online"`
+	} `json:"audio_discovery"`
+	Mode          string   `json:"mode,omitempty"`
 	AudioPurpose  string   `json:"audio_purpose,omitempty"`
 	Query         string   `json:"query"`
+	AssetIDs      []string `json:"asset_ids,omitempty"`
 	Kinds         []string `json:"kinds"`
 	Scope         string   `json:"scope"`
 	LibraryID     string   `json:"library_id"`
+	SourceID      string   `json:"source_id,omitempty"`
+	SourceFolder  *string  `json:"source_folder,omitempty"`
+	PreferredOnly bool     `json:"preferred_only,omitempty"`
 	Limit         int      `json:"limit"`
 	Cursor        string   `json:"cursor"`
 	Folder        string   `json:"folder"`
@@ -111,6 +120,16 @@ type searchPageCursor struct {
 }
 
 func searchResources(in resourceSearchInput) (any, error) {
+	if len(in.AssetIDs) > 200 || (len(in.AssetIDs) > 0 && (in.AudioDiscovery != nil || in.AudioPurpose != "" || (in.Mode != "" && in.Mode != "exact"))) {
+		return nil, fmt.Errorf("按素材 ID 精确检索一次最多支持 200 项")
+	}
+	if in.AudioDiscovery != nil {
+		audio := in.AudioDiscovery
+		if audio.Online {
+			return search(searchInput{Query: audio.Scene, Kinds: []string{"audio"}, Providers: []string{"openverse"}, AudioType: audio.Type})
+		}
+		return recommendMusic(audio.musicRecommendInput)
+	}
 	query := cleanText(in.Query)
 	scope := strings.ToLower(strings.TrimSpace(in.Scope))
 	if scope == "" {
@@ -118,6 +137,14 @@ func searchResources(in resourceSearchInput) (any, error) {
 	}
 	if scope != "all" && scope != "library" && scope != "sources" {
 		return nil, fmt.Errorf("scope 必须是 all、library 或 sources")
+	}
+	if in.PreferredOnly && (in.AudioPurpose != "" || (in.Mode != "" && in.Mode != "exact")) {
+		return nil, fmt.Errorf("星标筛选仅适用于精确检索")
+	}
+	if in.SourceID != "" || in.SourceFolder != nil {
+		if scope != "sources" || in.SourceID == "" || in.SourceFolder == nil || in.AudioPurpose != "" || (in.Mode != "" && in.Mode != "exact") {
+			return nil, fmt.Errorf("文件夹浏览需要指定本机来源和相对路径")
+		}
 	}
 	for _, kind := range in.Kinds {
 		if kind != "image" && kind != "video" && kind != "audio" {
@@ -131,7 +158,11 @@ func searchResources(in resourceSearchInput) (any, error) {
 	if limit > 200 {
 		limit = 200
 	}
-	cursor, err := decodeSearchCursor(in.Cursor)
+	var cursor *searchPageCursor
+	var err error
+	if in.Mode == "recent" || in.AudioPurpose != "" {
+		cursor, err = decodeSearchCursor(in.Cursor)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -151,6 +182,14 @@ func searchResources(in resourceSearchInput) (any, error) {
 			return nil, fmt.Errorf("不支持的音频用途")
 		}
 		return searchBGMAudio(db, in, cursor, limit)
+	}
+	if in.Mode == "" || in.Mode == "exact" {
+		in.Scope = scope
+		in.Query = query
+		return searchExactResources(db, in, limit)
+	}
+	if in.Mode != "recent" {
+		return nil, fmt.Errorf("mode 必须是 exact 或 recent")
 	}
 
 	items := []resourceSearchItem{}
@@ -209,10 +248,11 @@ func searchResources(in resourceSearchInput) (any, error) {
 		nextCursor = encodeSearchCursor(items[len(items)-1])
 	}
 	return map[string]any{
-		"query":         query,
-		"scope":         scope,
-		"items":         items,
-		"total":         len(items),
+		"query":          query,
+		"scope":          scope,
+		"items":          items,
+		"total":          len(items),
+		"returned_count": len(items), "total_mode": "unknown", "coverage": "recent_window",
 		"fts_available": ftsAvailable,
 		"next_cursor":   nextCursor,
 	}, nil

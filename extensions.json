@@ -10,6 +10,7 @@
   ],
   "default_branch": "main",
   "retired_skill_ids": [
+    "com.himind.skill.dev-workflow-orchestrator",
     "com.himind.skill.develop-himind-plugins",
     "com.himind.skill.develop-himind-skills",
     "com.himind.skill.develop-himind-workflows",
@@ -65,11 +66,6 @@
       "type": "skill",
       "id": "com.himind.skill.extension-authoring",
       "path": "skills/extension-authoring"
-    },
-    {
-      "type": "skill",
-      "id": "com.himind.skill.dev-workflow-orchestrator",
-      "path": "skills/dev-workflow-orchestrator"
     },
     {
       "type": "skill",

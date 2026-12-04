@@ -7,14 +7,14 @@
     "software-engineering",
     "collaboration-delivery"
   ],
-  "version": "0.1.1",
+  "version": "0.2.0",
   "scope": "organization",
   "distribution_targets": [
     "workbench",
     "github"
   ],
-  "description": "把跨多轮的长任务收敛成可确认契约，确认后优先用客户端原生目标推进并续跑。",
-  "release_notes": "0.1.1：确认后优先建立客户端原生目标，修复有目标却需手动续跑的问题。",
+  "description": "将复杂长任务收敛为有限交付批次，沿用授权持续推进，按风险验证并跨会话接续。",
+  "release_notes": "0.2.0：修正原生目标合同，加入有限交付批次、风险分层验证、证据复用及有界续跑摘要。",
   "min_agent_version": "0.2.0",
   "supported_clients": [
     "agent-skills"

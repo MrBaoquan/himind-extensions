@@ -94,6 +94,10 @@ func locateYtDlp() (runtimeLocation, error) {
 	if err != nil {
 		return runtimeLocation{}, err
 	}
+	// Agent 注入的环境优先：统一安装、统一校验由宿主负责，插件只消费。
+	if injected, ok := injectedExecutable(envYtDlp); ok {
+		return runtimeLocation{Path: injected, Source: "environment", Version: lock.Version}, nil
+	}
 	checkedRoots := make([]string, 0)
 	if roots, err := runtimesRoots(); err == nil {
 		checkedRoots = append(checkedRoots, roots...)
@@ -113,7 +117,7 @@ func locateYtDlp() (runtimeLocation, error) {
 			return runtimeLocation{Path: path, Source: "path", Version: lock.Version}, nil
 		}
 	}
-	return runtimeLocation{}, fmt.Errorf("未找到 yt-dlp，请先调用 media.downloader.runtime.install（已检查: %s）", strings.Join(checkedRoots, "; "))
+	return runtimeLocation{}, fmt.Errorf("未找到 yt-dlp：请在 HiMind Agent 的「环境」里安装 yt-dlp（或调用 environment.install），旧路径 media.downloader.runtime.install 仍可用。已检查: %s", strings.Join(checkedRoots, "; "))
 }
 
 func runtimeVersion(ctx context.Context, path string) (string, error) {
@@ -133,13 +137,35 @@ func runtimeVersion(ctx context.Context, path string) (string, error) {
 	return strings.TrimSpace(line), nil
 }
 
-func ffmpegStatus(ctx context.Context) (string, string) {
-	path, err := exec.LookPath("ffmpeg.exe")
-	if err != nil {
-		path, err = exec.LookPath("ffmpeg")
+const (
+	envFFmpeg = "HIMIND_ENV_FFMPEG"
+	envYtDlp  = "HIMIND_ENV_YT_DLP"
+)
+
+// injectedExecutable 读取 Agent 注入的环境路径（环境统一安装，插件只消费）。
+// 只做存在性检查：版本约束由宿主按插件声明裁决。
+func injectedExecutable(name string) (string, bool) {
+	path := strings.TrimSpace(os.Getenv(name))
+	if path == "" {
+		return "", false
 	}
-	if err != nil {
-		return "", ""
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return "", false
+	}
+	return path, true
+}
+
+func ffmpegStatus(ctx context.Context) (string, string) {
+	path, ok := injectedExecutable(envFFmpeg)
+	if !ok {
+		path, _ = exec.LookPath("ffmpeg.exe")
+		if path == "" {
+			path, _ = exec.LookPath("ffmpeg")
+		}
+		if path == "" {
+			return "", ""
+		}
 	}
 	command := exec.CommandContext(ctx, path, "-version")
 	configureHiddenProcess(command)
@@ -206,6 +232,22 @@ func installRuntime(ctx context.Context, force bool) (RuntimeInstallResult, erro
 	lock, err := readRuntimeLock()
 	if err != nil {
 		return RuntimeInstallResult{}, err
+	}
+	// 宿主已经统一管理 yt-dlp 时不再落第二份：同一台机器上出现两个版本，
+	// 排障时分不清哪个在跑比没有更快到答案。force 也不越过这条。
+	if injected, ok := injectedExecutable(envYtDlp); ok {
+		version, _ := runtimeVersion(ctx, injected)
+		if version == "" {
+			version = lock.Version
+		}
+		return RuntimeInstallResult{
+			State:     "ready",
+			Version:   version,
+			Path:      injected,
+			Installed: false,
+			Mode:      "environment",
+			Message:   "yt-dlp 由 HiMind Agent 统一管理，插件不再另行安装",
+		}, nil
 	}
 	target, err := managedRuntimePath(lock.Version)
 	if err != nil {

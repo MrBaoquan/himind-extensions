@@ -2,7 +2,7 @@
   'use strict';
   const el = (id) => document.getElementById(id);
   const html = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const platformName = (id) => ({ douyin: '抖音', bilibili: '哔哩哔哩', youtube: 'YouTube', stock: '素材站' }[id] || id || '在线作品');
+  const platformName = (id) => ({ douyin: '抖音', bilibili: '哔哩哔哩', youtube: 'YouTube', stock: '素材站', openverse: 'Openverse', freesound: 'Freesound' }[id] || id || '在线作品');
   function publicURL(value) { try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u.href : ''; } catch (_) { return ''; } }
   const link = (url, title) => publicURL(url) ? '<a href="' + html(publicURL(url)) + '" target="_blank" rel="noopener noreferrer">' + html(title) + '</a>' : '';
   const activeStates = new Set(['queued', 'resolving', 'downloading', 'verifying', 'importing', 'canceling']);
@@ -160,16 +160,16 @@
       catch (error) { feedback('bookmark-feedback', message(error), 'error'); } finally { button.disabled = false; }
     }
     function updateSupport() {
-      const douyin = el('discovery-platform').value === 'douyin';
-      if (!douyin) state.musicMode = false;
-      el('discovery-modes').hidden = !douyin; el('discovery-query').required = !state.musicMode;
-      el('discovery-query').placeholder = state.musicMode ? '音乐关键词；留空查找热门 BGM' : '搜索视频、图片或音频';
-      el('discovery-submit').textContent = state.musicMode ? '查找音乐' : '搜索';
-      ['video','music'].forEach((mode) => { const on = mode === 'music' ? Boolean(state.musicMode) : !state.musicMode; el('discovery-' + mode).classList.toggle('active', on); el('discovery-' + mode).setAttribute('aria-pressed', String(on)); });
-      const provider = state.providers.find((item) => item.id === el('discovery-platform').value);
-      const supported = el('discovery-platform').value === 'stock' || Boolean(provider && provider.search);
+      const selection = el('discovery-platform').value;
+      state.musicMode = selection === 'douyin-music';
+      el('discovery-query').required = !state.musicMode;
+      el('discovery-query').placeholder = state.musicMode ? '用曲关键词，留空查热门用曲' : '搜索作品或素材';
+      el('discovery-submit').textContent = state.musicMode ? '查找用曲' : '搜索';
+      const provider = state.providers.find((item) => item.id === (state.musicMode ? 'douyin' : selection));
+      const supported = selection === 'stock' || Boolean(provider && provider.search);
       el('discovery-submit').disabled = !supported || Boolean(state.searchID);
-      el('discovery-support').textContent = supported ? (el('discovery-platform').value === 'stock' ? '使用已配置的素材站，单个来源失败不影响其他结果。' : (provider.message || '')) : (provider ? provider.message : '关键词搜索尚未接入，可先添加作品链接。');
+      el('discovery-support').textContent = supported ? (selection === 'stock' ? '' : (provider.message || '')) : (provider ? provider.message : '关键词搜索尚未接入，可先添加作品链接。');
+      el('discovery-support').hidden = !el('discovery-support').textContent;
     }
     function previewCover(item, action, index) {
       const cover = publicURL(item.preview_url || item.thumbnail);
@@ -180,13 +180,13 @@
         el('discovery-results').innerHTML = state.discovery.length ? state.discovery.map((group, index) => '<article class="remote-card music-card"><div class="remote-card-copy"><span class="meta">抖音音乐 · 已加载样本中 ' + group.videos.length + ' 个视频使用</span><h3>' + html(group.music.title || '未命名音乐') + '</h3><p class="meta">' + html(group.music.author || '作者未标注') + '</p>' + link(group.music.source_url, '打开音乐页面') + '</div><details class="music-usage-list"><summary>播放视频或提取音频（' + group.videos.length + '）</summary>' + group.videos.map((video, vi) => '<div class="music-usage-row">' + previewCover(video, 'data-music-preview', index + ':' + vi) + '<div><button type="button" class="remote-title" data-music-preview="' + index + ':' + vi + '">' + html(video.title || '播放视频') + '</button><p class="meta">' + html(video.author || '') + '</p>' + engagementMarkup(video) + link(video.source_url, '打开原作品') + '</div><button type="button" class="primary" data-music-audio="' + index + ':' + vi + '">提取音频</button></div>').join('') + '</details></article>').join('') : empty('未识别到视频用曲', '换个关键词重试，或添加视频链接提取音轨。');
         el('discovery-more').hidden = !state.more; return;
       }
-      el('discovery-results').innerHTML = state.discovery.length ? state.discovery.map((item, index) => '<article class="remote-card">' + previewCover(item, 'data-discovery-preview', index) + '<div class="remote-card-copy"><span class="meta">' + html(platformName(item.provider)) + '</span><h3><button type="button" class="remote-title" data-discovery-preview="' + index + '">' + html(item.title || item.id) + '</button></h3><p class="meta">' + html(item.author || item.uploader || '') + '</p>' + engagementMarkup(item) + link(item.source_url, '打开原作品') + '</div><div class="remote-card-actions"><button type="button" class="primary" data-discovery-collect="' + index + '">' + (item.origin === 'stock' ? '预览与入库' : '下载') + '</button><button type="button" class="ghost" data-discovery-bookmark="' + index + '">收藏</button></div></article>').join('') : empty('没有匹配结果', '更换关键词，或在设置中检查来源。');
+      el('discovery-results').innerHTML = state.discovery.length ? state.discovery.map((item, index) => '<article class="remote-card">' + (item.kind === 'audio' ? '' : previewCover(item, 'data-discovery-preview', index)) + '<div class="remote-card-copy"><span class="meta">' + html(platformName(item.provider)) + '</span><h3><button type="button" class="remote-title" data-discovery-preview="' + index + '">' + html(item.title || item.id) + '</button></h3><p class="meta">' + html([item.author || item.uploader, item.kind === 'audio' ? item.license || '许可未声明' : ''].filter(Boolean).join(' · ')) + '</p>' + engagementMarkup(item) + link(item.source_url, '打开原作品') + '</div><div class="remote-card-actions"><button type="button" class="primary" data-discovery-collect="' + index + '">' + (item.origin === 'stock' ? (item.kind === 'audio' ? '试听与入库' : '预览与入库') : '下载') + '</button><button type="button" class="ghost" data-discovery-bookmark="' + index + '">收藏</button></div></article>').join('') : empty('没有匹配结果', '更换关键词，或在设置中检查来源。');
       el('discovery-more').hidden = !state.more;
     }
     async function searchDiscovery(more) {
       const query = el('discovery-query').value.trim(); if ((!query && !state.musicMode) || el('discovery-submit').disabled) return;
       if (more && query !== state.query) more = false;
-      const token = ++state.discoveryToken; const platform = el('discovery-platform').value; const page = more ? state.page + 1 : 1;
+      const token = ++state.discoveryToken; const platform = state.musicMode ? 'douyin' : el('discovery-platform').value; const page = more ? state.page + 1 : 1;
       const searchID = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join(''); state.searchID = searchID; state.searchProvider = platform;
       el('discovery-cancel').hidden = platform === 'stock';
       el('discovery-submit').disabled = true; el('discovery-more').disabled = true; feedback('discovery-feedback', '正在搜索…');
@@ -214,6 +214,89 @@
       if (id && state.searchProvider !== 'stock') void call('media-library.discovery.cancel', { request_id: id }).catch(() => {});
       el('discovery-cancel').hidden = true; el('discovery-more').disabled = false; updateSupport();
       if (id && showFeedback) { feedback('discovery-feedback', '搜索已取消。'); if (!state.discovery.length) el('discovery-results').innerHTML = empty('搜索已取消', '可以更换关键词后重新搜索。'); }
+    }
+    let musicToken = 0, musicItems = [], onlineMusicQuery = '', musicResultSource = 'library', libraryMusicResult = null;
+    state.musicType = 'music';
+    function updateMusicType(type) {
+      if (type === state.musicType) return;
+      state.musicType = type;
+      clearMusicRecommendation();
+      ['music', 'sfx'].forEach((name) => {
+        const button = el('music-type-' + name);
+        const active = name === type;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      el('music-recommend-submit').textContent = type === 'sfx' ? '推荐音效' : '推荐背景音乐';
+      el('music-recommend-online').textContent = type === 'sfx' ? '搜索在线音效' : '搜索在线背景音乐';
+      el('music-recommend-scene').placeholder = type === 'sfx' ? '例如：转场、掌声、脚步声' : '例如：中国舞课堂，轻器乐，保留老师口令';
+    }
+    function clearMusicRecommendation() {
+      musicToken++;
+      musicItems = [];
+      onlineMusicQuery = '';
+      libraryMusicResult = null;
+      musicResultSource = 'library';
+      el('music-recommend-results').innerHTML = '';
+      el('music-recommend-submit').disabled = false;
+      el('music-recommend-online').disabled = false;
+      el('music-results-toolbar').hidden = true;
+      feedback('music-recommend-feedback', '');
+    }
+    function renderMusicResults(result, online) {
+      const label = state.musicType === 'sfx' ? '音效' : '背景音乐';
+      musicResultSource = online ? 'online' : 'library';
+      musicItems = online ? (result.items || []).map(item => ({...item, tags: [...new Set([label, ...(item.tags || [])])]})) : (result.items || []);
+      el('music-recommend-results').innerHTML = musicItems.map((item, index) => {
+        const title = item.title || '未命名音频';
+        const detail = online ? [item.author, platformName(item.provider), item.license || '许可未声明'] : [...(item.reasons || []), item.license_name || '许可未声明'];
+        const action = online ? '试听与入库' : '试听';
+        return '<article class="remote-card"><div class="remote-card-copy"><h3>' + html(title) + '</h3><p class="meta">' + html(detail.filter(Boolean).join(' · ')) + '</p></div><div class="remote-card-actions"><button type="button" class="ghost" data-music-recommend-index="' + index + '" aria-label="' + action + ' ' + html(title) + '">' + action + '</button></div></article>';
+      }).join('');
+      const warnings = (result.warnings || []).join('；');
+      const emptyMessage = musicItems.length ? '' : (online ? '在线' : '库内') + '暂无匹配的' + label + '。';
+      feedback('music-recommend-feedback', [emptyMessage, warnings].filter(Boolean).join(' '), warnings ? 'warn' : '');
+      el('music-results-title').textContent = online ? '在线结果' : '库内推荐';
+      el('music-recommend-online').textContent = online ? '返回库内推荐' : '搜索在线' + label;
+      el('music-results-toolbar').hidden = !onlineMusicQuery;
+    }
+    async function findMusic(online = false) {
+      if (online && !onlineMusicQuery) return;
+      if (!online) clearMusicRecommendation();
+      const scene = el('music-recommend-scene').value.trim();
+      if (!scene) { feedback('music-recommend-feedback', '请填写使用场景。', 'warn'); return; }
+      const token = ++musicToken;
+      const label = state.musicType === 'sfx' ? '音效' : '背景音乐';
+      const nextButton = el('music-recommend-online');
+      el('music-recommend-submit').disabled = true;
+      nextButton.disabled = true;
+      feedback('music-recommend-feedback', online ? '正在搜索在线' + label + '…' : '正在查找库内' + label + '…');
+      try {
+        const result = await call('media-library.asset.search', { audio_discovery: { scene: online ? onlineMusicQuery : scene, type: state.musicType, online } });
+        if (token !== musicToken) return;
+        if (!online) {
+          onlineMusicQuery = result.online_query || '';
+          libraryMusicResult = result;
+        }
+        renderMusicResults(result, online);
+      } catch (error) {
+        if (token === musicToken) feedback('music-recommend-feedback', message(error), 'error');
+      } finally {
+        if (token === musicToken) {
+          el('music-recommend-submit').disabled = false;
+          nextButton.disabled = false;
+        }
+      }
+    }
+    function switchDiscoveryMode(mode) {
+      const audio = mode === 'audio';
+      el('music-recommend').hidden = !audio;
+      el('discovery-work-panel').hidden = audio;
+      for (const name of ['works', 'audio']) {
+        const button = el('discovery-' + name);
+        button.classList.toggle('active', mode === name);
+        button.setAttribute('aria-pressed', String(mode === name));
+      }
     }
     async function loadJobs() {
       const payload = await call('media-library.acquisition.list', { limit: 50 }); state.jobs = payload.items || []; state.active = Number(payload.active) || 0; state.total = Number(payload.total) || 0;
@@ -281,7 +364,7 @@
       schedule();
     }
     function renderAccount() { const account = state.account || {}; el('douyin-account-state').textContent = account.message || '尚未连接'; el('connect-douyin-account').disabled = account.state === 'connecting'; el('connect-douyin-account').textContent = account.state === 'connecting' ? '等待官网连接…' : account.state === 'connected' ? '重新连接' : '连接抖音'; el('disconnect-douyin-account').hidden = !['connected', 'connecting', 'expired'].includes(account.state); }
-    function invalidateDouyinSearch() { if (el('discovery-platform').value === 'douyin') { cancelSearch(false); state.discovery = []; state.cursor = ''; state.more = false; el('discovery-more').hidden = true; el('discovery-results').innerHTML = empty('平台连接已更新', '重新搜索以使用当前连接。'); } }
+    function invalidateDouyinSearch() { if (el('discovery-platform').value.startsWith('douyin')) { cancelSearch(false); state.discovery = []; state.cursor = ''; state.more = false; el('discovery-more').hidden = true; el('discovery-results').innerHTML = empty('平台连接已更新', '重新搜索以使用当前连接。'); } }
     async function connectAccount() { invalidateDouyinSearch(); el('connect-douyin-account').disabled = true; feedback('acquisition-settings-feedback', ''); try { state.account = await call('media-library.account.connect', {}); renderAccount(); } catch (error) { feedback('acquisition-settings-feedback', message(error), 'error'); el('connect-douyin-account').disabled = false; } schedule(); }
     function schedule() {
       clearTimeout(state.timer); state.timer = null; if (document.hidden) return;
@@ -311,11 +394,27 @@
     el('intake-open-settings').addEventListener('click', () => { hideOverlay('intake-modal'); options.openSettings('acquisition'); });
     el('pick-intake-destination').addEventListener('click', async () => { try { const result = await window.__TAURI_INTERNALS__.invoke('pick_workspace_directory', {}); if (result && result.path) { el('intake-destination').value = result.path; state.key = newKey(); } } catch (_) { feedback('intake-feedback', '无法打开目录选择器，请直接填写路径。', 'warn'); } });
     el('bookmark-form').addEventListener('submit', (event) => { event.preventDefault(); void loadBookmarks(); }); el('bookmark-results').addEventListener('click', (event) => { void bookmarkAction(event); }); el('bookmark-results').addEventListener('submit', (event) => { void saveBookmarkNote(event); });
+    el('discovery-works').addEventListener('click', () => switchDiscoveryMode('works'));
+    el('discovery-audio').addEventListener('click', () => switchDiscoveryMode('audio'));
+    el('music-recommend-form').addEventListener('submit', (event) => { event.preventDefault(); void findMusic(); });
+    el('music-type-music').addEventListener('click', () => updateMusicType('music'));
+    el('music-type-sfx').addEventListener('click', () => updateMusicType('sfx'));
+    el('music-recommend-scene').addEventListener('input', clearMusicRecommendation);
+    el('music-recommend-results').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-music-recommend-index]');
+      if (!button) return;
+      const index = Number(button.dataset.musicRecommendIndex);
+      if (musicResultSource === 'online') options.previewOnline(musicItems[index]);
+      else options.previewLocal(musicItems, index);
+    });
+    el('music-recommend-online').addEventListener('click', () => {
+      if (musicResultSource === 'online' && libraryMusicResult) renderMusicResults(libraryMusicResult, false);
+      else void findMusic(true);
+    });
     el('discovery-form').addEventListener('submit', (event) => { event.preventDefault(); void searchDiscovery(false); }); el('discovery-more').addEventListener('click', () => { void searchDiscovery(true); });
     el('discovery-cancel').addEventListener('click', () => cancelSearch(true));
     el('discovery-query').addEventListener('input', () => { cancelSearch(false); state.more = false; el('discovery-more').hidden = true; feedback('discovery-feedback', ''); updateSupport(); });
-    ['video','music'].forEach((mode) => el('discovery-' + mode).addEventListener('click', () => { cancelSearch(false); state.musicMode = mode === 'music'; state.discovery = []; state.more = false; el('discovery-more').hidden = true; updateSupport(); feedback('discovery-feedback', ''); el('discovery-results').innerHTML = empty(state.musicMode ? '查找视频中的音乐' : '输入关键词查找视频', state.musicMode ? '输入关键词，或直接查找热门 BGM 的视频样本。用曲次数来自搜索样本。' : '也可以添加作品链接。'); }));
-    el('discovery-platform').addEventListener('change', () => { cancelSearch(false); state.discovery = []; state.more = false; el('discovery-more').hidden = true; updateSupport(); el('discovery-results').innerHTML = empty('选择平台后搜索作品', '也可以添加作品链接。'); feedback('discovery-feedback', ''); });
+    el('discovery-platform').addEventListener('change', () => { cancelSearch(false); state.discovery = []; state.more = false; el('discovery-more').hidden = true; updateSupport(); el('discovery-results').innerHTML = state.musicMode ? empty('查找抖音视频用曲', '输入关键词，或留空搜索热门用曲。') : empty('输入关键词查找作品', '也可以添加作品链接。'); feedback('discovery-feedback', ''); });
     el('discovery-results').addEventListener('click', (event) => { const play = event.target.closest('[data-discovery-preview],[data-music-preview]'); if (play) { if (play.dataset.musicPreview) { const [g,v] = play.dataset.musicPreview.split(':').map(Number); options.previewRemote(state.discovery[g].videos, v); } else { const index = Number(play.dataset.discoveryPreview), item = state.discovery[index]; if (item.origin === 'stock') options.previewOnline(item); else options.previewRemote(state.discovery, index); } return; } const musicAudio = event.target.closest('[data-music-audio]'); if (musicAudio) { const [g,v] = musicAudio.dataset.musicAudio.split(':').map(Number); void openIntake(state.discovery[g].videos[v].source_url, true); return; } const collect = event.target.closest('[data-discovery-collect]'); const bookmark = event.target.closest('[data-discovery-bookmark]'); if (collect) { const item = state.discovery[Number(collect.dataset.discoveryCollect)]; if (item.origin === 'stock') options.previewOnline(item); else void openIntake(item.source_url); } if (bookmark) void bookmarkInfo(state.discovery[Number(bookmark.dataset.discoveryBookmark)], bookmark); });
     el('open-acquisitions').addEventListener('click', () => { void openJobs(); }); el('close-acquisitions').addEventListener('click', () => hideOverlay('acquisitions-modal')); el('acquisitions-modal').addEventListener('click', (event) => { if (event.target.closest('[data-close-acquisitions]')) hideOverlay('acquisitions-modal'); }); el('acquisition-jobs').addEventListener('click', (event) => { void jobAction(event); }); el('reload-acquisitions').addEventListener('click', async () => { try { await loadJobs(); schedule(); } catch (error) { jobsFailed(error); } });
     el('legacy-downloads').addEventListener('toggle', () => { if (el('legacy-downloads').open) void loadLegacy(); });

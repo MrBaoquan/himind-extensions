@@ -37,9 +37,11 @@ test('comments are lazy, saved snapshots load offline, and switching rejects sta
 });
 test('cancel invalidates late comment pages and failures expose retry',async()=>{
  const h=harness();h.view.begin({source_url:'https://www.douyin.com/video/7624170206072269129'});
- const action=h.view.activate();h.calls[0].resolve({snapshot:null});await tick();assert.equal(h.calls[1].id,'media-library.comments.list');
+ const activation=h.view.activate();h.calls[0].resolve({snapshot:null});await activation;
+ assert.equal(h.calls.length,1);
+ h.element('comments-refresh').events.click();await tick();assert.equal(h.calls[1].id,'media-library.comments.list');
  h.element('comments-cancel').events.click();await tick();assert.equal(h.calls[2].id,'media-library.discovery.cancel');
- h.calls[1].resolve({items:[{author:'晚到',text:'不应显示'}]});h.calls[2].resolve({});await action;
+ h.calls[1].resolve({items:[{author:'晚到',text:'不应显示'}]});h.calls[2].resolve({});await tick();
  assert.equal(h.element('comments-list').innerHTML,'');assert.ok(h.element('comments-status').textContent.includes('取消'));
  h.element('comments-refresh').events.click();await tick();h.calls[3].reject(new Error('官网暂不可用'));await tick();
  assert.ok(h.element('comments-status').textContent.includes('暂不可用'));assert.equal(h.element('comments-refresh').disabled,false);assert.equal(h.element('comments-save').disabled,true);

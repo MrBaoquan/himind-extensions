@@ -70,4 +70,17 @@ func TestAIBudgetTracksTokensAndCaps(t *testing.T) {
 	if decode(t, again)["calls"].(map[string]any)["today"].(float64) != 1 {
 		t.Fatalf("expected idempotent accounting: %#v", decode(t, again))
 	}
+
+	safeEstimate, rpcError := call(t, "media-library.ai.budget", map[string]any{"planned_calls": 10, "token_only": true})
+	if rpcError != nil {
+		t.Fatalf("estimate for another service: %s", rpcError.Message)
+	}
+	tokens := decode(t, safeEstimate)
+	planned := tokens["planned"].(map[string]any)
+	if tokens["price_state"] != "unknown" || planned["usd"] != nil || tokens["estimated_usd"] != nil {
+		t.Fatalf("unknown service price was estimated: %#v", tokens)
+	}
+	if tokens["next_job_budget_tokens"] != spent["next_job_budget_tokens"] || planned["tokens"] != float64(7000) {
+		t.Fatalf("token ceiling changed: %#v", tokens)
+	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -86,5 +87,38 @@ func TestUserTagsAndRatingWithJSONLMode(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("tag search did not find asset: %#v", decode(t, searched))
+	}
+	for _, preferred := range []bool{true, true, false} {
+		updated, rpcErr := call(t, "media-library.asset.tags.set", map[string]any{"asset_id": id, "preferred": preferred})
+		if rpcErr != nil {
+			t.Fatal(rpcErr)
+		}
+		want := []any{"夜景航拍", "精选"}
+		if preferred {
+			want = append(want, editingPriorityTag)
+		}
+		payload := decode(t, updated)
+		if !slices.Equal(payload["tags"].([]any), want) || payload["rating"] != float64(4) || payload["note"] != "航拍素材库 OCR 测试 2026" {
+			t.Fatal(payload)
+		}
+		result, err := searchResources(resourceSearchInput{Query: editingPriorityTag, Scope: "sources"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (result.(map[string]any)["total"] == 1) != preferred {
+			t.Fatal(result)
+		}
+		starred, err := searchResources(resourceSearchInput{Scope: "sources", PreferredOnly: true})
+		if err != nil || (starred.(map[string]any)["total"] == 1) != preferred {
+			t.Fatalf("starred filter: %v, %v", starred, err)
+		}
+		lookup, lookupErr := call(t, "media-library.asset.search", map[string]any{"asset_ids": []string{"unrelated", id}, "preferred_only": true})
+		if lookupErr != nil {
+			t.Fatal(lookupErr)
+		}
+		items := decode(t, lookup)["items"].([]any)
+		if (len(items) == 1 && items[0].(map[string]any)["id"] == id) != preferred {
+			t.Fatalf("exact starred lookup: %v", items)
+		}
 	}
 }

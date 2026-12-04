@@ -86,6 +86,9 @@ func decodeGeometry(raw []byte) (geometrySnapshot, error) {
 		return in, fmt.Errorf("几何报告尺寸无效")
 	}
 	allowedSamples := map[string]bool{}
+	for _, selector := range []string{"#search-form", "#search-modes", "#query", "#search-button", "#search-description", "#search-generate", "#search-suggestion-field", "#search-use-suggestion", ".search-options"} {
+		allowedSamples[selector] = true
+	}
 	for _, selector := range []string{"#image-editor", ".image-editor-head", ".image-editor-body", ".image-editor-footer", ".image-editor-settings", ".image-editor-save", "#image-editor-stage", "#image-editor-canvas", "#image-editor-versions", "#image-editor-apply", "#image-editor-save", "#image-editor-feedback", "#image-editor-close", "#image-editor-ai-availability", "#image-editor-generate", "#image-editor-width", "#image-editor-library", "#image-editor-prompt", "#image-editor-compare", "#image-editor-selection"} {
 		allowedSamples[selector] = true
 	}
@@ -98,7 +101,7 @@ func decodeGeometry(raw []byte) (geometrySnapshot, error) {
 	for _, selector := range []string{"#discovery-query", "#discovery-platform", "#discovery-submit", "#discovery-cancel", "#discovery-support", "#discovery-feedback", "#discovery-results", "#discovery-results > .remote-card:first-child", "#discovery-results > .remote-card:first-child h3", "#discovery-results > .remote-card:first-child .remote-card-actions", "#discovery-results > .remote-card:first-child [data-discovery-collect]", "#discovery-more", "#bookmark-results", "#bookmark-query", "#intake-url", "#intake-format", "#start-intake", "#acquisition-jobs", "#acquisition-jobs .job-message", "#legacy-downloads", "#legacy-downloads > summary", "#import-legacy-downloads", "#legacy-feedback", "#legacy-download-list", "#legacy-download-list .legacy-path"} {
 		allowedSamples[selector] = true
 	}
-	for _, selector := range []string{"#audio-editor-summary", "#audio-title", "#audio-start", "#audio-end", "#audio-format", "#audio-library", "#audio-audition", "#audio-submit", "#audio-feedback", "#discovery-modes", "#browse-bgm"} {
+	for _, selector := range []string{"#audio-editor-summary", "#audio-title", "#audio-start", "#audio-end", "#audio-format", "#audio-library", "#audio-audition", "#audio-submit", "#audio-feedback", "#discovery-modes", "#browse-bgm", "#discovery-work-panel", "#music-recommend", "#music-recommend-form", "#music-recommend-scene", "#music-recommend-submit", "#music-recommend-feedback", "#music-results-toolbar", "#music-recommend-results", "#filter-audio-purpose-field"} {
 		allowedSamples[selector] = true
 	}
 	for _, selector := range []string{"#preview-media", "#preview-media video", "#close-preview", "#retry-preview", "#remote-preview-actions", "#remote-preview-collect", "#remote-preview-audio", "#discovery-results > .remote-card:first-child .remote-video-cover", "#discovery-results > .remote-card:first-child .remote-title"} {
@@ -150,6 +153,12 @@ func decodeGeometry(raw []byte) (geometrySnapshot, error) {
 			}
 			continue
 		}
+		if group.Name == "preview-organize" {
+			if group.Elements.Container.Selector != "#user-state" || group.Elements.Header.Selector != "#user-state > .detail-info-head" || group.Elements.Body.Selector != "#user-state > .inspector-field" || len(group.Elements.FullWidth) != 1 || group.Elements.FullWidth[0].Selector != "#asset-tags" || len(group.Elements.AlignedRight) != 0 {
+				return in, fmt.Errorf("未知整理几何控件")
+			}
+			continue
+		}
 		if group.Name == "preview" {
 			if group.Elements.Container.Selector != ".detail-info" || group.Elements.Header.Selector != ".detail-info > .detail-info-head" || group.Elements.Body.Selector != "#preview-meta" || len(group.Elements.FullWidth) != 1 || group.Elements.FullWidth[0].Selector != "#preview-meta" || len(group.Elements.AlignedRight) != 0 {
 				return in, fmt.Errorf("未知预览几何控件")
@@ -183,7 +192,11 @@ func decodeGeometry(raw []byte) (geometrySnapshot, error) {
 		if group.Name == "acquisitions" {
 			fullSelector = ".acquisition-dialog > .remote-body > .acquisition-jobs"
 		}
-		if len(group.Elements.FullWidth) != 1 || group.Elements.FullWidth[0].Selector != fullSelector || len(group.Elements.AlignedRight) > 1 {
+		if len(group.Elements.FullWidth) != 1 || len(group.Elements.AlignedRight) > 1 {
+			return in, fmt.Errorf("未知几何对齐控件")
+		}
+		actual := group.Elements.FullWidth[0].Selector
+		if actual != fullSelector && !(group.Name == "discovery" && actual == "#discovery-modes") {
 			return in, fmt.Errorf("未知几何对齐控件")
 		}
 		for _, e := range group.Elements.AlignedRight {

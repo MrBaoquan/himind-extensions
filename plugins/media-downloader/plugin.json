@@ -9,8 +9,8 @@
     "data-automation"
   ],
   "description": "把网页中的在线音视频、字幕和播放列表下载到系统下载文件夹或指定目录，并记录来源信息。",
-  "release_notes": "修复抖音登录后仍无法解析：适配官网详情网关，复用加密会话获取视频格式并下载，无需另装 Python。",
-  "version": "0.2.8",
+  "release_notes": "声明运行环境并优先使用 Agent 注入的路径；宿主已管理 yt-dlp 时不再落第二份，旧安装入口保留但只做兜底。",
+  "version": "0.2.12",
   "distribution_targets": [
     "workbench",
     "github"
@@ -23,6 +23,30 @@
   "min_agent_version": "0.3.47",
   "governance": "optional",
   "capability_namespace": "media.downloader",
+  "environment": [
+    {
+      "id": "ffmpeg",
+      "constraint": ">=6",
+      "required": false,
+      "fallback": "degrade"
+    },
+    {
+      "id": "yt-dlp",
+      "constraint": ">=2024.11",
+      "required": false,
+      "fallback": "degrade",
+      "source": {
+        "id": "yt-dlp-official",
+        "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe",
+        "size": 23627865,
+        "sha256": "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c",
+        "license": "Unlicense",
+        "layout": "file",
+        "version": "2026.11.23",
+        "variant": "official"
+      }
+    }
+  ],
   "capabilities": [
     {
       "id": "media.downloader.runtime.status",
@@ -39,7 +63,7 @@
     },
     {
       "id": "media.downloader.runtime.install",
-      "description": "下载并安装固定版本的 yt-dlp 运行时",
+      "description": "旧版安装入口：下载并安装插件私有的固定版本 yt-dlp。新路径是 Agent 的 environment.install（统一落库、统一校验），这里保留仅为兼容旧界面。",
       "availability": "local",
       "timeout_seconds": 600,
       "input_schema": {
@@ -423,6 +447,10 @@
   ],
   "plugin_dependencies": [],
   "contributes": {
+    "help": {
+      "schema_version": 1,
+      "entry": "help/index.json"
+    },
     "views": [
       {
         "id": "media.downloader.main",

@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'himind.media-downloader.settings.v1';
-  const VERSION = '0.2.8';
+  const VERSION = '0.2.10';
 
   const DEFAULT_SETTINGS = {
     defaultDest: '',
@@ -2342,14 +2342,16 @@
       applyTaskFilters();
     });
     on('tasks-refresh', 'click', (event) => {
-      event.currentTarget.disabled = true;
+      const button = event.currentTarget;
+      button.disabled = true;
       Promise.all([loadJobs({ silent: false }), loadActiveJobs(), loadRecentJobs()])
-        .finally(() => { event.currentTarget.disabled = false; });
+        .finally(() => { button.disabled = false; });
     });
     on('jobs-retry', 'click', async (event) => {
-      event.currentTarget.disabled = true;
+      const button = event.currentTarget;
+      button.disabled = true;
       try { await loadJobs({ silent: true }); }
-      finally { event.currentTarget.disabled = false; }
+      finally { button.disabled = false; }
     });
     on('export-tasks', 'click', () => exportRecords(false));
     on('page-size', 'change', () => {
@@ -2411,6 +2413,7 @@
   }
 
   async function boot() {
+    window.HiMindView?.begin('正在恢复任务和下载草稿…');
     applySettings();
     bindEvents();
     if (window.MediaDesktop) window.MediaDesktop.init();
@@ -2423,19 +2426,18 @@
       toast('当前不在 HiMind Agent 的扩展视图窗口中，任务与运行时数据不可用。', 'warn', 8000);
     }
     await loadWorkspace();
-    await Promise.all([
-      loadRuntime({ silent: true }),
-      loadJobs({ silent: true }),
-    ]);
+    void loadRuntime({ silent: true });
+    await loadJobs({ silent: true });
     await Promise.all([loadActiveJobs(), loadRecentJobs()]);
-    await loadSite();
+    void loadSite();
     if (window.MediaDesktop) {
       const restored = window.MediaDesktop.restoreDraft();
       if (restored.settings) navigate('settings');
       else if (restored.composer) navigate('download');
       window.MediaDesktop.syncControls();
     }
+    window.HiMindView?.ready();
   }
 
-  window.addEventListener('DOMContentLoaded', () => { void boot(); });
+  window.addEventListener('DOMContentLoaded', () => { void boot().catch((error) => window.HiMindView?.fail(error)); });
 })();

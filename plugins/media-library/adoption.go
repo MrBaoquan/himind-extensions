@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,21 +16,27 @@ import (
 )
 
 type adoptItem struct {
-	CandidateID           string   `json:"candidate_id"`
-	LocalPath             string   `json:"local_path"`
-	Provider              string   `json:"provider"`
-	ProviderID            string   `json:"provider_id"`
-	Kind                  string   `json:"kind"`
-	Title                 string   `json:"title"`
-	Author                string   `json:"author"`
-	LicenseName           string   `json:"license_name"`
-	LicenseURL            string   `json:"license_url"`
-	RedistributionAllowed bool     `json:"redistribution_allowed"`
-	SourceURL             string   `json:"source_url"`
-	DownloadURL           string   `json:"download_url"`
-	Filename              string   `json:"filename"`
-	Tags                  []string `json:"tags"`
-	Collection            string   `json:"collection"`
+	IdempotencyKey        string          `json:"idempotency_key,omitempty"`
+	OriginType            string          `json:"origin_type,omitempty"`
+	Batch                 string          `json:"batch,omitempty"`
+	BatchID               string          `json:"batch_id,omitempty"`
+	OriginalRelativePath  string          `json:"original_relative_path,omitempty"`
+	Manifest              json.RawMessage `json:"manifest,omitempty"`
+	CandidateID           string          `json:"candidate_id"`
+	LocalPath             string          `json:"local_path"`
+	Provider              string          `json:"provider"`
+	ProviderID            string          `json:"provider_id"`
+	Kind                  string          `json:"kind"`
+	Title                 string          `json:"title"`
+	Author                string          `json:"author"`
+	LicenseName           string          `json:"license_name"`
+	LicenseURL            string          `json:"license_url"`
+	RedistributionAllowed bool            `json:"redistribution_allowed"`
+	SourceURL             string          `json:"source_url"`
+	DownloadURL           string          `json:"download_url"`
+	Filename              string          `json:"filename"`
+	Tags                  []string        `json:"tags"`
+	Collection            string          `json:"collection"`
 }
 
 type adoptInput struct {
@@ -177,86 +182,7 @@ func adoptOne(db *sql.DB, library *libraryRecord, mode string, actor string, req
 		return nil, err
 	}
 
-	var existingID, existingRelative, existingLocal, existingKind, existingTitle string
-	err = db.QueryRow(`SELECT id,relative_path,local_path,kind,title FROM library_items WHERE library_id=? AND sha256=?`, library.ID, digest).
-		Scan(&existingID, &existingRelative, &existingLocal, &existingKind, &existingTitle)
-	if err == nil {
-		_ = appendCatalogEvent(library, catalogEvent{
-			EventID: randomID("event"), Type: "asset.adopt", LibraryID: library.ID,
-			AssetID: existingID, RelativePath: existingRelative,
-			Title: title, Kind: kind, SHA256: digest, LicenseName: requested.LicenseName,
-			LicenseURL: requested.LicenseURL, SourceProvider: requested.Provider,
-			SourceURL: requested.SourceURL, Tags: tags, Collection: collection, Actor: actor,
-			CreatedAt: nowRFC3339(), Deduplicated: true,
-		})
-		return map[string]any{
-			"id": existingID, "library_id": library.ID, "relative_path": existingRelative,
-			"local_path": existingLocal, "kind": existingKind, "title": existingTitle,
-			"sha256": digest, "deduplicated": true,
-		}, nil
-	}
-	if err != sql.ErrNoRows {
-		return nil, err
-	}
-
-	destination := sourcePath
-	relativePath := ""
-	if mode == "copy" {
-		destination, relativePath, err = copyIntoLibrary(library, sourcePath, digest, firstNonEmpty(copyFilename, requested.Filename, title, filepath.Base(sourcePath)))
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		absolute, absErr := filepath.Abs(sourcePath)
-		if absErr != nil {
-			return nil, absErr
-		}
-		destination = absolute
-		relativePath = ""
-	}
-
-	mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(destination)))
-	metadata, _ := json.Marshal(map[string]any{"tags": tags, "collection": collection})
-	id := randomID("asset")
-	now := nowRFC3339()
-	_, err = db.Exec(`INSERT INTO library_items(id,library_id,sha256,relative_path,local_path,kind,title,mime,bytes,author,license_name,license_url,
-		redistribution_allowed,source_provider,source_id,source_url,adopted_by,adopted_at,updated_at,metadata_json)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		id, library.ID, digest, relativePath, destination, kind, title, mimeType, info.Size(), requested.Author,
-		requested.LicenseName, requested.LicenseURL, boolInt(requested.RedistributionAllowed), requested.Provider,
-		requested.ProviderID, requested.SourceURL, actor, now, now, string(metadata))
-	if err != nil {
-		return nil, err
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		return nil, err
-	}
-	if err := replaceSearchDocument(tx, searchDocument{
-		EntryType: "library", EntryID: id, LibraryID: library.ID, Kind: kind, UpdatedAt: now,
-		Title: title, Filename: filepath.Base(destination), Path: relativePath,
-		Tags: strings.Join(tags, " "), Collection: collection, License: requested.LicenseName, Author: requested.Author,
-	}); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	event := catalogEvent{
-		EventID: randomID("event"), Type: "asset.adopt", LibraryID: library.ID, AssetID: id,
-		RelativePath: relativePath, Title: title, Kind: kind, SHA256: digest,
-		LicenseName: requested.LicenseName, LicenseURL: requested.LicenseURL,
-		SourceProvider: requested.Provider, SourceURL: requested.SourceURL,
-		Tags: tags, Collection: collection, Actor: actor, CreatedAt: now,
-	}
-	if err := appendCatalogEvent(library, event); err != nil {
-		return nil, err
-	}
-	return map[string]any{
-		"id": id, "library_id": library.ID, "relative_path": relativePath,
-		"local_path": destination, "kind": kind, "title": title, "sha256": digest,
-		"tags": tags, "collection": collection, "deduplicated": false,
-	}, nil
+	return adoptViaAssetPlatform(db, library, mode, actor, requested, sourcePath, digest, title, kind, copyFilename, tags, collection)
 }
 
 func downloadToTemporary(rawURL string, kind string) (string, error) {
@@ -268,7 +194,7 @@ func downloadToTemporary(rawURL string, kind string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	response, err := downloadClient.Do(request)
+	response, err := desktopAdoptionClient.Do(request)
 	if err != nil {
 		return "", err
 	}

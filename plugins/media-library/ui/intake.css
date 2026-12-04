@@ -18,6 +18,12 @@
 
 /* U2. Form controls and action columns shrink independently from long titles. */
 .discovery-form { display: grid; grid-template-columns: minmax(128px, 160px) minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
+.discovery-panel { display: grid; gap: var(--space-3); min-width: 0; }
+.discovery-modes, .music-type-control { justify-self: start; max-width: 100%; }
+.discovery-modes button, .music-type-control button { min-height: var(--control-height); }
+.music-recommend-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
+.music-results-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+.discovery-panel > button { justify-self: start; }
 .discovery-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .remote-body label, .intake-options label, .bookmark-notes label { display: grid; gap: var(--space-1); min-width: 0; }
 .remote-body input, .remote-body select, .remote-body textarea { width: 100%; min-width: 0; min-height: var(--control-height); padding: var(--space-2); border: 1px solid var(--color-control-border); border-radius: var(--radius-sm); color: var(--color-text); background: var(--color-surface); }
@@ -81,6 +87,7 @@
 @media (max-width: 820px) {
   .remote-card-actions { flex-basis: 100%; }
   .discovery-form { grid-template-columns: minmax(120px, 140px) minmax(0, 1fr) auto; }
+  .music-recommend-form { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* U5. The cover and title play the result; source links remain secondary. */
