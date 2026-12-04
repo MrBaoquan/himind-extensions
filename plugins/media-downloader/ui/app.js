@@ -1503,7 +1503,7 @@
     if (state.timer) return;
     const interval = Number(state.settings.pollMs) || 2500;
     state.timer = window.setInterval(() => {
-      if (!document.hidden) void refreshLive();
+      if (!document.hidden && window.HiMindView?.visible !== false) void refreshLive();
     }, interval);
   }
 
@@ -2410,6 +2410,9 @@
       if (!document.hidden && state.jobsLoaded && !state.loadingJobs) void refreshLive();
     });
     window.addEventListener('beforeunload', stopPolling);
+    window.HiMindView?.onVisibilityChange?.(visible => {
+      if (visible && !document.hidden && state.jobsLoaded && !state.loadingJobs) void refreshLive();
+    });
   }
 
   async function boot() {

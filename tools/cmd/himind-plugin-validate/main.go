@@ -54,10 +54,22 @@ type contributions struct {
 }
 
 type view struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Location string `json:"location"`
-	Entry    string `json:"entry"`
+	ID           string            `json:"id"`
+	Title        string            `json:"title"`
+	Location     string            `json:"location"`
+	Entry        string            `json:"entry"`
+	Presentation *viewPresentation `json:"presentation"`
+}
+
+type viewPresentation struct {
+	Default string `json:"default"`
+}
+
+func (p *viewPresentation) UnmarshalJSON(data []byte) error {
+	type fields viewPresentation
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode((*fields)(p))
 }
 
 type command struct {
@@ -326,6 +338,9 @@ func ParseManifest(data []byte) (manifest, error) {
 	}
 	viewIDs := map[string]bool{}
 	for _, view := range item.Contributes.Views {
+		if view.Presentation != nil && view.Presentation.Default != "embedded" && view.Presentation.Default != "detached" {
+			return item, fmt.Errorf("unsupported view presentation: %s", view.Presentation.Default)
+		}
 		if strings.TrimSpace(view.ID) == "" || viewIDs[view.ID] {
 			return item, errors.New("view IDs must be non-empty and unique")
 		}

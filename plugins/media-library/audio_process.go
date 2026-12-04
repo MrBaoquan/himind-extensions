@@ -255,6 +255,21 @@ func submitAudioRender(db *sql.DB, record acquisitionRecord, staging string) err
 	return err
 }
 
+// Receipts may use a long Windows directory name while the persisted task was
+// created through its short alias. Resolve existing parent directories without
+// requiring the output file to exist while the renderer is still running.
+func sameAcquisitionOutput(actual, expected string) bool {
+	if !filepath.IsAbs(actual) || !filepath.IsAbs(expected) {
+		return false
+	}
+	actualParent, actualErr := filepath.EvalSymlinks(filepath.Dir(actual))
+	expectedParent, expectedErr := filepath.EvalSymlinks(filepath.Dir(expected))
+	if actualErr != nil || expectedErr != nil {
+		return false
+	}
+	return filepath.Clean(filepath.Join(actualParent, filepath.Base(actual))) == filepath.Clean(filepath.Join(expectedParent, filepath.Base(expected)))
+}
+
 func waitAudioRender(ctx context.Context, db *sql.DB, record acquisitionRecord, owner, staging string) ([]acquisitionFile, error) {
 	var attempt int
 	if err := db.QueryRow(`SELECT attempt FROM audio_renders WHERE acquisition_id=?`, record.ID).Scan(&attempt); err != nil {
@@ -272,7 +287,7 @@ func waitAudioRender(ctx context.Context, db *sql.DB, record acquisitionRecord, 
 		}
 		r, err := readRenderReceipt(receipt)
 		if err == nil {
-			if r.Output != output {
+			if !sameAcquisitionOutput(r.Output, output) {
 				return nil, fmt.Errorf("音频处理输出与任务不一致")
 			}
 			switch r.Status {

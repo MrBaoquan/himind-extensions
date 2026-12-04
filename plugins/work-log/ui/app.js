@@ -2081,7 +2081,7 @@
       boardAutoRefreshTimer = null;
     }
     boardAutoRefreshTimer = setInterval(() => {
-      if (document.hidden || state.view !== 'workbench') return;
+      if (document.hidden || window.HiMindView?.visible === false || state.view !== 'workbench') return;
       loadBoard({ silent: true });
     }, BOARD_REFRESH_MS);
   }
@@ -4033,6 +4033,20 @@
     document.querySelectorAll('[data-log-view]').forEach((button) => {
       button.addEventListener('click', () => switchView(button.dataset.logView));
     });
+    // Container changes retain this document; only unsaved forms block close.
+    const changedForms = new Set();
+    const reportDirty = () => {
+      for (const form of changedForms) if (!form.isConnected || form.closest('[hidden]')) changedForms.delete(form);
+      void window.HiMindView?.setDirty?.(changedForms.size > 0, 'work-log.forms').catch(() => {});
+    };
+    const edit = event => {
+      const form = event.target.closest?.('#manual-fields,#work-form,#item-form,#block-form');
+      if (form) { changedForms.add(form); reportDirty(); }
+    };
+    document.addEventListener('input', edit);
+    document.addEventListener('change', edit);
+    new MutationObserver(reportDirty).observe(document.body, {subtree:true,attributes:true,attributeFilter:['hidden']});
+    window.HiMindView?.onVisibilityChange?.(visible => { if (visible && state.view === 'workbench') void loadBoard({silent:true}); });
     el('record').addEventListener('click', () => openManualForm(null));
     el('refresh').addEventListener('click', () => refresh());
     el('m-close').addEventListener('click', closeManualForm);

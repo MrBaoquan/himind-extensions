@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "增加产品群答疑、资料登记、AI 回复草稿和人工确认发送。",
-  "version": "0.23.0",
+  "release_notes": "支持工作台内嵌和独立窗口切换，切换时保留页面状态和编辑草稿。",
+  "version": "0.23.1",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -2049,6 +2049,7 @@
         "quick_access": true,
         "order": 45,
         "location": "plugin_navigation",
+        "presentation": { "default": "embedded" },
         "entry": "ui/index.html"
       }
     ],

@@ -27,7 +27,7 @@ function session() {
     if (!nodes.has(id)) nodes.set(id, node());
     return nodes.get(id);
   };
-  const requests = [];
+  const requests = [], timers = [], visibility = [];
   const context = {
     console, URL, Set, Map, Date, Number, String, JSON, Array, Promise,
     navigator: {},
@@ -37,7 +37,8 @@ function session() {
       addEventListener() {}, body: { classList: { toggle() {} } },
     },
     window: {
-      localStorage: { getItem: () => null }, addEventListener() {}, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {},
+      HiMindView: {visible:true,onVisibilityChange:listener=>visibility.push(listener)},
+      localStorage: { getItem: () => null }, addEventListener() {}, setTimeout() {}, clearTimeout() {}, setInterval(fn) {timers.push(fn);return timers.length;}, clearInterval() {},
       __TAURI_INTERNALS__: { invoke(command, input) {
         return new Promise((resolve, reject) => requests.push({ command, input, resolve, reject }));
       } },
@@ -45,15 +46,27 @@ function session() {
   };
   const expose = `globalThis.controller = { state, probe, collectDownloadInput, bindEvents,
     resetComposer, startDownload, renderMedia, loadJobs, installRuntime, updateDownloadSummary, updateOverview,
-    loadSite, connectSite, renderSite };
+    loadSite, connectSite, renderSite, ensurePolling };
     renderMedia = () => {};`;
   vm.runInNewContext(source.replace("window.addEventListener('DOMContentLoaded', () => { void boot().catch((error) => window.HiMindView?.fail(error)); });", expose), context);
   const a = context.controller;
   a.bindEvents();
   get('url').value = 'https://example.org/a.mp4';
   a.state.runtime = { state: 'ready', ffmpeg_path: 'ffmpeg' };
-  return { get, a, requests };
+  return { get, a, requests, timers, visibility, host:context.window.HiMindView };
 }
+
+test('hiding a hosted download view pauses reads and resume preserves the running job', () => {
+  const {a,requests,timers,visibility,host}=session();
+  const job={job_id:'same-background-job',status:'running'};
+  a.state.jobs=[job];a.state.summary={active:1};a.state.jobsLoaded=true;
+  a.ensurePolling();assert.equal(timers.length,1);
+  host.visible=false;timers[0]();assert.equal(requests.length,0);
+  host.visible=true;visibility.forEach(listener=>listener(true));
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].input.capabilityId,'media.downloader.job.list');
+  assert.equal(a.state.jobs[0],job);
+});
 
 test('editing an initial pending URL discards its result and cannot start a job', async () => {
   const { a, get, requests } = session();

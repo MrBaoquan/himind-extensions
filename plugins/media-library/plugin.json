@@ -34,8 +34,8 @@
     "audio-sound"
   ],
   "description": "检索、收藏和下载在线作品，管理图片、视频与音频的本机及共享资源库，记录来源与许可。",
-  "release_notes": "归并素材浏览、剪辑优先与按描述搜索，接入 Agent 管理的 FFmpeg、yt-dlp。",
-  "version": "2.18.17",
+  "release_notes": "本地候选：统一插件视图宿主，内嵌与独立容器切换保留同一界面；编辑草稿保护与可见性生命周期。未远程发布。",
+  "version": "2.18.18",
   "distribution_targets": [
     "workbench",
     "github"
@@ -4822,6 +4822,7 @@
         "quick_access": true,
         "order": 60,
         "location": "plugin_navigation",
+        "presentation": { "default": "embedded" },
         "entry": "ui/index.html",
         "external_capabilities": [
           "media.provider.catalog",
