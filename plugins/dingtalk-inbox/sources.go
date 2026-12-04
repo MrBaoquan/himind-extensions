@@ -18,8 +18,11 @@ const (
 
 // collector 持有一次采集的共享状态：我的身份、告警与已见过的条目。
 type collector struct {
-	myName   string
-	warnings []string
+	myName       string
+	warnings     []string
+	replyCommand func(...string) (map[string]any, error)
+	replyLimit   string
+	warningsMu   sync.Mutex
 }
 
 func (c *collector) warn(scope string, err error) {
@@ -27,6 +30,8 @@ func (c *collector) warn(scope string, err error) {
 	if message == "" {
 		return
 	}
+	c.warningsMu.Lock()
+	defer c.warningsMu.Unlock()
 	c.warnings = append(c.warnings, scope+": "+message)
 }
 
@@ -254,6 +259,10 @@ func (c *collector) fetchMyMessages(group *conversationGroup) []myMessage {
 	collected := []myMessage{}
 	cursor := group.earliest.Add(-time.Minute)
 	queryTime := cursor.In(cst).Format("2006-01-02 15:04:05")
+	run := c.replyCommand
+	if run == nil {
+		run = runDws
+	}
 
 	for page := 0; page < 3; page++ {
 		args := []string{"chat", "message", "list"}
@@ -265,9 +274,9 @@ func (c *collector) fetchMyMessages(group *conversationGroup) []myMessage {
 		default:
 			return collected
 		}
-		args = append(args, "--time", queryTime, "--direction", "newer", "--limit", "100")
+		args = append(args, "--time", queryTime, "--direction", "newer", "--limit", firstNonEmpty(c.replyLimit, "100"))
 
-		payload, err := runDws(args...)
+		payload, err := run(args...)
 		if err != nil {
 			c.warn("chat.history", err)
 			return collected

@@ -8,7 +8,7 @@
   ],
   "description": "从钉钉的 @我 消息、待办、审批、听记、日志与日程里挖出需要我处理的事项，整理成可读清单。",
   "release_notes": "增加插件视图：登录授权、环境自检与清单浏览；补齐钉钉 CLI 的环境声明与帮助指南。",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "capability_namespace": "dingtalk",
   "distribution_targets": [
     "workbench",
@@ -84,6 +84,36 @@
     ]
   },
   "capabilities": [
+    {
+      "id": "dingtalk.feedback.collect",
+      "description": "按需分页读取单一指定反馈群的 @我 消息，并提取产品反馈候选",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 550,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id"
+        ],
+        "additionalProperties": false
+      }
+    },
     {
       "id": "dingtalk.identity.get",
       "description": "读取当前钉钉登录身份与组织，用于判断是否已登录",

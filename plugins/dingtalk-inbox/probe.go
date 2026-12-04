@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -21,7 +22,11 @@ type authInfo struct {
 }
 
 func probeAuth() (authInfo, error) {
-	payload, err := runDws("auth", "status")
+	return probeAuthContext(context.Background())
+}
+
+func probeAuthContext(ctx context.Context) (authInfo, error) {
+	payload, err := runDwsContext(ctx, "auth", "status")
 	if err != nil {
 		return authInfo{}, err
 	}

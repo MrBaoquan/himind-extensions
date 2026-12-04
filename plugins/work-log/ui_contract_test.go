@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -39,14 +38,9 @@ func TestUIAssetVersionsMatchPluginVersion(t *testing.T) {
 	if manifest.Version == "" {
 		t.Fatal("plugin.json 缺少 version")
 	}
-	pattern := regexp.MustCompile(`\?v=([0-9]+\.[0-9]+\.[0-9]+)`)
-	matches := pattern.FindAllStringSubmatch(html, -1)
-	if len(matches) != 2 {
-		t.Fatalf("index.html 应有 app.css 与 app.js 两处版本后缀，实际 %d 处", len(matches))
-	}
-	for _, match := range matches {
-		if match[1] != manifest.Version {
-			t.Fatalf("前端资源版本 %s 与 plugin.json 的 %s 不一致", match[1], manifest.Version)
+	for _, asset := range []string{"app.css", "app.js", "feedback.js"} {
+		if !strings.Contains(html, asset+"?v="+manifest.Version+`"`) {
+			t.Fatalf("资源 %s 未使用 plugin.json 的版本 %s", asset, manifest.Version)
 		}
 	}
 }

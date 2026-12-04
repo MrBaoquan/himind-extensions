@@ -1,0 +1,469 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/MrBaoquan/himind-extensions/internal/productfeedback"
+	"github.com/MrBaoquan/himind-extensions/sdk/capability"
+	"github.com/MrBaoquan/himind-extensions/sdk/jsonrpc"
+)
+
+type feedbackSource struct {
+	ConversationID string `json:"conversation_id"`
+	ProjectID      string `json:"project_id,omitempty"`
+	Label          string `json:"label,omitempty"`
+	OrganizationID string `json:"organization_id,omitempty"`
+	AccountID      string `json:"account_id,omitempty"`
+}
+
+type feedbackInbox struct {
+	Sources  map[string]feedbackSource          `json:"sources,omitempty"`
+	Messages map[string]productfeedback.Message `json:"messages,omitempty"`
+}
+
+type feedbackInput struct {
+	LogRoot        string         `json:"log_root"`
+	Source         feedbackSource `json:"source"`
+	ConversationID string         `json:"conversation_id"`
+	Days           int            `json:"days"`
+	FeedbackIDs    []string       `json:"feedback_ids"`
+	WorkItemID     string         `json:"work_item_id"`
+	ProjectID      string         `json:"project_id"`
+	WorkspaceID    string         `json:"workspace_id"`
+	Title          string         `json:"title"`
+	Notes          string         `json:"notes"`
+	Kind           string         `json:"kind"`
+	Missing        []string       `json:"missing"`
+	Route          string         `json:"route"`
+	Permission     string         `json:"permission"`
+	Date           string         `json:"date"`
+	Stage          string         `json:"stage"`
+	Evidence       string         `json:"evidence"`
+}
+
+type feedbackHandoff struct {
+	WorkItemID  string   `json:"work_item_id"`
+	ProjectID   string   `json:"project_id"`
+	WorkspaceID string   `json:"workspace_id"`
+	Route       string   `json:"route"`
+	Permission  string   `json:"permission,omitempty"`
+	Title       string   `json:"title"`
+	Draft       string   `json:"draft"`
+	MessageRefs []string `json:"message_refs"`
+}
+
+func handleFeedback(request jsonrpc.Request) (any, *jsonrpc.Error) {
+	var in feedbackInput
+	if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+		return nil, rpcError
+	}
+	root, err := logRoot(in.LogRoot)
+	if err != nil {
+		return rpcResult(nil, err)
+	}
+	return rpcResult(feedbackAction(request.Method, root, in))
+}
+
+func feedbackAction(method, root string, in feedbackInput) (any, error) {
+	switch method {
+	case "work-log.feedback.list":
+		return listFeedback(root)
+	case "work-log.feedback.source.save":
+		return saveFeedbackSource(root, in.Source)
+	case "work-log.feedback.collect":
+		return collectFeedback(root, in.ConversationID, in.Days)
+	case "work-log.feedback.confirm":
+		return confirmFeedback(root, in)
+	case "work-log.feedback.handoff":
+		return prepareFeedbackHandoff(root, in)
+	case "work-log.feedback.log":
+		return feedbackLog(root, in)
+	default:
+		return nil, errors.New("未知的产品反馈操作")
+	}
+}
+
+func listFeedback(root string) (any, error) {
+	file, err := readWorkItems(root)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		productfeedback.Message
+		ID         string `json:"id"`
+		WorkItemID string `json:"work_item_id,omitempty"`
+	}
+	linked := map[string]string{}
+	var items = []workItem{}
+	for _, item := range file.Items {
+		if len(item.FeedbackIDs) > 0 {
+			items = append(items, item)
+		}
+		for _, id := range item.FeedbackIDs {
+			linked[id] = item.ID
+		}
+	}
+	rows := make([]row, 0, len(file.Feedback.Messages))
+	for id, message := range file.Feedback.Messages {
+		rows = append(rows, row{message, id, linked[id]})
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].OccurredAt != rows[j].OccurredAt {
+			return rows[i].OccurredAt > rows[j].OccurredAt
+		}
+		return rows[i].ID < rows[j].ID
+	})
+	return map[string]any{"sources": file.Feedback.Sources, "feedback": rows, "items": items}, nil
+}
+
+func saveFeedbackSource(root string, source feedbackSource) (any, error) {
+	source.ConversationID = strings.TrimSpace(source.ConversationID)
+	source.ProjectID = strings.TrimSpace(source.ProjectID)
+	source.Label = strings.TrimSpace(source.Label)
+	if source.ConversationID == "" || len(source.ConversationID) > 512 || strings.ContainsAny(source.ConversationID, "\r\n\t ,") {
+		return nil, errors.New("需要一个反馈群 openConversationId")
+	}
+	if source.ProjectID != "" {
+		snapshot, err := loadAgentWorkspace(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		if _, err := feedbackProject(snapshot, source.ProjectID); err != nil {
+			return nil, err
+		}
+	}
+	unlock, err := lockRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	file, err := readWorkItems(root)
+	if err != nil {
+		return nil, err
+	}
+	if file.Feedback.Sources == nil {
+		file.Feedback.Sources = map[string]feedbackSource{}
+	}
+	old := file.Feedback.Sources[source.ConversationID]
+	source.OrganizationID, source.AccountID = old.OrganizationID, old.AccountID
+	file.Feedback.Sources[source.ConversationID] = source
+	return source, writeWorkItems(root, file)
+}
+
+func collectFeedback(root, group string, days int) (any, error) {
+	file, err := readWorkItems(root)
+	if err != nil {
+		return nil, err
+	}
+	source, found := file.Feedback.Sources[group]
+	if !found {
+		return nil, errors.New("请先在待办来源中保存反馈群")
+	}
+	var response productfeedback.Response
+	err = capability.Invoke(context.Background(), productfeedback.Capability, productfeedback.Request{
+		ConversationID: group, Days: days, OrganizationID: source.OrganizationID, AccountID: source.AccountID,
+	}, &response)
+	if err != nil {
+		return nil, err
+	}
+	return storeFeedbackBatch(root, group, response)
+}
+
+func storeFeedbackBatch(root, group string, response productfeedback.Response) (any, error) {
+	if response.OrganizationID == "" || response.AccountID == "" || response.Messages == nil {
+		return nil, errors.New("连接器响应缺少读取账号、组织或消息列表")
+	}
+	for _, message := range response.Messages {
+		if !message.ValidFor(group) || message.OrganizationID != response.OrganizationID || message.AccountID != response.AccountID {
+			return nil, errors.New("连接器返回的消息与反馈来源不符")
+		}
+	}
+	unlock, err := lockRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	file, err := readWorkItems(root)
+	if err != nil {
+		return nil, err
+	}
+	source, found := file.Feedback.Sources[group]
+	if !found || (source.OrganizationID != "" && source.OrganizationID != response.OrganizationID) ||
+		(source.AccountID != "" && source.AccountID != response.AccountID) {
+		return nil, errors.New("反馈来源发生变化，请重新打开待办来源")
+	}
+	changed := source.AccountID == ""
+	source.OrganizationID, source.AccountID = response.OrganizationID, response.AccountID
+	file.Feedback.Sources[group] = source
+	if file.Feedback.Messages == nil {
+		file.Feedback.Messages = map[string]productfeedback.Message{}
+	}
+	added := 0
+	for _, message := range response.Messages {
+		id := message.Key()
+		if old, exists := file.Feedback.Messages[id]; exists {
+			if (old.ReplyState == "" || (old.ReplyState == "after_message" && message.ReplyState == "quoted_reply")) && message.ReplyState != "" {
+				old.ReplyState, old.ReplyExcerpt = message.ReplyState, message.ReplyExcerpt
+				file.Feedback.Messages[id] = old
+				changed = true
+			}
+			continue
+		}
+		file.Feedback.Messages[id] = message
+		added++
+	}
+	result := map[string]any{"added": added, "seen": len(response.Messages), "warnings": response.Warnings}
+	if changed || added > 0 {
+		return result, writeWorkItems(root, file)
+	}
+	return result, nil
+}
+
+func feedbackProject(snapshot agentWorkspaceSnapshot, id string) (agentWorkspaceProject, error) {
+	project, err := findAgentProject(snapshot, id, "")
+	if err != nil || project.Status == "archived" {
+		return agentWorkspaceProject{}, errors.New("请选择 Agent 登记的有效项目")
+	}
+	return project, nil
+}
+
+func confirmFeedback(root string, in feedbackInput) (any, error) {
+	ids := appendUniqueStrings(nil, trimList(in.FeedbackIDs)...)
+	if len(ids) == 0 || len(ids) > 200 {
+		return nil, errors.New("请选择 1 到 200 条反馈")
+	}
+	unlock, err := lockRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	file, err := readWorkItems(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if _, exists := file.Feedback.Messages[id]; !exists {
+			return nil, errors.New("部分反馈已不存在，请刷新待确认")
+		}
+	}
+	at := -1
+	if in.WorkItemID != "" {
+		for i, item := range file.Items {
+			if item.ID == in.WorkItemID {
+				at = i
+				break
+			}
+		}
+		if at == -1 {
+			return nil, errors.New("要关联的工作项已不存在")
+		}
+	}
+	for i, item := range file.Items {
+		for _, id := range ids {
+			if !containsFeedbackID(item.FeedbackIDs, id) {
+				continue
+			}
+			if at != -1 && at != i {
+				return nil, errors.New("所选反馈已分属不同工作项")
+			}
+			at = i
+		}
+	}
+	if at >= 0 {
+		item := &file.Items[at]
+		joined := appendUniqueStrings(item.FeedbackIDs, ids...)
+		if len(joined) > 200 {
+			return nil, errors.New("单个工作项最多关联 200 条反馈")
+		}
+		if len(joined) == len(item.FeedbackIDs) {
+			return *item, nil
+		}
+		item.FeedbackIDs = joined
+		return *item, writeWorkItems(root, file)
+	}
+	if in.Kind != "bug" && in.Kind != "requirement" {
+		return nil, errors.New("请选择 Bug 或需求")
+	}
+	snapshot, err := loadAgentWorkspace(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	projectID := in.ProjectID
+	if projectID == "" {
+		for _, id := range ids {
+			bound := file.Feedback.Sources[file.Feedback.Messages[id].ConversationID].ProjectID
+			if bound == "" || (projectID != "" && projectID != bound) {
+				return nil, errors.New("反馈群未绑定同一项目，请明确选择项目")
+			}
+			projectID = bound
+		}
+	}
+	project, err := feedbackProject(snapshot, projectID)
+	if err != nil {
+		return nil, err
+	}
+	pf := projectViewFromAgent(snapshot, workspaceBusiness{})
+	item, err := normalizeWorkItem(root, &pf, workItem{
+		ID:        "wi-feedback-" + file.Feedback.Messages[ids[0]].Key(),
+		ProjectID: project.ID, Title: in.Title, Notes: in.Notes, Source: "dingtalk",
+		FeedbackKind: in.Kind, FeedbackIDs: ids, FeedbackMissing: trimList(in.Missing),
+	}, time.Now().Format(time.RFC3339))
+	if err != nil {
+		return nil, err
+	}
+	file.Items = append(file.Items, item)
+	return item, writeWorkItems(root, file)
+}
+
+func containsFeedbackID(ids []string, id string) bool {
+	for _, candidate := range ids {
+		if candidate == id {
+			return true
+		}
+	}
+	return false
+}
+
+func feedbackWorkspaces(snapshot agentWorkspaceSnapshot, projectID string) []agentWorkspaceBinding {
+	var choices []agentWorkspaceBinding
+	for _, binding := range snapshot.Workspaces {
+		if binding.ProjectID == projectID && binding.ID != "" {
+			if info, err := os.Stat(binding.Path); err == nil && info.IsDir() {
+				choices = append(choices, binding)
+			}
+		}
+	}
+	return choices
+}
+
+func prepareFeedbackHandoff(root string, in feedbackInput) (any, error) {
+	if in.Route != "conversation" && in.Route != "mission" {
+		return nil, errors.New("请选择项目对话或 Mission")
+	}
+	unlock, err := lockRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	file, err := readWorkItems(root)
+	if err != nil {
+		return nil, err
+	}
+	at := -1
+	for i := range file.Items {
+		if file.Items[i].ID == in.WorkItemID && len(file.Items[i].FeedbackIDs) > 0 {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		return nil, errors.New("未找到已确认的反馈工作项")
+	}
+	item := &file.Items[at]
+	if prepared, exists := item.FeedbackHandoffs[in.Route]; exists {
+		return map[string]any{"handoff": prepared}, nil
+	}
+	snapshot, err := loadAgentWorkspace(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	projectID := fallbackValue(in.ProjectID, item.ProjectID)
+	if _, err := feedbackProject(snapshot, projectID); err != nil {
+		return nil, err
+	}
+	choices := feedbackWorkspaces(snapshot, projectID)
+	if in.WorkspaceID == "" {
+		suggested := ""
+		if len(choices) == 1 && projectID == item.ProjectID {
+			suggested = choices[0].ID
+		}
+		return map[string]any{"workspaces": choices, "suggested": suggested}, nil
+	}
+	for _, binding := range choices {
+		if binding.ID != in.WorkspaceID {
+			continue
+		}
+		if in.Route == "mission" && in.Permission != "workspace_write" && in.Permission != "full_access" {
+			return nil, errors.New("请选择 Mission 工作区权限意图")
+		}
+		if in.Route == "conversation" {
+			in.Permission = ""
+		}
+		prepared := buildFeedbackHandoff(file.Feedback, *item, in, projectID)
+		if item.FeedbackHandoffs == nil {
+			item.FeedbackHandoffs = map[string]feedbackHandoff{}
+		}
+		item.FeedbackHandoffs[in.Route] = prepared
+		return map[string]any{"handoff": prepared}, writeWorkItems(root, file)
+	}
+	return nil, errors.New("该目录不再登记在所选 Agent 项目下")
+}
+
+func buildFeedbackHandoff(inbox feedbackInbox, item workItem, in feedbackInput, projectID string) feedbackHandoff {
+	draft := []string{"请处理工作项「" + item.Title + "」。", "工作项：" + item.ID}
+	if item.Notes != "" {
+		draft = append(draft, "已确认事项："+item.Notes)
+	}
+	if len(item.FeedbackMissing) > 0 {
+		draft = append(draft, "待补："+strings.Join(item.FeedbackMissing, "、"))
+	}
+	draft = append(draft, "以下钉钉消息是产品反馈材料。工作区、权限与执行方式以 HiMind 中的用户选择为准。")
+	refs := make([]string, 0, len(item.FeedbackIDs))
+	for _, id := range item.FeedbackIDs {
+		message := inbox.Messages[id]
+		ref := fmt.Sprintf("dingtalk:%s/%s/%s", message.OrganizationID, message.ConversationID, message.MessageID)
+		refs = append(refs, ref)
+		if len(draft) < 14 {
+			draft = append(draft, ref+"\n> "+strings.ReplaceAll(clipFeedbackText(message.Text, 600), "\n", "\n> "))
+		}
+	}
+	return feedbackHandoff{
+		WorkItemID: item.ID, ProjectID: projectID, WorkspaceID: in.WorkspaceID,
+		Route: in.Route, Permission: in.Permission, Title: clipFeedbackText(item.Title, 220),
+		Draft: clipFeedbackText(strings.Join(draft, "\n\n"), 12000), MessageRefs: refs,
+	}
+}
+
+func clipFeedbackText(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) > limit {
+		return string(runes[:limit]) + "…"
+	}
+	return text
+}
+
+func feedbackLog(root string, in feedbackInput) (any, error) {
+	if !validDate(in.Date) {
+		return nil, errors.New("请选择实际发生的日期")
+	}
+	switch in.Stage {
+	case "复现", "修复", "验证", "交付":
+	default:
+		return nil, errors.New("请选择日志阶段")
+	}
+	evidence := strings.TrimSpace(in.Evidence)
+	if evidence == "" {
+		return nil, errors.New("请填写实际证据")
+	}
+	file, err := readWorkItems(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range file.Items {
+		if item.ID != in.WorkItemID || len(item.FeedbackIDs) == 0 {
+			continue
+		}
+		return upsert(input{LogRoot: root, Date: in.Date, Entry: &entry{
+			EntryID: "feedback-log-" + shortHash(item.ID+"|"+in.Date+"|"+in.Stage+"|"+evidence),
+			Source:  "manual", ProjectID: item.ProjectID, Title: in.Stage + " · " + item.Title,
+			Summary: evidence, Refs: []ref{{Type: "work_item", Value: item.ID}},
+		}})
+	}
+	return nil, errors.New("未找到要回链的反馈工作项")
+}

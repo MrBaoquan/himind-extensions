@@ -3,28 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>工作日志 · 当前工作</title>
+    <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.21.6" />
+    <link rel="stylesheet" href="app.css?v=0.22.0" />
   </head>
   <body>
     <header class="topbar">
       <div class="brand">
         <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H17a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5.5A1.5 1.5 0 0 1 4 19.5z" /><path d="M8 8h7M8 12h7M8 16h4" /></svg></span>
         <div class="brand-text">
-          <strong>工作日志</strong>
-          <small>项目 · 计划 · 工时</small>
+          <strong>个人工作台</strong>
         </div>
       </div>
       <div class="toolbar">
         <div class="view-switch" role="tablist" aria-label="主导航">
-          <button id="view-workbench" class="switch active" type="button" role="tab" aria-selected="true" aria-controls="workbench-view" data-view="workbench">工作台</button>
-          <button id="view-plan" class="switch" type="button" role="tab" aria-selected="false" aria-controls="plan-view" data-view="plan">计划</button>
-          <button id="view-calendar" class="switch" type="button" role="tab" aria-selected="false" aria-controls="calendar-view" data-view="calendar">日历回看</button>
-          <button id="view-report" class="switch" type="button" role="tab" aria-selected="false" aria-controls="report-view" data-view="report">报告</button>
-          <button id="view-matrix" class="switch" type="button" role="tab" aria-selected="false" aria-controls="matrix-view" data-view="matrix">工时表</button>
-          <button id="view-projects" class="switch" type="button" role="tab" aria-selected="false" aria-controls="projects-view" data-view="projects">项目</button>
+          <button id="view-workbench" class="switch active" type="button" role="tab" aria-selected="true" aria-controls="workbench-view" data-view="workbench">今天</button>
+          <button id="view-plan" class="switch" type="button" role="tab" aria-selected="false" aria-controls="plan-view" data-view="plan">待办</button>
+          <button id="view-calendar" class="switch" type="button" role="tab" aria-selected="false" aria-controls="calendar-view report-view matrix-view projects-view" data-view="calendar">工作日志</button>
         </div>
         <label class="search-box" id="search-box" title="在当月日志里搜索标题、摘要、功能、项目、标签">
           <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20.5 20.5 16.6 16.6" /></svg></span>
@@ -37,12 +33,18 @@
     </header>
 
     <p class="notice" id="notice" hidden role="status" aria-live="polite"></p>
+    <nav id="log-sections" class="seg workbench-subnav" aria-label="工作日志视图" hidden>
+      <button type="button" class="seg-btn" data-log-view="calendar">日历回看</button>
+      <button type="button" class="seg-btn" data-log-view="report">报告</button>
+      <button type="button" class="seg-btn" data-log-view="matrix">工时表</button>
+      <button type="button" class="seg-btn" data-log-view="projects">项目</button>
+    </nav>
 
     <div id="workbench-view" role="tabpanel" aria-labelledby="view-workbench" hidden>
       <section class="detail workbench-plane">
         <div class="detail-head">
           <div>
-            <h1>当前工作</h1>
+            <h1>今天</h1>
             <p id="wb-subtitle">只显示最近 14 天有推进的项目。</p>
           </div>
           <div class="detail-tools"><span id="wb-summary" class="wb-summary-line"></span><button id="wb-open-plan" class="btn subtle" type="button">今日计划</button></div>
@@ -64,7 +66,12 @@
       </section>
     </div>
     <div id="plan-view" role="tabpanel" aria-labelledby="view-plan" hidden>
-      <section class="detail plan-plane">
+      <nav class="seg workbench-subnav" aria-label="待办视图">
+        <button type="button" class="seg-btn active" data-feedback-tab="items" aria-pressed="true">工作项与排期</button>
+        <button type="button" class="seg-btn" data-feedback-tab="pending" aria-pressed="false">待确认</button>
+        <button type="button" class="seg-btn" data-feedback-tab="sources" aria-pressed="false">待办来源</button>
+      </nav>
+      <section class="detail plan-plane" id="todo-plan">
         <div class="detail-head">
           <div>
             <h1>计划</h1>
@@ -98,6 +105,7 @@
           </section>
         </div>
       </section>
+      <section id="feedback-panel" class="feedback-panel" aria-label="产品反馈"></section>
     </div>
 
     <div class="modal-backdrop" id="manual-backdrop" hidden>
@@ -214,7 +222,7 @@
       </main>
     </div>
 
-    <div id="report-view" role="tabpanel" aria-labelledby="view-report" hidden>
+    <div id="report-view" role="tabpanel" aria-labelledby="view-calendar" hidden>
       <section class="detail report-plane">
         <div class="detail-head">
           <div>
@@ -249,7 +257,7 @@
       </section>
     </div>
 
-    <div id="matrix-view" role="tabpanel" aria-labelledby="view-matrix" hidden>
+    <div id="matrix-view" role="tabpanel" aria-labelledby="view-calendar" hidden>
       <section class="detail matrix-plane">
         <div class="detail-head">
           <div>
@@ -278,7 +286,7 @@
       </section>
     </div>
 
-    <div id="projects-view" role="tabpanel" aria-labelledby="view-projects" hidden>
+    <div id="projects-view" role="tabpanel" aria-labelledby="view-calendar" hidden>
       <section class="detail projects-plane">
         <div class="detail-head">
           <div>
@@ -405,6 +413,7 @@
       </section>
     </div>
 
-    <script src="app.js?v=0.21.6"></script>
+    <script src="feedback.js?v=0.22.0"></script>
+    <script src="app.js?v=0.22.0"></script>
   </body>
 </html>

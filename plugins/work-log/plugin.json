@@ -1,15 +1,15 @@
 {
   "id": "com.himind.work-log",
   "icon": "assets/icon.png",
-  "name": "工作日志工具",
+  "name": "个人工作台",
   "author": "马宝全",
   "categories": [
     "collaboration-delivery",
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "无标题 Codex 会话显示为待补标题，不再暴露会话 ID 占位。",
-  "version": "0.21.6",
+  "release_notes": "增加钉钉反馈待确认、工作项关联、Agent 交接和日志回链。",
+  "version": "0.22.0",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -23,6 +23,197 @@
   "min_agent_version": "0.3.92",
   "governance": "optional",
   "capabilities": [
+    {
+      "id": "work-log.feedback.list",
+      "description": "查看个人工作台的反馈候选、绑定和关联工作项",
+      "availability": "local",
+      "risk_level": "read_only",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.source.save",
+      "description": "保存反馈群及 Agent 项目绑定",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "conversation_id": {
+                "type": "string"
+              },
+              "project_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "conversation_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.collect",
+      "description": "从已保存的反馈群采集待确认候选",
+      "availability": "local",
+      "risk_level": "local_write",
+      "timeout_seconds": 570,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "required": [
+          "conversation_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.confirm",
+      "description": "人工确认所选反馈，创建或关联已有工作项",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "feedback_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "work_item_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "feedback_ids"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.handoff",
+      "description": "读取登记目录并准备可重试的反馈交接草稿",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "work_item_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_item_id",
+          "route"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.log",
+      "description": "把实际进度证据记录到工作日志并回链工作项",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "work_item_id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_item_id",
+          "date",
+          "stage",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
     {
       "id": "work-log.material.collect",
       "description": "从 Agent 读取会话活动，生成带工作区归属与证据的日志素材",
@@ -1650,8 +1841,8 @@
     "views": [
       {
         "id": "work-log.timeline",
-        "title": "工作日志 · 当前工作",
-        "short_title": "工作日志",
+        "title": "个人工作台",
+        "short_title": "个人工作台",
         "icon": "calendar",
         "quick_access": true,
         "order": 45,
@@ -1759,6 +1950,7 @@
     ]
   },
   "capability_dependencies": [
+    "dingtalk.feedback.collect",
     "workspace.session.sources",
     "workspace.session.activity",
     "workspace.session.list",

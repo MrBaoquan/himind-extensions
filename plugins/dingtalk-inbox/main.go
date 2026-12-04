@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/MrBaoquan/himind-extensions/internal/productfeedback"
 	"github.com/MrBaoquan/himind-extensions/sdk/jsonrpc"
 )
 
@@ -37,6 +38,17 @@ func main() {
 }
 
 func handle(request jsonrpc.Request) (any, *jsonrpc.Error) {
+	if request.Method == productfeedback.Capability {
+		var in productfeedback.Request
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		result, err := feedbackCollect(in)
+		if err != nil {
+			return nil, asRPCError(err)
+		}
+		return result, nil
+	}
 	var in input
 	if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
 		// 身份查询不需要参数。

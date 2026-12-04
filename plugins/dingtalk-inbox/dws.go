@@ -95,12 +95,16 @@ func dwsCommand() ([]string, error) {
 // runDws 执行一条 dws 命令并返回解析后的 JSON 对象。
 // dws 把业务失败也写在 stdout 的 error 信封里，所以先看信封再看退出码。
 func runDws(args ...string) (map[string]any, error) {
+	return runDwsContext(context.Background(), args...)
+}
+
+func runDwsContext(parent context.Context, args ...string) (map[string]any, error) {
 	prefix, err := dwsCommand()
 	if err != nil {
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), dwsCallTimeout)
+	ctx, cancel := context.WithTimeout(parent, dwsCallTimeout)
 	defer cancel()
 
 	callArgs := append([]string{}, prefix[1:]...)
