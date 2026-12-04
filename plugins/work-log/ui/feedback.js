@@ -1,12 +1,14 @@
 (function () {
   'use strict';
 
-  window.mountWorkLogFeedback = ({ invoke, escapeHTML: esc, today, editItem, openLog, refreshPlan }) => {
+  window.mountWorkLogFeedback = ({ invoke, escapeHTML: esc, today, editItem, scheduleItem, openLog, refreshPlan }) => {
     const panel = document.getElementById('feedback-panel');
     const nav = [...document.querySelectorAll('[data-feedback-tab]')];
     const plan = document.getElementById('todo-plan');
+    const list = document.getElementById('todo-list');
+    const schedule = document.getElementById('todo-schedule');
     const call = (action, input = {}) => invoke('work-log.feedback.' + action, input);
-    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, item: '', group: '', question: '', mission: null };
+    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null };
     const kinds = { bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
     const missionStatuses = {
@@ -129,31 +131,38 @@
     function renderItem(item) {
       const refs = (state.data.feedback || []).filter(row => row.work_item_id === item.id);
       const handoffs = item.feedback_handoffs || {};
-      const title = '<strong>' + esc(item.title) + '</strong><p class="meta">' +
-        esc([item.project, kinds[item.feedback_kind], statuses[item.status], item.scheduled_for, refs.length ? refs.length + ' 条反馈' : ''].filter(Boolean).join(' · ')) + '</p>';
-      if (state.item !== item.id) return '<li><div>' + title + '</div>' + action('item', '查看工作项', item.id) + '</li>';
+      const meta = [item.project, kinds[item.feedback_kind], statuses[item.status], item.due_date && '截止 ' + item.due_date].filter(Boolean);
       const mission = state.mission?.itemId === item.id ? state.mission : null;
       const linked = Boolean(mission?.mission_id);
       const result = linked
-        ? '<p><strong>Mission</strong> · ' + esc(missionStatuses[mission.status] || mission.status) + '</p>' +
-          (mission.verified_deliveries?.length ? '<ul>' + mission.verified_deliveries.map(delivery =>
-            '<li>' + esc(delivery.title) + ' · ' + esc(delivery.evidence_count) + ' 条证据</li>').join('') + '</ul>' : '')
-        : (mission?.unavailable ? '<p class="meta">暂时读不到 Mission 状态。</p>' : '');
-      return '<li class="feedback-expanded" id="feedback-work-item" tabindex="-1"><div>' + title +
-        (item.notes ? '<p class="feedback-text">' + esc(item.notes) + '</p>' : '') +
-        (item.feedback_missing?.length ? '<p class="meta">待补 ' + esc(item.feedback_missing.join('、')) + '</p>' : '') +
-        '<div class="feedback-actions">' + action('edit', '编辑工作项', item.id) +
-        action('conversation', handoffs.conversation ? '打开项目对话 / 结果' : '在项目对话中处理', item.id, 'primary') +
+        ? '<div class="todo-mission-status"><strong>Mission</strong> · ' +
+          esc(missionStatuses[mission.status] || mission.status) + '</div>'
+        : (mission?.unavailable ? '<p class="meta">暂时读不到 Mission 状态</p>' : '');
+      const deliveries = mission?.verified_deliveries ?? [];
+      return '<article id="feedback-work-item" class="todo-detail" aria-labelledby="todo-detail-title">' +
+        '<header class="todo-detail-head">' + action('back', '返回工作项', '', 'todo-back') +
+        '<h2 id="todo-detail-title" tabindex="-1" title="' + esc(item.title) + '">' + esc(item.title) +
+        '</h2><p class="meta">' + esc(meta.join(' · ')) + '</p>' +
+        result + '<div class="todo-detail-actions">' +
         action(linked ? 'mission-open' : 'mission', linked ? (mission.status === 'completed' ? '查看正式结果' : '打开 Mission') :
-          handoffs.mission ? '打开或重试 Mission' : '创建 Mission 草稿', item.id) +
-        (linked || mission?.unavailable ? action('mission-refresh', '刷新 Mission 状态', item.id) : '') + '</div>' +
-        result +
-        '<div data-feedback-handoff></div><div class="feedback-originals">' + refs.map(message).join('') + '</div>' +
+          handoffs.mission ? '打开或重试 Mission' : '创建 Mission 草稿', item.id, 'primary') +
+        action('conversation', handoffs.conversation ? '打开项目对话' : '在项目对话中处理', item.id) +
+        action('edit', '编辑', item.id, 'subtle') +
+        (['done', 'cancelled'].includes(item.status) ? '' : action('schedule-item', '排入时间块', item.id, 'subtle')) +
+        (linked || mission?.unavailable ? action('mission-refresh', '刷新 Mission 状态', item.id, 'subtle') : '') +
+        '</div></header><div class="todo-scroll todo-detail-body">' +
+        '<div data-feedback-handoff></div>' +
+        (deliveries.length ? '<section class="todo-result"><h3>验收结果</h3><ul>' + deliveries.map(delivery =>
+          '<li><span>' + esc(delivery.title) + '</span><span class="meta">' + esc(delivery.evidence_count) +
+          ' 条证据</span></li>').join('') + '</ul></section>' : '') +
+        (item.notes ? '<section><h3>备注</h3><p class="feedback-text">' + esc(item.notes) + '</p></section>' : '') +
+        (item.feedback_missing?.length ? '<p class="meta">待补 ' + esc(item.feedback_missing.join('、')) + '</p>' : '') +
+        (refs.length ? '<section class="feedback-originals"><h3>钉钉反馈</h3>' + refs.map(message).join('') + '</section>' : '') +
         '<details class="feedback-log"><summary>记录实际进度</summary><form data-feedback-form="log" class="feedback-form">' +
         '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '"><label class="field"><span>日期</span><input name="date" type="date" value="' + today() + '" required></label>' +
         '<label class="field"><span>阶段</span><select name="stage"><option>复现</option><option>修复</option><option>验证</option><option>交付</option></select></label>' +
         '<label class="field feedback-wide"><span>实际证据</span><textarea name="evidence" required rows="3"></textarea></label>' +
-        '<button class="btn" type="submit">保存并查看工作日志</button></form></details></div></li>';
+        '<button class="btn" type="submit">保存并查看工作日志</button></form></details></div></article>';
     }
 
     function render() {
@@ -162,18 +171,29 @@
         button.classList.toggle('active', active);
         button.setAttribute('aria-pressed', String(active));
       });
-      plan.hidden = state.tab !== 'items';
+      const workItems = state.tab === 'items';
+      plan.dataset.section = state.tab;
+      plan.classList.toggle('todo-detail-open', workItems && state.detailOpen);
+      list.hidden = !workItems;
+      schedule.hidden = state.tab !== 'schedule';
+      panel.hidden = !schedule.hidden;
+      panel.setAttribute('aria-label', workItems ? '工作项详情' : nav.find(button => button.dataset.feedbackTab === state.tab)?.textContent || '钉钉反馈');
+      list.querySelectorAll('[data-plan-item-details]').forEach(row => {
+        row.setAttribute('aria-current', String(row.dataset.planItemDetails === state.item));
+      });
+      const statusLine = '<p class="feedback-status" role="status"></p>';
       if (!state.data) {
-        panel.innerHTML = '<p class="meta">正在读取反馈工作项…</p><p class="feedback-status" role="status"></p>';
+        panel.innerHTML = statusLine + '<p class="todo-empty">正在读取…</p>';
         return;
       }
       const selectedItem = workItem(state.item);
-      const items = (state.data.items || []).filter(item => item.id !== selectedItem?.id);
-      const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() : state.tab === 'pending' ? renderPending() : items.length
-        ? '<h2>反馈工作项</h2><ul class="feedback-list">' + items.map(renderItem).join('') + '</ul>' : '';
-      const detail = state.tab === 'items' && selectedItem
-        ? '<h2>工作项详情</h2><ul class="feedback-list">' + renderItem(selectedItem) + '</ul>' : '';
-      panel.innerHTML = '<p class="feedback-status" role="status"></p>' + detail + body;
+      if (workItems) {
+        panel.innerHTML = statusLine + (selectedItem ? renderItem(selectedItem) :
+          '<p class="todo-empty">' + (state.items.length ? '选择一个工作项查看详情' : '新增工作项后在这里处理') + '</p>');
+      } else {
+        const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() : state.tab === 'pending' ? renderPending() : '';
+        panel.innerHTML = statusLine + '<div class="todo-scroll todo-feedback-body">' + body + '</div>';
+      }
       syncBusy();
     }
 
@@ -202,24 +222,38 @@
       finally {
         state.busy = false;
         syncBusy();
+        const next = state.pendingNavigation;
+        state.pendingNavigation = null;
+        if (next) void load(next.tab, next.id, next.refresh);
       }
     }
 
     async function load(tab = state.tab, id, refresh = true) {
+      if (state.busy) {
+        // A selection can arrive while the panel is reading or posting. Keep
+        // the latest navigation so a click on the list cannot be lost.
+        state.pendingNavigation = { tab, id, refresh };
+        return;
+      }
       state.tab = tab;
-      if (id) state.item = id;
+      if (id) {
+        state.item = id;
+        state.detailOpen = true;
+      }
       render();
       if (state.data && !refresh) return;
       await run(async () => {
         await read();
-        if (state.tab === 'items' && state.item) await readMission(state.item);
-        render();
-        if (id) {
-          const current = document.getElementById('feedback-work-item');
-          if (current) { current.focus(); current.scrollIntoView({ block: 'nearest' }); }
-          else status('关联的工作项已不存在。', true);
+        if (state.tab === 'items') {
+          if (!state.item) state.item = state.items.find(item => !['done', 'cancelled'].includes(item.status))?.id || '';
+          if (state.item) await readMission(state.item);
         }
+        render();
+        if (id && !workItem(id)) status('关联的工作项已不存在。', true);
       });
+      if (id && !state.busy && state.tab === 'items' && state.item === id) {
+        document.getElementById('todo-detail-title')?.focus({ preventScroll: true });
+      }
     }
 
     async function readMission(id) {
@@ -255,7 +289,11 @@
       container.querySelector('select').focus();
     }
 
-    nav.forEach(button => button.addEventListener('click', () => void load(button.dataset.feedbackTab, undefined, false)));
+    nav.forEach(button => button.addEventListener('click', () => {
+      const tab = button.dataset.feedbackTab;
+      if (tab === 'items') state.detailOpen = false;
+      void load(tab, undefined, tab === 'items');
+    }));
     panel.addEventListener('change', event => {
       const input = event.target;
       if (input.dataset.feedbackId) {
@@ -280,6 +318,12 @@
       const button = event.target.closest('[data-feedback-action]');
       if (!button) return;
       const { feedbackAction: name, value } = button.dataset;
+      if (name === 'back') {
+        state.detailOpen = false;
+        render();
+        list.querySelector('[aria-current="true"]')?.focus();
+        return;
+      }
       if (name === 'configure') return void load('sources', undefined, false);
       if (name === 'source') { state.group = value; return render(); }
       if (name === 'question') { state.question = value; return render(); }
@@ -295,7 +339,6 @@
         state.tab = 'pending'; state.selected.add(value); render();
         status('消息已加入待确认。');
       });
-      if (name === 'item') return void load('items', value);
       if (name === 'mission-refresh') return void run(async () => { await readMission(value); render(); });
       if (name === 'mission-open') return void run(async () => {
         const result = await invoke('host.work-item.handoff.v1', { operation: 'open_mission', work_item_id: value });
@@ -305,6 +348,7 @@
       });
       const item = workItem(value);
       if (name === 'edit' && item) return editItem(item);
+      if (name === 'schedule-item' && item) return scheduleItem(item);
       if (name === 'original' && /^https:\/\//i.test(value)) {
         return void run(() => invoke('work-log.link.open', { url: value }));
       }
@@ -372,8 +416,9 @@
             state.selected.clear();
             state.tab = 'items';
             state.item = item.id;
+            state.detailOpen = true;
             await read(); render(); refreshPlan();
-            document.getElementById('feedback-work-item')?.focus();
+            document.getElementById('todo-detail-title')?.focus();
             status('反馈已关联至工作项。');
           });
           break;
@@ -390,6 +435,6 @@
           break;
       }
     });
-    return { load };
+    return { load, selectedItem: () => state.item };
   };
 })();

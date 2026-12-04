@@ -2695,17 +2695,15 @@
     }
     if (state.planLoading) {
       node.innerHTML = skeleton();
-      backlog.innerHTML = '';
+    } else if (!state.plan) {
+      node.innerHTML = emptyBlock('暂时读不到计划', ['请确认从 HiMind Agent 打开本视图，或先保存一次计划。']);
+    }
+    renderPlanItems();
+    if (state.planLoading || !state.plan) {
       capacity.innerHTML = '';
       return;
     }
     const plan = state.plan;
-    if (!plan) {
-      node.innerHTML = emptyBlock('暂时读不到计划', ['请确认从 HiMind Agent 打开本视图，或先保存一次计划。']);
-      backlog.innerHTML = '';
-      capacity.innerHTML = '';
-      return;
-    }
     const cap = plan.capacity || {};
     const review = state.planReview || null;
     const reviewDone = !!(review && review.finalized);
@@ -2724,44 +2722,6 @@
         ? '实际完成 ' + escapeHTML(review.completion_percent) + '% · 依据当日日志'
         : '实际完成以当日结束后的日志为准') +
       '</p>';
-    const query = text(state.query).toLowerCase();
-    const items = (state.workItemCache || []).filter(
-      (item) =>
-        text(item.status) !== 'done' &&
-        text(item.status) !== 'cancelled' &&
-        (!query || text(item.title).toLowerCase().indexOf(query) >= 0 || text(item.project).toLowerCase().indexOf(query) >= 0),
-    );
-    if (el('plan-backlog-count')) el('plan-backlog-count').textContent = items.length + ' 项未完成';
-    backlog.innerHTML = items.length
-      ? items
-          .map(
-            (item) =>
-              '<article class="plan-item"><div class="plan-item-head"><strong>' +
-              escapeHTML(item.title) +
-              '</strong><span class="priority-pill p-' +
-              escapeHTML(item.priority || 'P2') +
-              '">' +
-              escapeHTML(item.priority || 'P2') +
-              '</span></div><div class="plan-item-meta"><span>' +
-              escapeHTML(item.project || '') +
-              (item.feature ? ' · ' + escapeHTML(item.feature) : '') +
-              '</span><span>预计 ' +
-              escapeHTML(hoursShort(item.estimate_minutes) || '0') +
-              'h · 剩余 ' +
-              escapeHTML(hoursShort(item.remaining_minutes) || '0') +
-              'h</span>' +
-              (item.due_date ? '<span>截止 ' + escapeHTML(item.due_date) + '</span>' : '') +
-              '</div><div class="plan-item-actions"><button class="btn subtle" type="button" data-plan-schedule="' +
-              escapeHTML(item.id) +
-              '">排入</button><button class="btn subtle" type="button" data-plan-item-edit="' +
-              escapeHTML(item.id) +
-              '">编辑</button><button class="btn subtle" type="button" data-plan-item-details="' +
-              escapeHTML(item.id) +
-              '">处理与结果</button></div></article>',
-          )
-          .join('')
-      : '<p class="meta pad">没有待排工作项。先新增一个，或把已完成的工作项重新打开。</p>';
-
     const blocks = (plan.blocks || []).slice().sort((a, b) => text(a.start).localeCompare(text(b.start)));
     const reviewByID = {};
     ((review && review.blocks) || []).forEach((item) => {
@@ -2833,21 +2793,6 @@
   function bindPlan() {
     const node = el('plan-view');
     if (!node) return;
-    node.querySelectorAll('[data-plan-schedule]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const item = (state.workItemCache || []).find((x) => text(x.id) === button.getAttribute('data-plan-schedule'));
-        if (item) openBlockModal(null, item);
-      });
-    });
-    node.querySelectorAll('[data-plan-item-edit]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const item = (state.workItemCache || []).find((x) => text(x.id) === button.getAttribute('data-plan-item-edit'));
-        if (item) openItemModal(item);
-      });
-    });
-    node.querySelectorAll('[data-plan-item-details]').forEach((button) => {
-      button.addEventListener('click', () => void feedback.load('items', button.dataset.planItemDetails));
-    });
     node.querySelectorAll('[data-plan-block-done]').forEach((button) => {
       button.addEventListener('click', () => togglePlanBlockDone(button.getAttribute('data-plan-block-done')));
     });
@@ -2861,6 +2806,28 @@
     node.querySelectorAll('[data-plan-block-delete]').forEach((button) => {
       button.addEventListener('click', () => deletePlanBlock(button.getAttribute('data-plan-block-delete')));
     });
+  }
+
+  function renderPlanItems() {
+    const query = text(state.query).toLowerCase();
+    const filter = el('plan-item-filter').value;
+    const items = (state.workItemCache || []).filter((item) => {
+      const closed = ['done', 'cancelled'].includes(item.status);
+      const matchesStatus = filter === 'all' || (filter === 'closed' ? closed : !closed);
+      return matchesStatus && (!query || [item.title, item.project].some(value => text(value).toLowerCase().includes(query)));
+    });
+    el('plan-backlog-count').textContent = items.length ? items.length + ' 项' : '';
+    el('plan-backlog-list').innerHTML = items.length
+      ? items.map(item => {
+          const priority = item.priority || 'P2';
+          const meta = [item.project, item.due_date && '截止 ' + item.due_date].filter(Boolean).join(' · ');
+          return '<button class="todo-row" type="button" data-plan-item-details="' + escapeHTML(item.id) +
+            '" aria-controls="feedback-panel" aria-current="' + String(feedback.selectedItem() === item.id) + '">' +
+            '<span class="todo-row-text"><strong>' + escapeHTML(item.title) + '</strong>' +
+            (meta ? '<small>' + escapeHTML(meta) + '</small>' : '') +
+            '</span><span class="priority-pill p-' + escapeHTML(priority) + '">' + escapeHTML(priority) + '</span></button>';
+        }).join('')
+      : '<p class="todo-empty">' + (state.planLoading ? '正在读取工作项…' : query ? '没有匹配的工作项' : filter === 'closed' ? '暂无已结束的工作项' : '暂无工作项') + '</p>';
   }
 
   async function autoPlanNow() {
@@ -3970,8 +3937,9 @@
 
   // ---------- 视图切换 ----------
 
-  function switchView(view, feedbackItem) {
+  function switchView(view, feedbackItem, todoSection) {
     state.view = VIEWS.indexOf(view) >= 0 ? view : 'workbench';
+    document.body.classList.toggle('plan-active', state.view === 'plan');
     el('workbench-view').hidden = state.view !== 'workbench';
     el('plan-view').hidden = state.view !== 'plan';
     el('calendar-view').hidden = state.view !== 'calendar';
@@ -4004,6 +3972,7 @@
         projects: '筛选项目…',
       };
       search.placeholder = placeholders[state.view] || '搜索…';
+      search.setAttribute('aria-label', state.view === 'plan' ? '筛选工作项' : '搜索工作日志');
     }
     if (state.view === 'calendar') {
       if (state.selected) renderCalendar();
@@ -4018,7 +3987,7 @@
         loadBoard({ silent: true });
       }
     } else if (state.view === 'plan') {
-      void feedback.load(feedbackItem ? 'items' : undefined, feedbackItem);
+      void feedback.load(feedbackItem ? 'items' : todoSection, feedbackItem);
       if (!state.plan || state.plan.date !== ensurePlanDate()) loadPlan(state.planDate);
       else renderPlan();
     } else if (state.view === 'report') {
@@ -4063,7 +4032,7 @@
     });
 
     // 工作台 / 计划
-    el('wb-open-plan').addEventListener('click', () => switchView('plan'));
+    el('wb-open-plan').addEventListener('click', () => switchView('plan', undefined, 'schedule'));
     el('wb-all-projects').addEventListener('click', () => switchView('projects'));
     el('plan-prev').addEventListener('click', () => planDateShift(-1));
     el('plan-next').addEventListener('click', () => planDateShift(1));
@@ -4074,6 +4043,11 @@
     });
     el('plan-auto').addEventListener('click', autoPlanNow);
     el('plan-add-item').addEventListener('click', () => openItemModal(null));
+    el('plan-item-filter').addEventListener('change', renderPlanItems);
+    el('plan-backlog-list').addEventListener('click', event => {
+      const row = event.target.closest('[data-plan-item-details]');
+      if (row) void feedback.load('items', row.dataset.planItemDetails);
+    });
     el('plan-add-block').addEventListener('click', () => openBlockModal(null, null));
 
     el('w-close').addEventListener('click', closeWorkModal);
@@ -4319,6 +4293,7 @@
 
   const feedback = window.mountWorkLogFeedback({
     invoke: bridgeInvoke, escapeHTML, today, editItem: openItemModal,
+    scheduleItem: item => openBlockModal(null, item),
     refreshPlan: () => loadPlan(state.planDate),
     openLog: async (date) => {
       state.projectFilter = '';
