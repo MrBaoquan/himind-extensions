@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>钉钉待办清单</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1>钉钉待办清单</h1>
+          <p id="subtitle">先确认登录与环境，再整理与我相关的事项</p>
+        </div>
+        <div class="topbar-actions">
+          <label class="field">
+            <span class="field-label">范围</span>
+            <select id="days" aria-label="采集范围">
+              <option value="7">近 7 天</option>
+              <option value="30" selected>近 30 天</option>
+              <option value="60">近 60 天</option>
+            </select>
+          </label>
+          <button id="refresh" class="btn" type="button">刷新</button>
+        </div>
+      </header>
+
+      <p id="live" class="visually-hidden" role="status" aria-live="polite"></p>
+
+      <section id="auth" class="card" hidden></section>
+
+      <section id="overview" class="overview" hidden></section>
+
+      <main id="list" class="list" aria-live="polite"></main>
+
+      <footer class="foot">
+        <span id="footnote"></span>
+      </footer>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
