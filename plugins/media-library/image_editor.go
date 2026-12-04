@@ -197,7 +197,9 @@ func renderImageVersion(source, root string, o imageEditOptions) (string, error)
 	path, _ := out["output"].(string)
 	expected := filepath.Join(root, "out", "result."+map[string]string{"jpeg": "jpg", "png": "png", "webp": "webp"}[o.Format])
 	real, e := filepath.EvalSymlinks(path)
-	if e != nil || !strings.EqualFold(real, expected) || !isPathInside(root, real) {
+	realExpected, expectedErr := filepath.EvalSymlinks(expected)
+	realRoot, rootErr := filepath.EvalSymlinks(root)
+	if e != nil || expectedErr != nil || rootErr != nil || !strings.EqualFold(real, realExpected) || !isPathInside(realRoot, real) {
 		return "", fmt.Errorf("图片处理产物校验失败")
 	}
 	return path, nil

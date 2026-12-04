@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "增加工作日志任务指南，可在 Agent 帮助中心填写日期并预览提示词。",
-  "version": "0.21.7",
+  "release_notes": "本地候选：统一插件视图宿主，内嵌与独立容器切换保留同一界面；编辑草稿保护与可见性生命周期。未远程发布。",
+  "version": "0.21.8",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -1660,6 +1660,7 @@
         "quick_access": true,
         "order": 45,
         "location": "plugin_navigation",
+        "presentation": { "default": "embedded" },
         "entry": "ui/index.html"
       }
     ],

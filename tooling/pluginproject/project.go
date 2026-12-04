@@ -69,10 +69,16 @@ type Contributions struct {
 }
 
 type View struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Location string `json:"location"`
-	Entry    string `json:"entry"`
+	ID           string            `json:"id"`
+	Title        string            `json:"title"`
+	Location     string            `json:"location"`
+	Entry        string            `json:"entry"`
+	Presentation *ViewPresentation `json:"presentation,omitempty"`
+}
+
+// Optional opt-in. The zero value preserves existing standalone templates.
+type ViewPresentation struct {
+	Default string `json:"default"`
 }
 
 type Command struct {

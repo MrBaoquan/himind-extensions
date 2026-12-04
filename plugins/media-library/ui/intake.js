@@ -367,7 +367,7 @@
     function invalidateDouyinSearch() { if (el('discovery-platform').value.startsWith('douyin')) { cancelSearch(false); state.discovery = []; state.cursor = ''; state.more = false; el('discovery-more').hidden = true; el('discovery-results').innerHTML = empty('平台连接已更新', '重新搜索以使用当前连接。'); } }
     async function connectAccount() { invalidateDouyinSearch(); el('connect-douyin-account').disabled = true; feedback('acquisition-settings-feedback', ''); try { state.account = await call('media-library.account.connect', {}); renderAccount(); } catch (error) { feedback('acquisition-settings-feedback', message(error), 'error'); el('connect-douyin-account').disabled = false; } schedule(); }
     function schedule() {
-      clearTimeout(state.timer); state.timer = null; if (document.hidden) return;
+      clearTimeout(state.timer); state.timer = null; if (document.hidden || window.HiMindView?.visible === false) return;
       const connecting = state.settings && !el('settings-modal').hidden && state.account && state.account.state === 'connecting';
       if (!state.active && !connecting) return;
       state.timer = setTimeout(() => { void poll(); }, connecting ? 2000 : 5000);
@@ -422,6 +422,7 @@
     el('connect-douyin-account').addEventListener('click', () => { void connectAccount(); });
     el('disconnect-douyin-account').addEventListener('click', async () => { if (!(await options.confirm({ title: '断开抖音连接？', message: '使用此连接的下载会停止，已下载文件保留。', confirmText: '断开', danger: true }))) return; invalidateDouyinSearch(); try { state.account = await call('media-library.account.disconnect', {}); renderAccount(); } catch (error) { feedback('acquisition-settings-feedback', message(error), 'error'); } });
     el('install-download-runtime').addEventListener('click', async () => { const button = el('install-download-runtime'); button.disabled = true; button.textContent = '正在安装…'; feedback('acquisition-settings-feedback', '正在下载并校验组件，可以关闭设置；安装完成后状态会更新。'); try { await call('media-library.download.install', {}); feedback('acquisition-settings-feedback', '下载组件已安装。'); await refreshSettings(); } catch (error) { feedback('acquisition-settings-feedback', message(error), 'error'); button.disabled = false; button.textContent = '重试安装'; } });
+    window.HiMindView?.onVisibilityChange?.(visible => { if (!visible) clearTimeout(state.timer); else void loadJobs().then(schedule).catch(jobsFailed); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(state.timer); else { void loadJobs().then(schedule).catch(jobsFailed); } });
     if (typeof ResizeObserver === 'function') new ResizeObserver((entries) => { document.documentElement.style.setProperty('--app-bar-height', entries[0].target.getBoundingClientRect().height + 'px'); }).observe(document.querySelector('.app-bar'));
     document.addEventListener('keydown', (event) => {

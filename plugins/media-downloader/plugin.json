@@ -9,8 +9,8 @@
     "data-automation"
   ],
   "description": "把网页中的在线音视频、字幕和播放列表下载到系统下载文件夹或指定目录，并记录来源信息。",
-  "release_notes": "声明运行环境并优先使用 Agent 注入的路径；宿主已管理 yt-dlp 时不再落第二份，旧安装入口保留但只做兜底。",
-  "version": "0.2.12",
+  "release_notes": "本地候选：统一插件视图宿主，内嵌与独立容器切换保留同一界面；编辑草稿保护与可见性生命周期。未远程发布。",
+  "version": "0.2.13",
   "distribution_targets": [
     "workbench",
     "github"
@@ -63,7 +63,7 @@
     },
     {
       "id": "media.downloader.runtime.install",
-      "description": "旧版安装入口：下载并安装插件私有的固定版本 yt-dlp。新路径是 Agent 的 environment.install（统一落库、统一校验），这里保留仅为兼容旧界面。",
+      "description": "兼容旧版私有 yt-dlp 安装；推荐使用宿主统一运行环境安装。",
       "availability": "local",
       "timeout_seconds": 600,
       "input_schema": {
@@ -460,6 +460,7 @@
         "quick_access": true,
         "order": 61,
         "location": "plugin_navigation",
+        "presentation": { "default": "embedded" },
         "entry": "ui/download.html"
       }
     ],

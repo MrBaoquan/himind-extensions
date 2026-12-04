@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "按定时计划中的采集组采集公开开源仓库，比较历史热度，生成可归档的网页报告。",
-  "release_notes": "0.6.5：归档期次按日期合并；期次统计排除旧版兼容报告，全部视图去重展示。",
-  "version": "0.6.5",
+  "release_notes": "本地候选：统一插件视图宿主，内嵌与独立容器切换保留同一界面；编辑草稿保护与可见性生命周期。未远程发布。",
+  "version": "0.6.6",
   "distribution_targets": [
     "workbench",
     "github"
@@ -409,6 +409,7 @@
         "quick_access": true,
         "order": 40,
         "location": "plugin_navigation",
+        "presentation": { "default": "embedded" },
         "entry": "ui/index.html"
       }
     ],

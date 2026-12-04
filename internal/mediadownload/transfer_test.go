@@ -21,7 +21,10 @@ func TestTransferCollectsOnlyFinalMediaAndItsSubtitles(t *testing.T) {
 	w := &transferProgressWriter{callback: func(p TransferProgress) { progress = p.Percent }}
 	_, _ = w.Write([]byte("download:50%|1MiB/s|2|100|200\nhimind-file:" + string(encoded) + "\n"))
 	files, err := w.completedFiles(root)
-	if err != nil || len(files) != 2 || files[0] != media || files[1] != subtitle || progress != 50 {
+	// Production resolves junctions and Windows short names before returning paths.
+	realMedia, mediaErr := filepath.EvalSymlinks(media)
+	realSubtitle, subtitleErr := filepath.EvalSymlinks(subtitle)
+	if err != nil || mediaErr != nil || subtitleErr != nil || len(files) != 2 || files[0] != realMedia || files[1] != realSubtitle || progress != 50 {
 		t.Fatalf("completed outputs: %v progress %v err %v", files, progress, err)
 	}
 	outside := filepath.Join(t.TempDir(), "outside.mp4")
