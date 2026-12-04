@@ -864,6 +864,9 @@
           refs
             .map((ref) => {
               const value = text(ref.value);
+              if (ref.type === 'work_item') {
+                return '<button type="button" class="ref" data-work-item="' + escapeHTML(value) + '">查看关联工作项</button>';
+              }
               return (
                 '<button type="button" class="ref" data-url="' +
                 escapeHTML(value) +
@@ -1021,15 +1024,24 @@
     const panel = el('panel');
     panel.innerHTML = renderTimeline();
     renderDayFlow(state.entries);
-    panel.querySelectorAll('.ref').forEach((node) => {
+    bindEntryRefs(panel);
+    bindEntryCards(panel);
+  }
+
+  function bindEntryRefs(container) {
+    container.querySelectorAll('.ref').forEach((node) => {
       node.addEventListener('click', () => {
-        const url = node.getAttribute('data-url');
-        openLink(url).then((opened) => {
+        const workItem = node.dataset.workItem;
+        if (workItem) {
+          switchView('plan', workItem);
+          return;
+        }
+        const url = node.dataset.url;
+        if (url) openLink(url).then(opened => {
           if (!opened) copyText(url, '宿主未能打开链接，已复制引用地址');
         });
       });
     });
-    bindEntryCards(panel);
   }
 
   // bindEntryCards 绑定一批条目卡片上的通用动作（编辑 / 就地改字段 / 展开 / 删除）。
@@ -2958,6 +2970,7 @@
       closeItemModal();
       notify('工作项已保存。');
       await loadPlan(state.planDate);
+      if (state.view === 'plan') void feedback.load();
     } catch (error) {
       notify('保存工作项失败：' + String((error && error.message) || error), 'error');
     }
@@ -3445,14 +3458,7 @@
         renderProjectProgress();
       });
     });
-    node.querySelectorAll('.ref').forEach((ref) => {
-      ref.addEventListener('click', () => {
-        const url = ref.getAttribute('data-url');
-        openLink(url).then((opened) => {
-          if (!opened) copyText(url, '宿主未能打开链接，已复制引用地址');
-        });
-      });
-    });
+    bindEntryRefs(node);
   }
 
   function renderProjectsView() {
@@ -3959,7 +3965,7 @@
 
   // ---------- 视图切换 ----------
 
-  function switchView(view) {
+  function switchView(view, feedbackItem) {
     state.view = VIEWS.indexOf(view) >= 0 ? view : 'workbench';
     el('workbench-view').hidden = state.view !== 'workbench';
     el('plan-view').hidden = state.view !== 'plan';
@@ -3967,8 +3973,16 @@
     el('report-view').hidden = state.view !== 'report';
     el('matrix-view').hidden = state.view !== 'matrix';
     el('projects-view').hidden = state.view !== 'projects';
+    const logs = ['calendar', 'report', 'matrix', 'projects'];
+    const logActive = logs.includes(state.view);
+    el('log-sections').hidden = !logActive;
+    document.querySelectorAll('[data-log-view]').forEach((node) => {
+      const on = node.dataset.logView === state.view;
+      node.classList.toggle('active', on);
+      node.setAttribute('aria-pressed', String(on));
+    });
     document.querySelectorAll('.view-switch .switch').forEach((node) => {
-      const on = node.getAttribute('data-view') === state.view;
+      const on = node.dataset.view === (logActive ? 'calendar' : state.view);
       node.classList.toggle('active', on);
       node.setAttribute('aria-selected', on ? 'true' : 'false');
       // ARIA Tabs：tablist 只保留一个 Tab 停靠点，其余页签靠方向键进入。
@@ -3999,6 +4013,7 @@
         loadBoard({ silent: true });
       }
     } else if (state.view === 'plan') {
+      void feedback.load(feedbackItem ? 'items' : undefined, feedbackItem);
       if (!state.plan || state.plan.date !== ensurePlanDate()) loadPlan(state.planDate);
       else renderPlan();
     } else if (state.view === 'report') {
@@ -4015,6 +4030,9 @@
   }
 
   function bind() {
+    document.querySelectorAll('[data-log-view]').forEach((button) => {
+      button.addEventListener('click', () => switchView(button.dataset.logView));
+    });
     el('record').addEventListener('click', () => openManualForm(null));
     el('refresh').addEventListener('click', () => refresh());
     el('m-close').addEventListener('click', closeManualForm);
@@ -4294,6 +4312,17 @@
     }
   }
 
+  const feedback = window.mountWorkLogFeedback({
+    invoke: bridgeInvoke, escapeHTML, today, editItem: openItemModal,
+    refreshPlan: () => loadPlan(state.planDate),
+    openLog: async (date) => {
+      state.projectFilter = '';
+      switchView('calendar');
+      const [year, month] = date.split('-').map(Number);
+      await loadCalendar(year, month);
+      await selectDate(date);
+    },
+  });
   bind();
   switchView('workbench');
   // 先读回日志库级口径再做首次渲染：报告区间依赖起算月，

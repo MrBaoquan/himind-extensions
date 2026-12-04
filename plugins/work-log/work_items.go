@@ -17,34 +17,39 @@ import (
 const workItemsSchemaVersion = "work-log-work-items.v1"
 
 type workItem struct {
-	ID                 string   `json:"id"`
-	ProjectID          string   `json:"project_id,omitempty"`
-	Project            string   `json:"project,omitempty"`
-	Feature            string   `json:"feature,omitempty"`
-	Exhibit            string   `json:"exhibit,omitempty"`
-	Title              string   `json:"title"`
-	Status             string   `json:"status"`
-	Priority           string   `json:"priority"`
-	EstimateMinutes    int      `json:"estimate_minutes,omitempty"`
-	RemainingMinutes   int      `json:"remaining_minutes,omitempty"`
-	ActualMinutes      int      `json:"actual_minutes,omitempty"`
-	EstimateConfidence string   `json:"estimate_confidence,omitempty"`
-	EstimateSource     string   `json:"estimate_source,omitempty"`
-	DueDate            string   `json:"due_date,omitempty"`
-	ScheduledFor       string   `json:"scheduled_for,omitempty"`
-	DependsOn          []string `json:"depends_on,omitempty"`
-	Tags               []string `json:"tags,omitempty"`
-	Source             string   `json:"source,omitempty"`
-	Notes              string   `json:"notes,omitempty"`
-	CreatedAt          string   `json:"created_at"`
-	UpdatedAt          string   `json:"updated_at"`
-	CompletedAt        string   `json:"completed_at,omitempty"`
+	ID                 string                     `json:"id"`
+	ProjectID          string                     `json:"project_id,omitempty"`
+	Project            string                     `json:"project,omitempty"`
+	Feature            string                     `json:"feature,omitempty"`
+	Exhibit            string                     `json:"exhibit,omitempty"`
+	Title              string                     `json:"title"`
+	Status             string                     `json:"status"`
+	Priority           string                     `json:"priority"`
+	EstimateMinutes    int                        `json:"estimate_minutes,omitempty"`
+	RemainingMinutes   int                        `json:"remaining_minutes,omitempty"`
+	ActualMinutes      int                        `json:"actual_minutes,omitempty"`
+	EstimateConfidence string                     `json:"estimate_confidence,omitempty"`
+	EstimateSource     string                     `json:"estimate_source,omitempty"`
+	DueDate            string                     `json:"due_date,omitempty"`
+	ScheduledFor       string                     `json:"scheduled_for,omitempty"`
+	DependsOn          []string                   `json:"depends_on,omitempty"`
+	Tags               []string                   `json:"tags,omitempty"`
+	Source             string                     `json:"source,omitempty"`
+	Notes              string                     `json:"notes,omitempty"`
+	CreatedAt          string                     `json:"created_at"`
+	UpdatedAt          string                     `json:"updated_at"`
+	CompletedAt        string                     `json:"completed_at,omitempty"`
+	FeedbackKind       string                     `json:"feedback_kind,omitempty"`
+	FeedbackMissing    []string                   `json:"feedback_missing,omitempty"`
+	FeedbackIDs        []string                   `json:"feedback_ids,omitempty"`
+	FeedbackHandoffs   map[string]feedbackHandoff `json:"feedback_handoffs,omitempty"`
 }
 
 type workItemsFile struct {
-	SchemaVersion string     `json:"schema_version"`
-	UpdatedAt     string     `json:"updated_at"`
-	Items         []workItem `json:"items"`
+	SchemaVersion string        `json:"schema_version"`
+	UpdatedAt     string        `json:"updated_at"`
+	Items         []workItem    `json:"items"`
+	Feedback      feedbackInbox `json:"feedback,omitempty,omitzero"`
 }
 
 func workItemsPath(root string) string {
@@ -349,6 +354,7 @@ func workItemUpsertCap(in input) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	item.FeedbackKind, item.FeedbackMissing, item.FeedbackIDs, item.FeedbackHandoffs = "", nil, nil, nil
 	file, err := readWorkItems(root)
 	if err != nil {
 		return nil, err
@@ -360,6 +366,10 @@ func workItemUpsertCap(in input) (any, error) {
 	for i := range file.Items {
 		if file.Items[i].ID == item.ID {
 			item.CreatedAt = file.Items[i].CreatedAt
+			item.FeedbackKind = file.Items[i].FeedbackKind
+			item.FeedbackMissing = file.Items[i].FeedbackMissing
+			item.FeedbackIDs = file.Items[i].FeedbackIDs
+			item.FeedbackHandoffs = file.Items[i].FeedbackHandoffs
 			file.Items[i] = item
 			created = false
 			break
@@ -452,6 +462,8 @@ func workItemUpdateCap(in input) (any, error) {
 			item.Tags = asTextList(raw)
 		case "notes":
 			item.Notes = asText(raw)
+		case "feedback_missing":
+			item.FeedbackMissing = trimList(asTextList(raw))
 		default:
 			return nil, errors.New("不支持的字段：" + key)
 		}

@@ -1,0 +1,320 @@
+{
+  "id": "com.himind.dingtalk-inbox",
+  "name": "钉钉待办清单工具",
+  "author": "马宝全",
+  "categories": [
+    "collaboration-delivery",
+    "data-automation"
+  ],
+  "description": "从钉钉的 @我 消息、待办、审批、听记、日志与日程里挖出需要我处理的事项，整理成可读清单。",
+  "release_notes": "增加插件视图：登录授权、环境自检与清单浏览；补齐钉钉 CLI 的环境声明与帮助指南。",
+  "version": "0.4.0",
+  "capability_namespace": "dingtalk",
+  "distribution_targets": [
+    "workbench",
+    "github"
+  ],
+  "entry": "bin/dingtalk-inbox.exe",
+  "runtime": "process-jsonrpc-stdio",
+  "platforms": [
+    "windows-x64"
+  ],
+  "min_agent_version": "0.3.94",
+  "governance": "optional",
+  "permissions": [
+    "network.external.write",
+    "filesystem.workspace.read",
+    "filesystem.workspace.write",
+    "process.node"
+  ],
+  "environment": [
+    {
+      "id": "node",
+      "required": true,
+      "fallback": "degrade"
+    },
+    {
+      "id": "dws",
+      "required": true,
+      "fallback": "degrade",
+      "probe": {
+        "binaries": [
+          "dws.exe",
+          "dws.cmd",
+          "dws"
+        ],
+        "version_args": [
+          "--version"
+        ]
+      }
+    }
+  ],
+  "contributes": {
+    "help": {
+      "schema_version": 1,
+      "entry": "help/index.json"
+    },
+    "views": [
+      {
+        "id": "dingtalk-inbox.inbox",
+        "title": "钉钉待办清单",
+        "short_title": "钉钉待办",
+        "icon": "dashboard",
+        "quick_access": true,
+        "order": 55,
+        "location": "plugin_navigation",
+        "entry": "ui/index.html",
+        "presentation": {
+          "default": "embedded"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "dingtalk.inbox.list",
+        "title": "整理待我处理清单"
+      },
+      {
+        "id": "dingtalk.environment.status",
+        "title": "检查钉钉 CLI 环境"
+      },
+      {
+        "id": "dingtalk.auth.start",
+        "title": "登录钉钉"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "dingtalk.feedback.reply",
+      "broker_export": true,
+      "description": "按原账号和群消息身份发出人工确认的引用回复",
+      "availability": "local",
+      "risk_level": "network_write",
+      "timeout_seconds": 105,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "organization_id": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "sender_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "account_id",
+          "conversation_id",
+          "message_id",
+          "sender_id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "dingtalk.feedback.collect",
+      "broker_export": true,
+      "description": "按需分页读取单一指定反馈群的 @我 消息，并提取产品反馈候选",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 550,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "dingtalk.identity.get",
+      "description": "读取当前钉钉登录身份与组织，用于判断是否已登录",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 60,
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "dingtalk.environment.status",
+      "description": "检查 Node、钉钉 CLI 与登录态，并给出下一步动作",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 90,
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "dingtalk.auth.status",
+      "description": "读取登录态与进行中的授权流程状态",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 60,
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "dingtalk.auth.start",
+      "description": "拉起钉钉 CLI 的授权流程并返回一次性授权链接",
+      "availability": "local",
+      "risk_level": "local_write",
+      "timeout_seconds": 120,
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "dingtalk.auth.cancel",
+      "description": "取消进行中的登录授权",
+      "availability": "local",
+      "risk_level": "local_write",
+      "timeout_seconds": 30,
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "dingtalk.mention.list",
+      "description": "拉取时间范围内 @我 的消息，并判定每条之后我是否已经回过",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 240,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "回溯天数，默认 30"
+          },
+          "mentions_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "单独覆盖 @我 的时间窗口"
+          },
+          "check_replies": {
+            "type": "boolean",
+            "description": "是否回查会话历史判断我是否已回，默认 true"
+          },
+          "include_done": {
+            "type": "boolean",
+            "description": "是否在结果中保留我已回过的条目"
+          },
+          "max_items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300,
+            "description": "响应条目上限，默认 60"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "dingtalk.inbox.list",
+      "description": "聚合钉钉多源信息，分诊成待我处理清单并写出 items.json 与 inbox.md",
+      "availability": "local",
+      "risk_level": "local_write",
+      "timeout_seconds": 420,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "workspace_root": {
+            "type": "string",
+            "description": "工作区绝对路径；传入时产物写到其下的 .himind/dingtalk-inbox，留空则写插件数据目录"
+          },
+          "out_dir": {
+            "type": "string",
+            "description": "产物目录，必须落在 workspace_root 内"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "通用回溯天数，默认 30"
+          },
+          "mentions_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "单独覆盖 @我 的时间窗口"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "mention",
+                "todo",
+                "approval",
+                "minutes",
+                "report",
+                "calendar"
+              ]
+            },
+            "description": "限定数据源；留空表示全部"
+          },
+          "include_done": {
+            "type": "boolean",
+            "description": "是否保留我已回过的条目"
+          },
+          "check_replies": {
+            "type": "boolean",
+            "description": "是否回查会话历史判断我是否已回，默认 true"
+          },
+          "max_items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300,
+            "description": "响应条目上限，默认 60"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

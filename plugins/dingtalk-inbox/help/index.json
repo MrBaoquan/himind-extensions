@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "triage-pending",
+      "kind": "task",
+      "title": "整理待我处理清单",
+      "summary": "把钉钉里 @我、待办、审批、听记与日志中的事项挖出来，按紧急度分诊。",
+      "keywords": ["待办", "谁在等我", "没回的消息", "@我", "今天要回什么"],
+      "content_path": "help/triage-pending.md",
+      "arguments_schema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "string",
+            "title": "回溯范围",
+            "enum": ["7", "30", "60"],
+            "default": "30"
+          }
+        },
+        "additionalProperties": false
+      },
+      "prompt_template": "整理我近 {{days}} 天需要处理的钉钉事项。先调用 dingtalk.identity.get 确认登录；未登录就说明需要授权，不要凭猜测继续。然后调用 dingtalk.inbox.list 采集，按「今天该回 / 本周跟进 / 超期未回 / 机器通知 / 上下文碎片」分组呈现。每条写清：谁在等、在哪个群、原话摘要、我是否已经回过。只做只读整理，不要代我回复、不要创建待办；超期条目要单独提示我确认是否已线下解决。",
+      "required_capabilities": ["dingtalk.identity.get", "dingtalk.inbox.list"],
+      "prerequisites": [
+        "本机已安装钉钉 CLI（dws）并完成一次授权",
+        "未授权时先执行登录钉钉授权，不要跳过"
+      ],
+      "expected_output": "按分诊分组的待我处理清单，带来源、时间与是否已回的判断"
+    },
+    {
+      "id": "login-dingtalk",
+      "kind": "task",
+      "title": "登录钉钉授权",
+      "summary": "检查钉钉 CLI 是否可用，并引导完成一次 OAuth 授权。",
+      "keywords": ["登录", "授权", "未登录", "dws auth login", "连接钉钉"],
+      "content_path": "help/login-dingtalk.md",
+      "prompt_template": "帮我完成钉钉登录。先调用 dingtalk.environment.status 看 Node、dws 与登录态：缺 Node 或缺 dws 就给出对应的安装命令并停止；已登录直接说明。未登录时调用 dingtalk.auth.start，把返回的授权链接原样给我（不要改写、不要转述成猜测的地址），提示我在浏览器完成授权；然后调用 dingtalk.auth.status 确认结果。授权失败要给出日志里的原因。全程不要索取、打印或保存任何 token。",
+      "required_capabilities": [
+        "dingtalk.environment.status",
+        "dingtalk.auth.start",
+        "dingtalk.auth.status"
+      ],
+      "prerequisites": ["本机可访问 dingtalk.com，且浏览器能打开 127.0.0.1 回调"],
+      "expected_output": "明确的登录结论；未完成时给出下一步该做什么"
+    },
+    {
+      "id": "triage-rules",
+      "kind": "topic",
+      "title": "分诊口径与边界",
+      "summary": "说明五个篮子怎么分、哪些判断不由插件下结论。",
+      "keywords": ["分诊", "已回判定", "超期", "碎片", "口径"],
+      "content_path": "help/triage-rules.md",
+      "required_capabilities": ["dingtalk.inbox.list"]
+    }
+  ]
+}

@@ -210,6 +210,9 @@ func main() {
 func handle(request jsonrpc.Request) (any, *jsonrpc.Error) { return handleCore(request) }
 
 func handleCore(request jsonrpc.Request) (any, *jsonrpc.Error) {
+	if strings.HasPrefix(request.Method, "work-log.feedback.") {
+		return handleFeedback(request)
+	}
 	if request.Method == "work-log.material.collect" || request.Method == "work-log.material.sources" {
 		return materialCap(request)
 	}

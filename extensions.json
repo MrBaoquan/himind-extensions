@@ -19,6 +19,11 @@
   "extensions": [
     {
       "type": "plugin",
+      "id": "com.himind.dingtalk-inbox",
+      "path": "plugins/dingtalk-inbox"
+    },
+    {
+      "type": "plugin",
       "id": "com.himind.tech-radar",
       "path": "plugins/tech-radar"
     },
