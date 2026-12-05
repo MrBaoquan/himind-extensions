@@ -18,11 +18,6 @@
     "wechat.miniprogram.upload"
   ],
   "supported_platforms": ["windows"],
-  "health_check": {
-    "type": "capability",
-    "target": "wechat.miniprogram.ci.readiness",
-    "input": {"require_ci_installed": false}
-  },
   "credentials": [
     {
       "handle": "wechat-upload-private-key",

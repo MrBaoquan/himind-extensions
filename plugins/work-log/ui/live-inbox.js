@@ -126,7 +126,7 @@
     async function configureWorkflow(fields) {
       const value = name => String(fields.get(name) || '').trim();
       await call('workflow_configure', { id: state.id, rule: {
-        conversation_id: value('conversation_id'), sender_id: value('sender_id'),
+        conversation_id: value('conversation_id'), sender_ids: value('sender_ids').split(/[\s,，]+/).filter(Boolean),
         execute_command: value('execute_command'), status_command: value('status_command'),
         valid_until_ms: Date.now() + Number(value('days')) * 86400000,
         project_id: value('project_id'), workspace_id: value('workspace_id'), git_ref: value('git_ref'),
@@ -154,8 +154,8 @@
         '<div class="todo-scroll feedback-pane-body"><form id="stream-workflow-rule" class="feedback-form" data-feedback-form="stream-workflow">' +
         textInput('钉钉群会话 ID', 'conversation_id', selected?.kind === 'group' ? selected.conversation_id :
           current()?.scopes.find(scope => scope.kind === 'group')?.routes[0]?.conversation_id) +
-        textInput('允许执行的发送者', 'sender_id', selected?.kind === 'group' ? selected.sender_id : '') +
-        textInput('执行口令', 'execute_command', '构建并上传测试版') + textInput('查询口令', 'status_command', '查询测试版状态') +
+        textInput('允许执行的发送者（逗号分隔）', 'sender_ids', selected?.kind === 'group' ? selected.sender_id : '') +
+        textInput('执行口令（选填）', 'execute_command', '', false) + textInput('查询口令（选填）', 'status_command', '', false) +
         '<label class="field"><span>有效期（天）</span><input name="days" type="number" min="1" max="30" value="7" required></label>' +
         '<label class="field"><span>Agent 项目</span><select name="project_id" required><option value="">选择项目</option>' +
         projects().map(project => '<option value="' + esc(project.id) + '">' + esc(project.name) + '</option>').join('') + '</select></label>' +
@@ -164,13 +164,13 @@
         textInput('交付版本', 'version') + textInput('CI 凭据句柄', 'credential') +
         textInput('产物中的运行时代码或配置', 'runtime_artifact') +
         textInput('测试后端 HTTPS 地址', 'expected_url') + textInput('需要排除的生产后端 HTTPS 地址', 'production_url') +
-        '</form><p class="meta">审批会显示锁定的提交。在群消息首行使用完整口令触发，后续文字仍可整理为反馈。</p></div>';
+        '</form><p class="meta">审批会显示可信分支及当前提交。发送者可以用日常语言请求上传或查询进度。</p></div>';
     }
 
     function renderRules() {
       if (!state.rules.length) return '';
       return '<section class="support-knowledge"><h3>会话 Workflow 规则</h3><ul class="feedback-list">' +
-        state.rules.map(rule => '<li><div><strong>' + esc(rule.contract.execute_command) + '</strong><p class="meta">' +
+        state.rules.map(rule => '<li><div><strong>' + esc(rule.contract.execute_command || '微信测试 CI') + '</strong><p class="meta">' +
           esc([rule.active ? '已启用' : approvals[rule.approval] || '已停用', rule.contract.conversation_id,
             rule.contract.target.input?.version].filter(Boolean).join(' · ')) + '</p></div>' +
           (rule.active ? action('live-rule-disable', '撤销规则', rule.id) :

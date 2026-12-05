@@ -2,6 +2,10 @@
   "schema_version": "workflow_channel_trigger.v1",
   "step_id": "WX-UPLOAD",
   "project_subdirectory": "dist/wx",
+  "intent_prompt": "动作是构建并通过微信 CI 上传批准的展馆预约小程序测试版。‘帮忙传一下少年宫测试版’是明确的执行请求，但只在默认展馆是 szsng 时适用。‘测试版传好了吗’‘什么时候能传好’是进度查询。要求生产环境、送审、正式发布、其他项目或无法确定目标的消息交人工。请求同时带有其他建议时只分类交付意图。",
+  "intent_default_parameters": ["venue", "environment", "upload_channel"],
+  "status_phrases": ["传好了吗", "上传了吗", "上传了没有", "传上去了吗", "什么时候能传好", "进度如何", "什么进度"],
+  "review_phrases": ["生产环境", "生产后端", "送审", "正式发布", "不要上传", "别上传", "不用上传"],
   "write_parameters": ["app_id", "version", "venue", "environment", "upload_channel", "test_backend"],
   "acceptance": {
     "ok": true,
