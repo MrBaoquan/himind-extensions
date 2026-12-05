@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "在待办中配置并审阅按群或指定私聊接收的实时消息，整理群消息并选取项目所需的私聊摘录。",
-  "version": "0.26.0",
+  "release_notes": "将展馆小程序测试交付绑定到项目工作流，在规则和回执显示实际工作流 ID 与版本。",
+  "version": "0.26.1",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",

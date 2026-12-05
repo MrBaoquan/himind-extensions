@@ -5,6 +5,7 @@
     const call = (operation, fields = {}) => invoke('host.channel.stream.v1', { operation, ...fields });
     const state = { subscriptions: [], inbox: [], id: '', message: '', previous: null, config: false, draft: null, rules: [], ruleForm: false, runs: [] };
     const connector = 'com.himind.dingtalk-inbox';
+    const venueUploadWorkflow = 'com.himind.workflow.wx-venue-upload';
     const kinds = { group: '群内 @我', direct: '指定私聊' };
     const statuses = { stopped: '已停用', connecting: '正在连接', listening: '接收中', unavailable: '连接异常，等待重试' };
     const approvals = { pending: '待批准', rejected: '已拒绝', expired: '已过期' };
@@ -130,7 +131,7 @@
         execute_command: value('execute_command'), status_command: value('status_command'),
         valid_until_ms: value('days') ? Date.now() + Number(value('days')) * 86400000 : null,
         project_id: value('project_id'), workspace_id: value('workspace_id'), git_ref: value('git_ref'),
-        workflow_id: 'com.himind.workflow.wechat-miniprogram-ci-delivery',
+        workflow_id: venueUploadWorkflow,
         input: {
           app_id: value('app_id'), version: value('version'), venue: value('venue'), environment: 'development',
           upload_channel: 'ci', install_mode: 'npm_ci', require_ci_installed: true,
@@ -149,7 +150,7 @@
         .map(path => '<option value="' + esc(path.workspace_id) + '">' + esc(path.path) + '</option>').join('');
 
     function renderWorkflowForm(selected) {
-      return '<header class="feedback-pane-head"><h2>微信测试 CI 规则</h2>' + action('live-rule', '关闭') +
+      return '<header class="feedback-pane-head"><h2>展馆预约小程序上传 · 测试规则</h2>' + action('live-rule', '关闭') +
         '<button class="btn primary" type="submit" form="stream-workflow-rule">提交规则审批</button></header>' +
         '<div class="todo-scroll feedback-pane-body"><form id="stream-workflow-rule" class="feedback-form" data-feedback-form="stream-workflow">' +
         textInput('钉钉群会话 ID', 'conversation_id', selected?.kind === 'group' ? selected.conversation_id :
@@ -160,7 +161,7 @@
         '<label class="field"><span>Agent 项目</span><select name="project_id" required><option value="">选择项目</option>' +
         projects().map(project => '<option value="' + esc(project.id) + '">' + esc(project.name) + '</option>').join('') + '</select></label>' +
         '<label class="field"><span>登记目录</span><select name="workspace_id" required>' + workspaceOptions('') + '</select></label>' +
-        textInput('可信 Git 引用', 'git_ref') + textInput('展馆配置', 'venue') + textInput('测试 AppID', 'app_id') +
+        textInput('可信 Git 引用', 'git_ref') + textInput('展馆配置', 'venue', 'szsng') + textInput('测试 AppID', 'app_id') +
         textInput('交付版本', 'version') + textInput('CI 凭据句柄', 'credential') +
         textInput('产物中的运行时代码或配置', 'runtime_artifact') +
         textInput('测试后端 HTTPS 地址', 'expected_url') + textInput('需要排除的生产后端 HTTPS 地址', 'production_url') +
@@ -172,7 +173,7 @@
       return '<section class="support-knowledge"><h3>会话 Workflow 规则</h3><ul class="feedback-list">' +
         state.rules.map(rule => '<li><div><strong>' + esc(rule.contract.execute_command || '微信测试 CI') + '</strong><p class="meta">' +
           esc([rule.active ? '已启用' : approvals[rule.approval] || '已停用', rule.contract.conversation_id,
-            rule.contract.target.input?.version].filter(Boolean).join(' · ')) + '</p></div>' +
+            rule.contract.target.workflow_id, rule.contract.target.workflow_version, rule.contract.target.input?.version].filter(Boolean).join(' · ')) + '</p></div>' +
           (rule.active ? action('live-rule-disable', '撤销规则', rule.id) :
             rule.approval === 'approved' ? action('live-rule-enable', '启用规则', rule.id, 'primary') : '') + '</li>').join('') +
         '</ul></section>';
@@ -183,7 +184,7 @@
       return '<section class="support-knowledge"><h3>Workflow 回执</h3><ul class="feedback-list">' + state.runs.map(run => {
         const target = run.target;
         return '<li><div><strong>' + esc(workflowStates[run.state] || run.state) + '</strong>' +
-          '<p class="meta">' + esc([runStates[run.run_status], target.input?.version, target.input?.environment,
+          '<p class="meta">' + esc([runStates[run.run_status], target.workflow_id, target.workflow_version, target.input?.version, target.input?.environment,
             target.input?.app_id, target.commit].filter(Boolean).join(' · ')) + '</p>' +
           (run.run_id ? '<p class="meta">运行 ' + esc(run.run_id) + '</p>' : '') +
           (run.receipt?.experience_access === 'unverified' ? '<p class="meta">体验访问待验收</p>' : '') + '</div></li>';
@@ -220,7 +221,7 @@
         '</small></button></li>').join('') + '</ul>' : '<p class="meta">暂无实时消息。</p>';
       const details = '<header class="feedback-pane-head"><h2>消息与接收状态</h2>' + command +
         (connection ? action('live-edit', '编辑接收范围') : '') +
-        (connection?.enabled && connection.scopes.some(scope => scope.kind === 'group') ? action('live-rule', '设置测试 CI 规则') : '') +
+        (connection?.enabled && connection.scopes.some(scope => scope.kind === 'group') ? action('live-rule', '设置展馆小程序上传规则') : '') +
         (selected?.kind === 'group' ? action('stream-stage', '整理这条消息', selected.request_id, 'primary') : '') +
         '</header><div class="todo-scroll feedback-pane-body">' +
         (connection ? '<p class="meta">' + esc(connection.enabled ? statuses[connection.status] || '已启用' :
