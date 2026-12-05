@@ -1,9 +1,9 @@
 (function () {
   'use strict';
 
-  window.buildWorkLogLiveInbox = ({ invoke, esc, action }) => {
+  window.buildWorkLogLiveInbox = ({ invoke, esc, action, projects }) => {
     const call = (operation, fields = {}) => invoke('host.channel.stream.v1', { operation, ...fields });
-    const state = { subscriptions: [], inbox: [], id: '', message: '', config: false, draft: null };
+    const state = { subscriptions: [], inbox: [], id: '', message: '', previous: null, config: false, draft: null, rules: [], ruleForm: false, runs: [] };
     const connector = 'com.himind.dingtalk-inbox';
     const kinds = { group: '群内 @我', direct: '指定私聊' };
     const statuses = { stopped: '已停用', connecting: '正在连接', listening: '接收中', unavailable: '连接异常，等待重试' };
@@ -12,13 +12,47 @@
       '<label class="field"><span>' + label + '</span><input name="' + key + '" value="' + esc(input) + '" maxlength="512"' +
         (required ? ' required' : '') + '></label>';
     const current = () => state.subscriptions.find(row => row.id === state.id);
+    const material = (request_id, excerpt) => call('material', { id: state.id, request_id, excerpt })
+      .then(result => ({ ...result, subscription_id: state.id }));
+
+    async function openSource({ subscription_id, request_id }) {
+      const source = await call('read_message', { id: subscription_id, request_id });
+      state.id = subscription_id;
+      state.message = request_id;
+      state.previous = { ...source.message, kind: source.kind };
+      state.config = false;
+      await refresh();
+    }
+
+    const workflowStates = {
+      queued: '已受理', revoked: '授权已撤销或到期', accepted: '微信已接收上传',
+      needs_reconciliation: '上传结果待核对', no_run: '没有关联的运行', pending_check: '待核对规则与交付环境',
+    };
+    const runStates = { queued: '排队中', running: '运行中', succeeded: '已完成', failed: '失败', waiting: '等待处理', canceled: '已取消' };
+    const rows = () => state.inbox.flatMap(group => (group.messages || []).map(message => ({ ...message, kind: group.kind })));
+    const selectedMessage = messages => messages.find(row => row.request_id === state.message) || messages[0];
+
+    async function readRuns() {
+      const messages = rows().sort((a, b) => b.received_at - a.received_at);
+      const selected = state.previous?.request_id === state.message ? state.previous : selectedMessage(messages);
+      state.runs = selected?.kind === 'group' && state.rules.length
+        ? (await call('read_message', { id: state.id, request_id: selected.request_id })).workflow_runs || [] : [];
+    }
 
     async function refresh() {
       const response = await call('list');
       state.subscriptions = (response.subscriptions || []).filter(row => row.connector_id === connector);
       state.id = current()?.id || state.subscriptions[0]?.id || '';
       if (!state.id && state.subscriptions.length === 0) state.config = true;
-      state.inbox = state.id ? (await call('inbox', { id: state.id })).inbox : [];
+      if (state.id) {
+        const [inbox, rules] = await Promise.all([call('inbox', { id: state.id }), call('workflow_list', { id: state.id })]);
+        state.inbox = inbox.inbox || [];
+        state.rules = rules.rules || [];
+      } else {
+        state.inbox = [];
+        state.rules = [];
+      }
+      await readRuns();
     }
 
     async function configure(fields) {
@@ -49,20 +83,34 @@
       switch (name) {
         case 'live-add':
           state.config = true;
+          state.ruleForm = false;
           state.draft = null;
           return '';
         case 'live-edit':
           state.config = true;
+          state.ruleForm = false;
           state.draft = current()?.scopes[0] || null;
           return '';
         case 'live-message':
           state.message = value;
           state.config = false;
+          state.ruleForm = false;
+          await readRuns();
           return '';
+        case 'live-rule':
+          state.ruleForm = !state.ruleForm;
+          state.config = false;
+          return '';
+        case 'live-rule-enable':
+        case 'live-rule-disable':
+          await call('workflow_change', { id: state.id, rule_id: value, enable: name === 'live-rule-enable' });
+          break;
         case 'live-account':
           state.id = value;
           state.message = '';
+          state.previous = null;
           state.config = false;
+          state.ruleForm = false;
           break;
         case 'live-enable':
           await call('enable', { id: state.id });
@@ -73,6 +121,73 @@
       }
       await refresh();
       return name === 'live-enable' ? '已启用实时接收。' : name === 'live-disable' ? '已撤销实时接收。' : '';
+    }
+
+    async function configureWorkflow(fields) {
+      const value = name => String(fields.get(name) || '').trim();
+      await call('workflow_configure', { id: state.id, rule: {
+        conversation_id: value('conversation_id'), sender_id: value('sender_id'),
+        execute_command: value('execute_command'), status_command: value('status_command'),
+        valid_until_ms: Date.now() + Number(value('days')) * 86400000,
+        project_id: value('project_id'), workspace_id: value('workspace_id'), git_ref: value('git_ref'),
+        workflow_id: 'com.himind.workflow.wechat-miniprogram-ci-delivery',
+        input: {
+          app_id: value('app_id'), version: value('version'), venue: value('venue'), environment: 'development',
+          upload_channel: 'ci', install_mode: 'npm_ci', require_ci_installed: true,
+          credential_handles: { private_key_path: value('credential') },
+          test_backend: {
+            runtime_artifact: value('runtime_artifact'), expected_url: value('expected_url'), production_url: value('production_url'),
+          },
+        },
+      } });
+      state.ruleForm = false;
+      await refresh();
+    }
+
+    const workspaceOptions = projectId => '<option value="">选择登记目录</option>' +
+      (projects().find(project => project.id === projectId)?.paths || []).filter(path => path.workspace_id)
+        .map(path => '<option value="' + esc(path.workspace_id) + '">' + esc(path.path) + '</option>').join('');
+
+    function renderWorkflowForm(selected) {
+      return '<header class="feedback-pane-head"><h2>微信测试 CI 规则</h2>' + action('live-rule', '关闭') +
+        '<button class="btn primary" type="submit" form="stream-workflow-rule">提交规则审批</button></header>' +
+        '<div class="todo-scroll feedback-pane-body"><form id="stream-workflow-rule" class="feedback-form" data-feedback-form="stream-workflow">' +
+        textInput('钉钉群会话 ID', 'conversation_id', selected?.kind === 'group' ? selected.conversation_id :
+          current()?.scopes.find(scope => scope.kind === 'group')?.routes[0]?.conversation_id) +
+        textInput('允许执行的发送者', 'sender_id', selected?.kind === 'group' ? selected.sender_id : '') +
+        textInput('执行口令', 'execute_command', '构建并上传测试版') + textInput('查询口令', 'status_command', '查询测试版状态') +
+        '<label class="field"><span>有效期（天）</span><input name="days" type="number" min="1" max="30" value="7" required></label>' +
+        '<label class="field"><span>Agent 项目</span><select name="project_id" required><option value="">选择项目</option>' +
+        projects().map(project => '<option value="' + esc(project.id) + '">' + esc(project.name) + '</option>').join('') + '</select></label>' +
+        '<label class="field"><span>登记目录</span><select name="workspace_id" required>' + workspaceOptions('') + '</select></label>' +
+        textInput('可信 Git 引用', 'git_ref') + textInput('展馆配置', 'venue') + textInput('测试 AppID', 'app_id') +
+        textInput('交付版本', 'version') + textInput('CI 凭据句柄', 'credential') +
+        textInput('产物中的运行时代码或配置', 'runtime_artifact') +
+        textInput('测试后端 HTTPS 地址', 'expected_url') + textInput('需要排除的生产后端 HTTPS 地址', 'production_url') +
+        '</form><p class="meta">审批会显示锁定的提交。在群消息首行使用完整口令触发，后续文字仍可整理为反馈。</p></div>';
+    }
+
+    function renderRules() {
+      if (!state.rules.length) return '';
+      return '<section class="support-knowledge"><h3>会话 Workflow 规则</h3><ul class="feedback-list">' +
+        state.rules.map(rule => '<li><div><strong>' + esc(rule.contract.execute_command) + '</strong><p class="meta">' +
+          esc([rule.active ? '已启用' : approvals[rule.approval] || '已停用', rule.contract.conversation_id,
+            rule.contract.target.input?.version].filter(Boolean).join(' · ')) + '</p></div>' +
+          (rule.active ? action('live-rule-disable', '撤销规则', rule.id) :
+            rule.approval === 'approved' ? action('live-rule-enable', '启用规则', rule.id, 'primary') : '') + '</li>').join('') +
+        '</ul></section>';
+    }
+
+    function renderRuns() {
+      if (!state.runs.length) return '';
+      return '<section class="support-knowledge"><h3>Workflow 回执</h3><ul class="feedback-list">' + state.runs.map(run => {
+        const target = run.target;
+        return '<li><div><strong>' + esc(workflowStates[run.state] || run.state) + '</strong>' +
+          '<p class="meta">' + esc([runStates[run.run_status], target.input?.version, target.input?.environment,
+            target.input?.app_id, target.commit].filter(Boolean).join(' · ')) + '</p>' +
+          (run.run_id ? '<p class="meta">运行 ' + esc(run.run_id) + '</p>' : '') +
+          (run.receipt?.experience_access === 'unverified' ? '<p class="meta">体验访问待验收</p>' : '') + '</div></li>';
+      }).join('') + '</ul></section>';
     }
 
     function renderConfig() {
@@ -92,9 +207,10 @@
 
     function render() {
       const connection = current();
-      const messages = state.inbox.flatMap(group => (group.messages || []).map(message => ({ ...message, kind: group.kind })));
+      const messages = rows();
+      if (state.previous && !messages.some(row => row.request_id === state.previous.request_id)) messages.push(state.previous);
       messages.sort((a, b) => b.received_at - a.received_at);
-      const selected = messages.find(row => row.request_id === state.message) || messages[0];
+      const selected = selectedMessage(messages);
       const command = connection?.enabled ? action('live-disable', '撤销接收') :
         connection?.approval === 'approved' ? action('live-enable', '启用接收', '', 'primary') : '';
       const inbox = messages.length ? '<ul class="support-questions">' + messages.map(row =>
@@ -103,21 +219,30 @@
         esc(row.text.split('\n')[0].slice(0, 60)) + '</strong><small>' + esc(kinds[row.kind]) +
         '</small></button></li>').join('') + '</ul>' : '<p class="meta">暂无实时消息。</p>';
       const details = '<header class="feedback-pane-head"><h2>消息与接收状态</h2>' + command +
-        (connection ? action('live-edit', '编辑接收范围') : '') + '</header><div class="todo-scroll feedback-pane-body">' +
+        (connection ? action('live-edit', '编辑接收范围') : '') +
+        (connection?.enabled && connection.scopes.some(scope => scope.kind === 'group') ? action('live-rule', '设置测试 CI 规则') : '') +
+        (selected?.kind === 'group' ? action('stream-stage', '整理这条消息', selected.request_id, 'primary') : '') +
+        '</header><div class="todo-scroll feedback-pane-body">' +
         (connection ? '<p class="meta">' + esc(connection.enabled ? statuses[connection.status] || '已启用' :
           approvals[connection.approval] || '已停用') + '</p>' : '') +
         (selected ? '<h3>' + esc(kinds[selected.kind]) + '</h3><p class="feedback-text">' + esc(selected.text) +
           '</p><p class="meta">会话 ' + esc(selected.conversation_id) + ' · 消息 ' + esc(selected.message_id) +
           '</p><p class="meta">发送者 ' + esc(selected.sender_id) + '</p>' +
           (selected.occurred_at_ms ? '<p class="meta">' + esc(new Date(selected.occurred_at_ms).toLocaleString('zh-CN')) + '</p>' :
-            '<p class="meta">缺少原消息时间，待人工审阅。</p>') : '') + '</div>';
+            '<p class="meta">缺少原消息时间，待人工审阅。</p>') +
+          (selected.kind === 'group' ? renderRuns() :
+            '<form class="feedback-form" data-feedback-form="private-material"><label class="field feedback-wide">' +
+            '<span>仅复制项目所需的原文摘录</span><textarea name="excerpt" rows="3" maxlength="600" required></textarea></label>' +
+            '<input type="hidden" name="request_id" value="' + esc(selected.request_id) + '">' +
+            '<button class="btn" type="submit">将选中摘录转待确认</button></form>') : '') + renderRules() + '</div>';
       const accounts = state.subscriptions.length > 1 ? '<ul class="feedback-list">' + state.subscriptions.map(row =>
         '<li>' + action('live-account', esc(row.scopes[0].account_id), row.id) + '</li>').join('') + '</ul>' : '';
       return '<div class="feedback-split"><section class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>实时收件箱</h2>' +
         action('live-refresh', '刷新') + action('live-add', '添加接收来源') + '</header><div class="todo-scroll feedback-pane-body">' +
-        accounts + inbox + '</div></section><section class="feedback-pane">' + (state.config ? renderConfig() : details) + '</section></div>';
+        accounts + inbox + '</div></section><section class="feedback-pane">' +
+        (state.config ? renderConfig() : state.ruleForm ? renderWorkflowForm(selected) : details) + '</section></div>';
     }
 
-    return { act, configure, refresh, render };
+    return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions };
   };
 })();

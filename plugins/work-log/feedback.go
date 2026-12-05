@@ -16,15 +16,16 @@ import (
 )
 
 type feedbackSource struct {
-	ConversationID string `json:"conversation_id"`
-	ProjectID      string `json:"project_id,omitempty"`
-	WorkspaceID    string `json:"workspace_id,omitempty"`
-	Label          string `json:"label,omitempty"`
-	OrganizationID string `json:"organization_id,omitempty"`
-	AccountID      string `json:"account_id,omitempty"`
-	Mode           string `json:"mode,omitempty"`
-	Product        string `json:"product,omitempty"`
-	ProductVersion string `json:"product_version,omitempty"`
+	ConversationID string                 `json:"conversation_id"`
+	ProjectID      string                 `json:"project_id,omitempty"`
+	WorkspaceID    string                 `json:"workspace_id,omitempty"`
+	Label          string                 `json:"label,omitempty"`
+	OrganizationID string                 `json:"organization_id,omitempty"`
+	AccountID      string                 `json:"account_id,omitempty"`
+	Mode           string                 `json:"mode,omitempty"`
+	Product        string                 `json:"product,omitempty"`
+	ProductVersion string                 `json:"product_version,omitempty"`
+	Actions        *streamFeedbackActions `json:"actions,omitempty"`
 }
 
 type feedbackInbox struct {
@@ -32,6 +33,7 @@ type feedbackInbox struct {
 	Messages map[string]productfeedback.Message `json:"messages,omitempty"`
 	Articles map[string][]supportArticle        `json:"articles,omitempty"`
 	Replies  map[string]supportReply            `json:"replies,omitempty"`
+	Origins  map[string]streamFeedbackOrigin    `json:"stream_origins,omitempty"`
 }
 
 type feedbackInput struct {
@@ -59,6 +61,7 @@ type feedbackInput struct {
 	Text           string                       `json:"text"`
 	Confirmed      bool                         `json:"confirmed"`
 	Reply          productfeedback.ReplyRequest `json:"reply"`
+	Material       *streamFeedbackMaterial      `json:"material"`
 }
 
 type feedbackHandoff struct {
@@ -92,6 +95,8 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return saveFeedbackSource(root, in.Source)
 	case "work-log.feedback.collect":
 		return collectFeedback(root, in.ConversationID, in.Days)
+	case "work-log.feedback.stream.stage":
+		return stageStreamFeedback(root, in.Material)
 	case "work-log.feedback.confirm":
 		return confirmFeedback(root, in)
 	case "work-log.feedback.requirement.propose":
@@ -122,10 +127,12 @@ func listFeedback(root string) (any, error) {
 	}
 	type row struct {
 		productfeedback.Message
-		ID         string       `json:"id"`
-		WorkItemID string       `json:"work_item_id,omitempty"`
-		Mode       string       `json:"mode,omitempty"`
-		Reply      supportReply `json:"reply,omitzero"`
+		ID         string                `json:"id"`
+		WorkItemID string                `json:"work_item_id,omitempty"`
+		Mode       string                `json:"mode,omitempty"`
+		Reply      supportReply          `json:"reply,omitzero"`
+		Private    bool                  `json:"private_material,omitempty"`
+		Origin     *streamFeedbackOrigin `json:"stream_origin,omitempty"`
 	}
 	linked := map[string]string{}
 	var items = []workItem{}
@@ -139,7 +146,17 @@ func listFeedback(root string) (any, error) {
 	}
 	rows := make([]row, 0, len(file.Feedback.Messages))
 	for id, message := range file.Feedback.Messages {
-		rows = append(rows, row{message, id, linked[id], file.Feedback.Sources[message.ConversationID].Mode, file.Feedback.Replies[id]})
+		origin := file.Feedback.Origins[id]
+		mode := file.Feedback.Sources[message.ConversationID].Mode
+		if !origin.Private && origin.RequestID != "" {
+			mode = "support"
+		}
+		entry := row{Message: message, ID: id, WorkItemID: linked[id], Mode: mode,
+			Reply: file.Feedback.Replies[id], Private: origin.Private}
+		if origin.RequestID != "" {
+			entry.Origin = &origin
+		}
+		rows = append(rows, entry)
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].OccurredAt != rows[j].OccurredAt {
@@ -199,6 +216,9 @@ func saveFeedbackSource(root string, source feedbackSource) (any, error) {
 	if source.Mode == "" {
 		source.Mode = old.Mode
 		source.Product, source.ProductVersion = old.Product, old.ProductVersion
+	}
+	if source.Actions == nil {
+		source.Actions = old.Actions
 	}
 	source.OrganizationID, source.AccountID = old.OrganizationID, old.AccountID
 	file.Feedback.Sources[source.ConversationID] = source
@@ -370,7 +390,7 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 		pf = projectViewFromAgent(snapshot, workspaceBusiness{})
 	}
 	item, err := normalizeWorkItem(root, &pf, workItem{
-		ID:        "wi-feedback-" + file.Feedback.Messages[ids[0]].Key(),
+		ID:        "wi-feedback-" + ids[0],
 		ProjectID: projectID, Title: in.Title, Notes: in.Notes, Source: "dingtalk",
 		Priority: in.Priority, FeedbackPriorityReason: clipFeedbackText(strings.TrimSpace(in.PriorityReason), 600),
 		FeedbackKind: in.Kind, FeedbackIDs: ids, FeedbackMissing: trimList(in.Missing),
@@ -498,7 +518,10 @@ func buildFeedbackHandoff(inbox feedbackInbox, item workItem, in feedbackInput, 
 	refs := make([]string, 0, len(item.FeedbackIDs))
 	for _, id := range item.FeedbackIDs {
 		message := inbox.Messages[id]
-		ref := fmt.Sprintf("dingtalk:%s/%s/%s", message.OrganizationID, message.ConversationID, message.MessageID)
+		ref := "workbench:material:" + id
+		if !inbox.Origins[id].Private {
+			ref = fmt.Sprintf("dingtalk:%s/%s/%s", message.OrganizationID, message.ConversationID, message.MessageID)
+		}
 		refs = append(refs, ref)
 		if len(draft) < 14 {
 			draft = append(draft, ref+"\n> "+strings.ReplaceAll(clipFeedbackText(message.Text, 600), "\n", "\n> "))

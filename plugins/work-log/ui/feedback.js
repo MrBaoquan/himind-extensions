@@ -8,8 +8,8 @@
     const list = document.getElementById('todo-list');
     const schedule = document.getElementById('todo-schedule');
     const call = (action, input = {}) => invoke('work-log.feedback.' + action, input);
-    const live = window.buildWorkLogLiveInbox({ invoke, esc, action: (...args) => action(...args) });
     const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null, proposal: null };
+    const live = window.buildWorkLogLiveInbox({ invoke, esc, action: (...args) => action(...args), projects: () => state.projects });
     const kinds = { bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
     const missionStatuses = {
@@ -26,13 +26,21 @@
     const workspaceOptions = (project, current = '') => option('', '交接时选择目录', current) +
       (state.projects.find(entry => entry.id === project)?.paths || []).filter(path => path.workspace_id)
         .map(path => option(path.workspace_id, path.path, current)).join('');
-    const groupName = source => source.label || source.conversation_id;
+    const groupName = source => source.label || source.conversation_id || (source.private_material ? '指定私聊' : '');
+    const streamActionLabels = {
+      product_answer: '产品答疑拟稿', small_talk: '闲聊拟稿', follow_up: '项目跟进', feedback: '反馈收集',
+    };
+    const groupActions = source => source.actions || {
+      product_answer: source.mode === 'support', small_talk: false, follow_up: source.mode !== 'support', feedback: true,
+    };
     const productScope = source => [source.product, source.product_version].filter(Boolean).join(' · ');
-    const message = (data, open = false) => '<details' + (open ? ' open' : '') + '><summary>原文与来源</summary><p class="feedback-text">' +
+    const message = (data, open = false) => '<details' + (open === true ? ' open' : '') + '><summary>' +
+      (data.private_material ? '已选择的私聊摘录' : '原文与来源') + '</summary><p class="feedback-text">' +
       esc(data.text || '原消息没有文本') + '</p><p class="meta">' +
       esc([data.organization || data.organization_id, data.account || data.account_id, data.conversation || data.conversation_id, data.sender, data.occurred_at].filter(Boolean).join(' · ')) +
-      '</p><p class="meta">会话 ' + esc(data.conversation_id) + ' · 消息 ' + esc(data.message_id) + '</p>' +
+      '</p>' + (data.private_material ? '' : '<p class="meta">会话 ' + esc(data.conversation_id) + ' · 消息 ' + esc(data.message_id) + '</p>') +
       (data.original_url ? action('original', '打开钉钉原文', data.original_url) : '') +
+      (data.stream_origin ? action('stream-source', '查看收件箱原文', data.id) : '') +
       (data.reply_excerpt ? '<p class="meta">' + (data.reply_state === 'quoted_reply' ? '已引用回复' : '附近的回复') + ' · ' + esc(data.reply_excerpt) + '</p>' : '') + '</details>';
 
     async function read() {
@@ -49,7 +57,8 @@
       const sources = Object.values(state.data.sources || {});
       const source = state.data.sources?.[state.group] || {};
       const articles = state.data.articles?.[state.group] || [];
-      const isSupport = source.mode === 'support';
+      const actions = groupActions(source);
+      const isSupport = source.mode === 'support' || actions.product_answer;
       return '<div class="feedback-split"><div class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>待办来源</h2>' +
         action('source', '新增反馈群') + '</header><div class="todo-scroll feedback-pane-body">' +
         (sources.length ? '<ul class="support-questions">' + sources.map(group =>
@@ -66,6 +75,8 @@
         '<label class="field"><span>名称</span><input name="label" maxlength="160" value="' + esc(source.label || '') + '"></label>' +
         '<label class="field"><span>处理方式</span><select name="mode">' + option('project', '项目待办', source.mode || 'project') +
         option('support', '产品答疑与需求', source.mode) + '</select></label>' +
+        '<fieldset class="feedback-wide"><legend>实时消息处理</legend>' + Object.entries(streamActionLabels).map(([key, label]) =>
+          '<label><input type="checkbox" name="action_' + key + '"' + (actions[key] ? ' checked' : '') + '> ' + label + '</label>').join(' ') + '</fieldset>' +
         '<div class="feedback-form feedback-wide" data-product-scope' + (isSupport ? '' : ' hidden') + '>' +
         '<label class="field"><span>产品</span><input name="product" maxlength="120" value="' + esc(source.product || '') + '"></label>' +
         '<label class="field"><span>产品版本</span><input name="product_version" maxlength="48" value="' + esc(source.product_version || '') + '"></label></div>' +
@@ -110,7 +121,7 @@
         (candidates.length ? '<ul class="feedback-list">' + candidates.map(row =>
           '<li><div><label class="feedback-choice"><input type="checkbox" data-feedback-id="' + esc(row.id) + '"' +
           (state.selected.has(row.id) ? ' checked' : '') + '><strong>' + esc(row.title) + '</strong></label>' +
-          '<p class="meta">' + esc(groupName(state.data.sources[row.conversation_id] || row)) + ' · ' + kinds[row.kind] +
+          '<p class="meta">' + esc(groupName(state.data.sources?.[row.conversation_id] || row)) + ' · ' + kinds[row.kind] +
           (row.missing?.length ? ' · 待补 ' + esc(row.missing.join('、')) : '') + '</p>' + message(row) +
           '</div></li>').join('') + '</ul>' : '<p class="meta">当前没有待确认的反馈。</p>') +
         '</div></div><section class="feedback-pane">' +
@@ -127,7 +138,7 @@
           '<label class="field"><span>优先级</span><select name="priority">' +
           priorities.map(priority => option(priority, priority, proposal?.priority || 'P2')).join('') + '</select></label>' +
           '<label class="field"><span>待补</span><input name="missing" value="' + esc([...new Set(selected.flatMap(row => row.missing || []))].join('、')) + '"></label>' +
-          '<label class="field feedback-wide"><span>整理后的说明</span><textarea name="notes" rows="4">' + esc(proposal?.notes || '') + '</textarea></label>' +
+          '<label class="field feedback-wide"><span>整理后的说明</span><textarea name="notes" rows="4">' + esc(proposal?.notes || first.reply?.follow_up || '') + '</textarea></label>' +
           '<label class="field feedback-wide"><span>优先级依据</span><textarea name="priority_reason" rows="2" maxlength="600">' + esc(proposal?.priority_reason || '') +
           '</textarea></label></div></form></div>' : '<p class="todo-empty">选择左侧反馈，查看或确认工作项。</p>') +
         '</section></div>';
@@ -147,7 +158,7 @@
         '<ul class="support-questions" aria-label="产品答疑消息">' + rows.map(row =>
           '<li><button type="button" class="support-question" data-feedback-action="question" data-value="' + esc(row.id) +
           '" aria-pressed="' + String(row === current) + '"><strong>' + esc(row.title) + '</strong><small>' +
-          esc(groupName(state.data.sources[row.conversation_id]) + ' · ' + replyStatus(row)) + '</small></button></li>').join('') +
+          esc(groupName(state.data.sources?.[row.conversation_id] || row) + ' · ' + replyStatus(row)) + '</small></button></li>').join('') +
         '</ul>') + '</div></div><section class="feedback-pane support-editor" aria-label="引用回复">' +
         (!current ? '<p class="todo-empty">选择一条消息审阅引用回复。</p>' :
         '<header class="feedback-pane-head"><h2>引用回复</h2><span class="meta">' + replyStatus(current) + '</span>' +
@@ -159,6 +170,8 @@
         '</header><div class="todo-scroll feedback-pane-body"><h3>' + esc(current.title) + '</h3>' +
         '<p class="meta">' + esc(productScope(state.data.sources[current.conversation_id])) + '</p>' +
         message(current, true) +
+        (current.reply?.chat_draft ? '<h3>闲聊草稿</h3><p class="feedback-text">' + esc(current.reply.chat_draft) + '</p>' : '') +
+        (current.reply?.follow_up ? '<h3>项目跟进</h3><p class="feedback-text">' + esc(current.reply.follow_up) + '</p>' : '') +
         (current.reply?.review_reason ? '<p class="feedback-review-reason">' + esc(current.reply.review_reason) + '</p>' : '') +
         (editable ?
           '<form id="feedback-reply-form" data-feedback-form="reply"><input type="hidden" name="feedback_id" value="' + esc(current.id) + '">' +
@@ -291,7 +304,7 @@
       }
       render();
       if (tab === 'live') {
-        await run(async () => { await live.refresh(); render(); });
+        await run(async () => { await read(); await live.refresh(); render(); });
         return;
       }
       if (state.data && !refresh) return;
@@ -361,7 +374,11 @@
         const fields = panel.querySelector('[data-new-work-item]');
         if (fields) fields.hidden = Boolean(input.value);
       } else if (input.name === 'mode' && input.form?.dataset.feedbackForm === 'source') {
-        input.form.querySelector('[data-product-scope]').hidden = input.value !== 'support';
+        input.form.querySelector('[data-product-scope]').hidden = input.value !== 'support' && !input.form.elements.action_product_answer.checked;
+      } else if (input.name === 'action_product_answer') {
+        input.form.querySelector('[data-product-scope]').hidden = !input.checked && input.form.elements.mode.value !== 'support';
+      } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'stream-workflow') {
+        input.form.elements.workspace_id.innerHTML = live.workspaceOptions(input.value);
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'source') {
         input.form.querySelector('[name="workspace_id"]').innerHTML = workspaceOptions(input.value);
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'handoff') {
@@ -377,6 +394,21 @@
       const button = event.target.closest('[data-feedback-action]');
       if (!button) return;
       const { feedbackAction: name, value } = button.dataset;
+      if (name === 'stream-source') return void run(async () => {
+        const origin = state.data.feedback.find(row => row.id === value)?.stream_origin;
+        if (!origin) throw new Error('找不到实时收件箱来源。');
+        await live.openSource(origin);
+        state.tab = 'live';
+        render();
+      });
+      if (name === 'stream-stage') return void run(async () => {
+        const row = await call('stream.stage', { material: await live.material(value) });
+        if (row.can_analyze) await call('reply.generate', { feedback_id: row.feedback_id });
+        await read();
+        state.tab = 'replies';
+        state.question = row.feedback_id;
+        render();
+      }, '正在整理消息…');
       if (name.startsWith('live-')) return void run(async () => {
         const message = await live.act(name, value);
         render();
@@ -440,6 +472,25 @@
       const form = event.target;
       const fields = Object.fromEntries(new FormData(form));
       switch (form.dataset.feedbackForm) {
+        case 'stream-workflow':
+          void run(async () => {
+            await live.configureWorkflow(new FormData(form));
+            render();
+            status('已提交规则审批。审批通过后可在此启用。');
+          });
+          break;
+        case 'private-material':
+          void run(async () => {
+            const material = await live.material(fields.request_id, fields.excerpt);
+            const row = await call('stream.stage', { material });
+            await read();
+            state.tab = 'pending';
+            state.selected = new Set([row.feedback_id]);
+            state.proposal = null;
+            render();
+            status('摘录已加入待确认。');
+          });
+          break;
         case 'live-config':
           void run(async () => {
             await live.configure(new FormData(form));
@@ -484,7 +535,9 @@
         }
         case 'source':
           void run(async () => {
-            const result = await call('source.save', { source: fields });
+            const actions = Object.fromEntries(Object.keys(streamActionLabels).map(key => [key, Boolean(fields['action_' + key])]));
+            const source = Object.fromEntries(Object.entries(fields).filter(([key]) => !key.startsWith('action_')));
+            const result = await call('source.save', { source: { ...source, actions } });
             state.group = result.conversation_id;
             await read(); render();
             status('反馈群已保存。');

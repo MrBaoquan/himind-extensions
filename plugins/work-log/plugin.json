@@ -8,7 +8,7 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "在待办中配置并审阅按群或指定私聊接收的实时消息。",
+  "release_notes": "在待办中配置并审阅按群或指定私聊接收的实时消息，整理群消息并选取项目所需的私聊摘录。",
   "version": "0.26.0",
   "capability_namespace": "work-log",
   "distribution_targets": [
@@ -232,6 +232,32 @@
       }
     },
     {
+      "id": "work-log.feedback.stream.stage",
+      "description": "将桌面实时收件箱选择的材料加入本机待审阅列表",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {"type": "string"},
+          "material": {
+            "type": "object",
+            "properties": {
+              "subscription_id": {"type": "string"},
+              "kind": {"type": "string", "enum": ["group", "direct"]},
+              "organization_id": {"type": "string"},
+              "account_id": {"type": "string"},
+              "message": {"type": "object"}
+            },
+            "required": ["subscription_id", "kind", "organization_id", "account_id", "message"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["material"],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "work-log.feedback.source.save",
       "description": "保存群处理方式、产品资料范围和可选 Agent 工作区",
       "availability": "local",
@@ -268,6 +294,16 @@
               },
               "label": {
                 "type": "string"
+              },
+              "actions": {
+                "type": "object",
+                "properties": {
+                  "product_answer": {"type": "boolean"},
+                  "small_talk": {"type": "boolean"},
+                  "follow_up": {"type": "boolean"},
+                  "feedback": {"type": "boolean"}
+                },
+                "additionalProperties": false
               }
             },
             "required": [
