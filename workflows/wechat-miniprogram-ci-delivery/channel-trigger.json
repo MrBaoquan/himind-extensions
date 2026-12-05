@@ -1,0 +1,43 @@
+{
+  "schema_version": "workflow_channel_trigger.v1",
+  "step_id": "WX-UPLOAD",
+  "project_subdirectory": "dist/wx",
+  "write_parameters": ["app_id", "version", "venue", "environment", "upload_channel", "test_backend"],
+  "acceptance": {
+    "ok": true,
+    "upload_channel": "ci",
+    "platform_status": "accepted",
+    "experience_access": "unverified"
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "app_id": {"type": "string", "pattern": "^wx[a-fA-F0-9]{16}$"},
+      "version": {"type": "string", "minLength": 1, "maxLength": 30},
+      "description": {"type": "string", "maxLength": 120},
+      "venue": {"type": "string", "pattern": "^[a-z0-9_-]+$"},
+      "environment": {"type": "string", "enum": ["development"]},
+      "upload_channel": {"type": "string", "enum": ["ci"]},
+      "install_mode": {"type": "string", "enum": ["npm_ci"]},
+      "require_ci_installed": {"type": "boolean", "enum": [true]},
+      "credential_handles": {
+        "type": "object",
+        "properties": {"private_key_path": {"type": "string", "pattern": "^[a-zA-Z0-9._-]+$"}},
+        "required": ["private_key_path"],
+        "additionalProperties": false
+      },
+      "test_backend": {
+        "type": "object",
+        "properties": {
+          "runtime_artifact": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_url": {"type": "string", "pattern": "^https://"},
+          "production_url": {"type": "string", "pattern": "^https://"}
+        },
+        "required": ["runtime_artifact", "expected_url", "production_url"],
+        "additionalProperties": false
+      }
+    },
+    "required": ["app_id", "version", "venue", "environment", "upload_channel", "install_mode", "require_ci_installed", "credential_handles", "test_backend"],
+    "additionalProperties": false
+  }
+}

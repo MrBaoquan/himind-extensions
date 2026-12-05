@@ -9,8 +9,8 @@
     "collaboration-delivery"
   ],
   "description": "提供微信小程序/小游戏的 CI 交付、开发者工具控制、自动化、调试与云开发能力。",
-  "release_notes": "0.4.2：对齐微信开发者工具内置 skill 0.3.11，环境与上传就绪检查显式校验版本，消除 agent_behind 告警。",
-  "version": "0.4.2",
+  "release_notes": "CI 可在上传前核验小程序产物中的测试后端，区分平台接收与体验访问验收。",
+  "version": "0.4.3",
   "capability_namespace": "wechat.miniprogram",
   "distribution_targets": [
     "workbench",
@@ -121,6 +121,16 @@
           },
           "private_key_path": {
             "type": "string"
+          },
+          "test_backend": {
+            "type": "object",
+            "properties": {
+              "runtime_artifact": {"type": "string"},
+              "expected_url": {"type": "string"},
+              "production_url": {"type": "string"}
+            },
+            "required": ["runtime_artifact", "expected_url", "production_url"],
+            "additionalProperties": false
           },
           "venue": {
             "type": "string"
@@ -382,6 +392,13 @@
           "project_root": {
             "type": "string"
           },
+          "app_id": {
+            "type": "string"
+          },
+          "install_mode": {
+            "type": "string",
+            "enum": ["npm_ci"]
+          },
           "package_manager": {
             "type": "string",
             "enum": [
@@ -489,7 +506,7 @@
     },
     {
       "id": "wechat.miniprogram.upload",
-      "description": "用构建产物上传真实体验版",
+      "description": "将构建候选上传给微信，返回平台接受状态",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -504,6 +521,16 @@
           },
           "private_key_path": {
             "type": "string"
+          },
+          "test_backend": {
+            "type": "object",
+            "properties": {
+              "runtime_artifact": {"type": "string"},
+              "expected_url": {"type": "string"},
+              "production_url": {"type": "string"}
+            },
+            "required": ["runtime_artifact", "expected_url", "production_url"],
+            "additionalProperties": false
           },
           "venue": {
             "type": "string"

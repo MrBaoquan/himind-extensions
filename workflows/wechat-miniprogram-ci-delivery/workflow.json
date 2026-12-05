@@ -2,14 +2,14 @@
   "schema_version": "workflow_package.v1",
   "id": "com.himind.workflow.wechat-miniprogram-ci-delivery",
   "icon": "assets/icon.png",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "distribution_targets": [
     "workbench",
     "github"
   ],
   "name": "微信小程序 CI 交付",
-  "description": "构建小程序候选并上传体验版，按通道自动选择 CI 或开发者工具。",
-  "release_notes": "首次提供通用 CI 交付工作流：参数化项目、AppID、版本、说明与上传通道。",
+  "description": "构建并冻结小程序交付候选，经审批后提交微信平台。",
+  "release_notes": "支持按审批会话触发测试后端的 CI，并分开展示平台接收与实际体验访问。",
   "min_agent_version": "0.3.47",
   "local_requirements": {
     "platform": "windows",
@@ -63,7 +63,7 @@
     {
       "id": "experience_version",
       "at_step": "WX-UPLOAD",
-      "label": "体验版已上传",
+      "label": "微信已接收上传",
       "produces": [
         "experience-version"
       ]
@@ -82,7 +82,7 @@
       {
         "id": "com.himind.wechat-miniprogram-tools",
         "required": true,
-        "min_version": "0.4.0"
+        "min_version": "0.4.3"
       }
     ],
     "connectors": [
@@ -125,7 +125,7 @@
     },
     {
       "id": "WX-UPLOAD",
-      "title": "上传体验版",
+      "title": "提交微信 CI 上传",
       "kind": "capability",
       "capability_id": "wechat.miniprogram.upload",
       "candidate_action": "require",
