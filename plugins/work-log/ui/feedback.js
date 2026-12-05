@@ -8,6 +8,7 @@
     const list = document.getElementById('todo-list');
     const schedule = document.getElementById('todo-schedule');
     const call = (action, input = {}) => invoke('work-log.feedback.' + action, input);
+    const live = window.buildWorkLogLiveInbox({ invoke, esc, action: (...args) => action(...args) });
     const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null, proposal: null };
     const kinds = { bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
@@ -229,7 +230,7 @@
         row.setAttribute('aria-current', String(row.dataset.planItemDetails === state.item));
       });
       const statusLine = '<p class="feedback-status" role="status"></p>';
-      if (!state.data) {
+      if (!state.data && state.tab !== 'live') {
         panel.innerHTML = statusLine + '<p class="todo-empty">正在读取…</p>';
         return;
       }
@@ -238,7 +239,8 @@
         panel.innerHTML = statusLine + (selectedItem ? renderItem(selectedItem) :
           '<p class="todo-empty">' + (state.items.length ? '选择一个工作项查看详情' : '新增工作项后在这里处理') + '</p>');
       } else {
-        const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() : state.tab === 'pending' ? renderPending() : '';
+        const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() :
+          state.tab === 'pending' ? renderPending() : state.tab === 'live' ? live.render() : '';
         panel.innerHTML = statusLine + body;
       }
       syncBusy();
@@ -288,6 +290,10 @@
         state.detailOpen = true;
       }
       render();
+      if (tab === 'live') {
+        await run(async () => { await live.refresh(); render(); });
+        return;
+      }
       if (state.data && !refresh) return;
       await run(async () => {
         await read();
@@ -371,6 +377,11 @@
       const button = event.target.closest('[data-feedback-action]');
       if (!button) return;
       const { feedbackAction: name, value } = button.dataset;
+      if (name.startsWith('live-')) return void run(async () => {
+        const message = await live.act(name, value);
+        render();
+        if (message) status(message);
+      });
       if (name === 'back') {
         state.detailOpen = false;
         render();
@@ -429,6 +440,13 @@
       const form = event.target;
       const fields = Object.fromEntries(new FormData(form));
       switch (form.dataset.feedbackForm) {
+        case 'live-config':
+          void run(async () => {
+            await live.configure(new FormData(form));
+            render();
+            status('已提交接收范围审批。批准后可启用。');
+          });
+          break;
         case 'knowledge':
           void run(async () => {
             const { conversation_id, ...article } = fields;
