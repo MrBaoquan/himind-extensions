@@ -252,6 +252,11 @@ func autoPlanCap(in input) (any, error) {
 	hasWorkItems := map[string]bool{}
 	workItemCount := 0
 	for _, item := range itemsFile.Items {
+		if item.Status == "waiting" {
+			// A project with a waiting item already has an explicit next step.
+			hasWorkItems[item.ProjectID] = true
+			continue
+		}
 		if item.Status == "done" || item.Status == "cancelled" || item.Status == "blocked" {
 			continue
 		}

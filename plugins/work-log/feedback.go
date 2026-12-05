@@ -378,14 +378,14 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 		item.FeedbackIDs = joined
 		return *item, writeWorkItems(root, file)
 	}
-	if in.Kind != "bug" && in.Kind != "requirement" {
-		return nil, errors.New("请选择 Bug 或需求")
+	if in.Kind != "bug" && in.Kind != "requirement" && in.Kind != "follow_up" {
+		return nil, errors.New("请选择项目跟进、Bug 或需求")
 	}
 	projectID := strings.TrimSpace(in.ProjectID)
 	if projectID == "" {
 		group := file.Feedback.Messages[ids[0]].ConversationID
 		source := file.Feedback.Sources[group]
-		canRemainUnassigned := source.Mode == "support" && in.Kind == "requirement"
+		canRemainUnassigned := in.Kind == "follow_up" || (source.Mode == "support" && in.Kind == "requirement")
 		projectID = source.ProjectID
 		for _, id := range ids {
 			candidateGroup := file.Feedback.Messages[id].ConversationID
@@ -564,7 +564,7 @@ func feedbackLog(root string, in feedbackInput) (any, error) {
 		return nil, errors.New("请选择实际发生的日期")
 	}
 	switch in.Stage {
-	case "复现", "修复", "验证", "交付":
+	case "跟进", "复现", "修复", "验证", "交付":
 	default:
 		return nil, errors.New("请选择日志阶段")
 	}

@@ -36,6 +36,9 @@ type workItem struct {
 	Tags                   []string                   `json:"tags,omitempty"`
 	Source                 string                     `json:"source,omitempty"`
 	Notes                  string                     `json:"notes,omitempty"`
+	WaitingOn              string                     `json:"waiting_on,omitempty"`
+	WaitingFor             string                     `json:"waiting_for,omitempty"`
+	FollowUpDate           string                     `json:"follow_up_date,omitempty"`
 	CreatedAt              string                     `json:"created_at"`
 	UpdatedAt              string                     `json:"updated_at"`
 	CompletedAt            string                     `json:"completed_at,omitempty"`
@@ -119,7 +122,7 @@ func migrateWorkItemsFile(file *workItemsFile) {
 
 func validWorkItemStatus(value string) bool {
 	switch strings.TrimSpace(value) {
-	case "todo", "in_progress", "blocked", "done", "cancelled":
+	case "todo", "in_progress", "waiting", "blocked", "done", "cancelled":
 		return true
 	default:
 		return false
@@ -152,12 +155,14 @@ func workItemStatusRank(status string) int {
 		return 1
 	case "todo":
 		return 2
-	case "done":
+	case "waiting":
 		return 3
-	case "cancelled":
+	case "done":
 		return 4
-	default:
+	case "cancelled":
 		return 5
+	default:
+		return 6
 	}
 }
 
@@ -166,10 +171,9 @@ func makeWorkItemID(item workItem) string {
 	return "wi-" + shortHash(basis)
 }
 
-// resolveWorkItemProject 把工作项归到登记表里的项目；项目不存在时自动登记。
+// resolveWorkItemProject 校验工作项显式选择的登记项目。
 func resolveWorkItemProject(pf *projectsFile, item *workItem) error {
-	if item.ProjectID == "" && item.Project == "" && item.Source == "dingtalk" &&
-		item.FeedbackKind == "requirement" && len(item.FeedbackIDs) > 0 {
+	if item.ProjectID == "" && item.Project == "" {
 		return nil
 	}
 	at, err := projectIndexForReference(*pf, item.ProjectID, item.Project)
@@ -195,6 +199,19 @@ func normalizeWorkItem(root string, pf *projectsFile, item workItem, now string)
 	}
 	if !validWorkItemStatus(item.Status) {
 		return item, errors.New("无效的工作项状态：" + item.Status)
+	}
+	if item.Status == "waiting" {
+		item.WaitingOn = strings.TrimSpace(item.WaitingOn)
+		item.WaitingFor = strings.TrimSpace(item.WaitingFor)
+		item.FollowUpDate = strings.TrimSpace(item.FollowUpDate)
+		if item.WaitingOn == "" || item.WaitingFor == "" {
+			return item, errors.New("请填写等待对象和等待事项")
+		}
+		if item.FollowUpDate != "" && !validDate(item.FollowUpDate) {
+			return item, errors.New("跟进日期须为 YYYY-MM-DD")
+		}
+	} else {
+		item.WaitingOn, item.WaitingFor, item.FollowUpDate = "", "", ""
 	}
 	item.Priority = normalizePriority(item.Priority)
 	if item.EstimateMinutes < 0 {
@@ -279,7 +296,7 @@ func workItemMatches(item workItem, in input) bool {
 	}
 	query := strings.ToLower(strings.TrimSpace(in.Query))
 	if query != "" {
-		haystack := strings.ToLower(strings.Join([]string{item.Title, item.Project, item.Feature, item.Notes, strings.Join(item.Tags, " ")}, " "))
+		haystack := strings.ToLower(strings.Join([]string{item.Title, item.Project, item.Feature, item.Notes, item.WaitingOn, item.WaitingFor, strings.Join(item.Tags, " ")}, " "))
 		if !strings.Contains(haystack, query) {
 			return false
 		}
@@ -485,6 +502,12 @@ func workItemUpdateCap(in input) (any, error) {
 			item.Tags = asTextList(raw)
 		case "notes":
 			item.Notes = asText(raw)
+		case "waiting_on":
+			item.WaitingOn = asText(raw)
+		case "waiting_for":
+			item.WaitingFor = asText(raw)
+		case "follow_up_date":
+			item.FollowUpDate = asText(raw)
 		case "feedback_missing":
 			item.FeedbackMissing = trimList(asTextList(raw))
 		default:

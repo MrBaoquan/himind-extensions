@@ -89,6 +89,17 @@ func TestWorkItemsCRUD(t *testing.T) {
 		t.Fatalf("未完成工作项数量异常: %v", open["count"])
 	}
 
+	waitPatch := `{"status":"waiting","waiting_on":"项目组","waiting_for":"复核结果","follow_up_date":"2026-10-22"}`
+	waiting := call(t, "work-log.item.update", `{"log_root":`+quote(root)+`,"work_item_id":`+quote(id)+`,"patch":`+waitPatch+`}`)
+	waitingItem := waiting["item"].(map[string]any)
+	if waitingItem["waiting_on"] != "项目组" || waitingItem["waiting_for"] != "复核结果" || waitingItem["follow_up_date"] != "2026-10-22" {
+		t.Fatalf("等待信息未保存: %+v", waitingItem)
+	}
+	open = call(t, "work-log.item.list", `{"log_root":`+quote(root)+`,"status":"waiting","query":"复核结果","include_done":false}`)
+	if open["count"].(float64) != 1 {
+		t.Fatalf("等待项无法按状态和内容查找: %+v", open)
+	}
+
 	done := call(t, "work-log.item.update", `{"log_root":`+quote(root)+`,"work_item_id":`+quote(id)+`,"patch":{"status":"done"}}`)
 	doneItem := done["item"].(map[string]any)
 	if doneItem["completed_at"] == "" {
@@ -96,6 +107,9 @@ func TestWorkItemsCRUD(t *testing.T) {
 	}
 	if remaining, ok := doneItem["remaining_minutes"].(float64); ok && remaining != 0 {
 		t.Fatalf("完成工作项剩余耗时应为 0: %+v", doneItem)
+	}
+	if doneItem["waiting_on"] != nil || doneItem["waiting_for"] != nil || doneItem["follow_up_date"] != nil {
+		t.Fatalf("完成工作项不应保留当前等待信息: %+v", doneItem)
 	}
 
 	open = call(t, "work-log.item.list", `{"log_root":`+quote(root)+`,"include_done":false}`)
@@ -286,6 +300,7 @@ func TestAutoPlanSchedulesWorkItems(t *testing.T) {
 	withDataRoot(t)
 	withAgentProjects(t, "自动排期项目")
 	root := t.TempDir()
+	call(t, "work-log.item.upsert", `{"log_root":`+quote(root)+`,"work_item":{"project":"自动排期项目","title":"等待设计稿","priority":"P0","status":"waiting","waiting_on":"设计组","waiting_for":"设计稿"}}`)
 	call(t, "work-log.item.upsert", `{"log_root":`+quote(root)+`,"work_item":{"project":"自动排期项目","title":"先做P0","priority":"P0","estimate_minutes":90,"remaining_minutes":90}}`)
 	call(t, "work-log.item.upsert", `{"log_root":`+quote(root)+`,"work_item":{"project":"自动排期项目","title":"再做P1","priority":"P1","estimate_minutes":60,"remaining_minutes":60}}`)
 	date := time.Now().Format("2006-01-02")
@@ -299,6 +314,9 @@ func TestAutoPlanSchedulesWorkItems(t *testing.T) {
 	for _, raw := range blocks {
 		block := raw.(map[string]any)
 		if block["kind"] == "focus" {
+			if block["title"] == "等待设计稿" {
+				t.Fatal("等待他人的工作项被排入专注时间")
+			}
 			focus = append(focus, block)
 		}
 	}

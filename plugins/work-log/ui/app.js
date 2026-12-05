@@ -39,6 +39,7 @@
   const WORK_ITEM_STATUS_LABELS = {
     todo: '待办',
     in_progress: '进行中',
+    waiting: '等待他人',
     blocked: '受阻',
     done: '已完成',
     cancelled: '取消',
@@ -2813,21 +2814,26 @@
     const filter = el('plan-item-filter').value;
     const items = (state.workItemCache || []).filter((item) => {
       const closed = ['done', 'cancelled'].includes(item.status);
-      const matchesStatus = filter === 'all' || (filter === 'closed' ? closed : !closed);
-      return matchesStatus && (!query || [item.title, item.project].some(value => text(value).toLowerCase().includes(query)));
+      const matchesStatus = filter === 'all' || (filter === 'closed' && closed) ||
+        (filter === 'open' && !closed) || (filter === 'waiting' && item.status === 'waiting');
+      return matchesStatus && (!query || [item.title, item.project, item.waiting_on, item.waiting_for]
+        .some(value => text(value).toLowerCase().includes(query)));
     });
     el('plan-backlog-count').textContent = items.length ? items.length + ' 项' : '';
     el('plan-backlog-list').innerHTML = items.length
       ? items.map(item => {
           const priority = item.priority || 'P2';
-          const meta = [item.project, item.due_date && '截止 ' + item.due_date].filter(Boolean).join(' · ');
+          const waiting = item.status === 'waiting';
+          const date = waiting ? item.follow_up_date && '跟进 ' + item.follow_up_date : item.due_date && '截止 ' + item.due_date;
+          const meta = [item.project, waiting && '等 ' + item.waiting_on, date].filter(Boolean).join(' · ');
           return '<button class="todo-row" type="button" data-plan-item-details="' + escapeHTML(item.id) +
             '" aria-controls="feedback-panel" aria-current="' + String(feedback.selectedItem() === item.id) + '">' +
             '<span class="todo-row-text"><strong>' + escapeHTML(item.title) + '</strong>' +
             (meta ? '<small>' + escapeHTML(meta) + '</small>' : '') +
             '</span><span class="priority-pill p-' + escapeHTML(priority) + '">' + escapeHTML(priority) + '</span></button>';
         }).join('')
-      : '<p class="todo-empty">' + (state.planLoading ? '正在读取工作项…' : query ? '没有匹配的工作项' : filter === 'closed' ? '暂无已结束的工作项' : '暂无工作项') + '</p>';
+      : '<p class="todo-empty">' + (state.planLoading ? '正在读取工作项…' : query ? '没有匹配的工作项' :
+        filter === 'waiting' ? '暂无等待他人的工作项' : filter === 'closed' ? '暂无已结束的工作项' : '暂无工作项') + '</p>';
   }
 
   async function autoPlanNow() {
@@ -2883,12 +2889,19 @@
     loadPlan(formatDate(d));
   }
 
-  function openItemModal(item) {
+  function syncItemWaitingFields() {
+    const waiting = el('i-status').value === 'waiting';
+    el('i-waiting').hidden = !waiting;
+    el('i-waiting').disabled = !waiting;
+    el('i-waiting-on').required = waiting;
+    el('i-waiting-for').required = waiting;
+  }
+
+  function openItemModal(item, status) {
     const list = state.projects && state.projects.length ? state.projects : boardProjects();
     const select = el('i-project');
     if (select) {
-      const unassigned = item?.feedback_kind === 'requirement' && !item.project_id && !item.project;
-      select.innerHTML = (unassigned ? '<option value="">交接时选择项目</option>' : '') + list
+      select.innerHTML = '<option value="">不绑定项目</option>' + list
         .map((p) => '<option value="' + escapeHTML(p.name) + '">' + escapeHTML(p.name) + '</option>')
         .join('');
     }
@@ -2897,15 +2910,19 @@
     el('i-title').value = item ? text(item.title) : '';
     el('i-feature').value = item ? text(item.feature) : '';
     el('i-priority').value = item ? text(item.priority, 'P2') : 'P2';
-    el('i-status').value = item ? text(item.status, 'todo') : 'todo';
+    el('i-status').value = status || text(item?.status, 'todo');
+    el('i-waiting-on').value = text(item?.waiting_on);
+    el('i-waiting-for').value = text(item?.waiting_for);
+    el('i-follow-up-date').value = text(item?.follow_up_date);
+    syncItemWaitingFields();
     el('i-estimate').value = item ? Number(item.estimate_minutes) || 0 : 60;
     el('i-remaining').value = item ? Number(item.remaining_minutes) || 0 : 60;
     el('i-due').value = item ? text(item.due_date) : '';
     el('i-notes').value = item ? text(item.notes) : '';
     if (select && item && text(item.project)) select.value = text(item.project);
-    el('item-title').textContent = item ? '编辑工作项' : '新增工作项';
+    el('item-title').textContent = status === 'waiting' ? '等待他人' : item ? '编辑工作项' : '新增工作项';
     el('item-backdrop').hidden = false;
-    setTimeout(() => el('i-title').focus(), 30);
+    setTimeout(() => el(status === 'waiting' ? 'i-waiting-on' : 'i-title').focus(), 30);
   }
 
   function closeItemModal() {
@@ -2916,10 +2933,6 @@
   async function submitItemForm(event) {
     event.preventDefault();
     const project = el('i-project').value;
-    if (!project && !(state.workItemEditing?.feedback_kind === 'requirement' && !state.workItemEditing.project_id)) {
-      notify('请先选择项目。', 'warn');
-      return;
-    }
     const payload = {
       project: project,
       title: el('i-title').value,
@@ -2931,6 +2944,11 @@
       due_date: el('i-due').value,
       notes: el('i-notes').value,
     };
+    if (payload.status === 'waiting') {
+      payload.waiting_on = el('i-waiting-on').value;
+      payload.waiting_for = el('i-waiting-for').value;
+      payload.follow_up_date = el('i-follow-up-date').value;
+    }
     try {
       if (state.workItemEditing) {
         await bridgeInvoke('work-log.item.update', {
@@ -4103,6 +4121,7 @@
       if (event.target === el('item-backdrop')) closeItemModal();
     });
     el('item-form').addEventListener('submit', submitItemForm);
+    el('i-status').addEventListener('change', syncItemWaitingFields);
 
     el('b-close').addEventListener('click', closeBlockModal);
     el('b-cancel').addEventListener('click', closeBlockModal);

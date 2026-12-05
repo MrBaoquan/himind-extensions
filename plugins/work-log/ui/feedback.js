@@ -12,8 +12,8 @@
     const picker = window.buildWorkLogDingTalkPicker({ invoke, esc });
     const live = window.buildWorkLogLiveInbox({ invoke, esc, picker, action: (...args) => action(...args),
       projects: () => state.projects, sourceName: id => state.data?.sources?.[id]?.label });
-    const kinds = { bug: 'Bug', requirement: '需求' };
-    const statuses = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
+    const kinds = { follow_up: '项目跟进', bug: 'Bug', requirement: '需求' };
+    const statuses = { todo: '待办', in_progress: '进行中', waiting: '等待他人', blocked: '受阻', done: '已完成', cancelled: '已取消' };
     const missionStatuses = {
       draft: '草稿', awaiting_assignment: '待指派', planned: '已规划', awaiting_confirmation: '待确认计划',
       active: '执行中', waiting: '等待处理', completed: '已通过验收', failed: '执行失败', canceled: '已取消',
@@ -134,8 +134,9 @@
           state.items.map(item => option(item.id, (item.project ? item.project + ' · ' : '') + item.title, '')).join('') +
           '</select></label><div class="feedback-form" data-new-work-item>' +
           '<label class="field feedback-wide"><span>标题</span><input name="title" value="' + esc(proposal?.title || first.title) + '"></label>' +
-          '<label class="field"><span>项目</span><select name="project_id">' + projectOptions(projectId, first.mode === 'support' ? '交接时选择项目' : '选择项目') + '</select></label>' +
-          '<label class="field"><span>类型</span><select name="kind">' + Object.keys(kinds).map(kind => option(kind, kinds[kind], proposal ? 'requirement' : first.kind)).join('') + '</select></label>' +
+          '<label class="field"><span>项目</span><select name="project_id">' + projectOptions(projectId, '交接时选择项目') + '</select></label>' +
+          '<label class="field"><span>类型</span><select name="kind">' + Object.keys(kinds).map(kind =>
+            option(kind, kinds[kind], !proposal && first.reply?.follow_up ? 'follow_up' : proposal ? 'requirement' : first.kind)).join('') + '</select></label>' +
           '<label class="field"><span>优先级</span><select name="priority">' +
           priorities.map(priority => option(priority, priority, proposal?.priority || 'P2')).join('') + '</select></label>' +
           '<label class="field"><span>待补</span><input name="missing" value="' + esc([...new Set(selected.flatMap(row => row.missing || []))].join('、')) + '"></label>' +
@@ -192,9 +193,11 @@
     function renderItem(item) {
       const refs = (state.data.feedback || []).filter(row => row.work_item_id === item.id);
       const handoffs = item.feedback_handoffs || {};
-      const meta = [item.project || (item.feedback_kind ? '未绑定项目' : ''), kinds[item.feedback_kind], statuses[item.status], item.priority, item.due_date && '截止 ' + item.due_date].filter(Boolean);
+      const meta = [item.project, kinds[item.feedback_kind], statuses[item.status], item.priority, item.due_date && '截止 ' + item.due_date].filter(Boolean);
       const mission = state.mission?.itemId === item.id ? state.mission : null;
       const linked = Boolean(mission?.mission_id);
+      const closed = ['done', 'cancelled'].includes(item.status);
+      const waiting = item.status === 'waiting';
       const result = linked
         ? '<div class="todo-mission-status"><strong>Mission</strong> · ' +
           esc(missionStatuses[mission.status] || mission.status) + '</div>'
@@ -205,14 +208,25 @@
         '<h2 id="todo-detail-title" tabindex="-1" title="' + esc(item.title) + '">' + esc(item.title) +
         '</h2><p class="meta">' + esc(meta.join(' · ')) + '</p>' +
         result + '<div class="todo-detail-actions">' +
-        action(linked ? 'mission-open' : 'mission', linked ? (mission.status === 'completed' ? '查看正式结果' : '打开 Mission') :
-          handoffs.mission ? '打开或重试 Mission' : '创建 Mission 草稿', item.id, 'primary') +
-        action('conversation', handoffs.conversation ? '打开项目对话' : '在项目对话中处理', item.id) +
+        action('record-result', closed ? '补记跟进结果' : '记录跟进结果', item.id, 'primary') +
+        (waiting ? action('resume-item', '恢复待办', item.id) + action('wait-item', '更新等待信息', item.id) : '') +
+        (!closed && !waiting ? action('schedule-item', '排入时间块', item.id) + action('wait-item', '等待他人', item.id) : '') +
+        (linked ? action('mission-open', mission.status === 'completed' ? '查看正式结果' : '打开 Mission', item.id) : '') +
         action('edit', '编辑', item.id, 'subtle') +
-        (['done', 'cancelled'].includes(item.status) ? '' : action('schedule-item', '排入时间块', item.id, 'subtle')) +
-        (linked || mission?.unavailable ? action('mission-refresh', '刷新 Mission 状态', item.id, 'subtle') : '') +
+        '<details class="todo-agent-actions"><summary class="btn subtle">Agent 协助</summary><div class="feedback-actions">' +
+        action('conversation', handoffs.conversation ? '打开项目对话' : '在项目对话中处理', item.id) +
+        (!linked ? action('mission', handoffs.mission ? '打开或重试 Mission' : '创建 Mission 草稿', item.id) : '') +
+        (linked || mission?.unavailable ? action('mission-refresh', '刷新 Mission 状态', item.id, 'subtle') : '') + '</div></details>' +
         '</div></header><div class="todo-scroll todo-detail-body">' +
         '<div data-feedback-handoff></div>' +
+        '<section class="feedback-log" hidden><h3>跟进结果</h3><form data-feedback-form="log" class="feedback-form">' +
+        '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '"><label class="field"><span>日期</span><input name="date" type="date" value="' + today() + '" required></label>' +
+        '<label class="field"><span>阶段</span><select name="stage"><option>跟进</option><option>复现</option><option>修复</option><option>验证</option><option>交付</option></select></label>' +
+        '<label class="field feedback-wide"><span>实际结果或证据</span><textarea name="evidence" required rows="3"></textarea></label>' +
+        '<button class="btn primary" type="submit">保存并查看工作日志</button>' +
+        action('cancel-result', '取消', item.id) + '</form></section>' +
+        (waiting ? '<section><h3>等待 ' + esc(item.waiting_on) + '</h3><p class="feedback-text">' + esc(item.waiting_for) + '</p>' +
+          (item.follow_up_date ? '<p class="meta">跟进日期 ' + esc(item.follow_up_date) + '</p>' : '') + '</section>' : '') +
         (deliveries.length ? '<section class="todo-result"><h3>验收结果</h3><ul>' + deliveries.map(delivery =>
           '<li><span>' + esc(delivery.title) + '</span><span class="meta">' + esc(delivery.evidence_count) +
           ' 条证据</span></li>').join('') + '</ul></section>' : '') +
@@ -220,11 +234,7 @@
         (item.feedback_priority_reason ? '<section><h3>优先级依据</h3><p class="feedback-text">' + esc(item.feedback_priority_reason) + '</p></section>' : '') +
         (item.feedback_missing?.length ? '<p class="meta">待补 ' + esc(item.feedback_missing.join('、')) + '</p>' : '') +
         (refs.length ? '<section class="feedback-originals"><h3>钉钉反馈</h3>' + refs.map(message).join('') + '</section>' : '') +
-        '<details class="feedback-log"><summary>记录实际进度</summary><form data-feedback-form="log" class="feedback-form">' +
-        '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '"><label class="field"><span>日期</span><input name="date" type="date" value="' + today() + '" required></label>' +
-        '<label class="field"><span>阶段</span><select name="stage"><option>复现</option><option>修复</option><option>验证</option><option>交付</option></select></label>' +
-        '<label class="field feedback-wide"><span>实际证据</span><textarea name="evidence" required rows="3"></textarea></label>' +
-        '<button class="btn" type="submit">保存并查看工作日志</button></form></details></div></article>';
+        '</div></article>';
     }
 
     function render() {
@@ -481,7 +491,29 @@
         render();
       });
       const item = workItem(value);
+      const agentActions = button.closest('.todo-agent-actions');
+      if (agentActions) agentActions.open = false;
       if (name === 'edit' && item) return editItem(item);
+      if (name === 'wait-item' && item) return editItem(item, 'waiting');
+      if (name === 'resume-item' && item) return void run(async () => {
+        await invoke('work-log.item.update', { work_item_id: item.id, patch: { status: 'todo' } });
+        await read();
+        render();
+        refreshPlan();
+        status('已恢复待办。');
+      });
+      if (name === 'record-result' || name === 'cancel-result') {
+        const editor = panel.querySelector('.feedback-log');
+        editor.hidden = name === 'cancel-result';
+        if (editor.hidden) {
+          editor.querySelector('form').reset();
+          panel.querySelector('[data-feedback-action="record-result"]').focus();
+        } else {
+          editor.scrollIntoView({ block: 'nearest' });
+          editor.querySelector('textarea').focus({ preventScroll: true });
+        }
+        return;
+      }
       if (name === 'schedule-item' && item) return scheduleItem(item);
       if (name === 'original' && /^https:\/\//i.test(value)) {
         return void run(() => invoke('work-log.link.open', { url: value }));
@@ -605,6 +637,8 @@
         case 'log':
           void run(async () => {
             await call('log', fields);
+            form.reset();
+            form.closest('.feedback-log').hidden = true;
             await openLog(fields.date);
           });
           break;

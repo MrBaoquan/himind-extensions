@@ -128,7 +128,7 @@ func TestFeedbackWorkItemLifecycleAndRetry(t *testing.T) {
 	if got := must(prepareFeedbackHandoff(root, mission)).(map[string]any)["handoff"].(feedbackHandoff); got.WorkItemID != frozen.WorkItemID {
 		t.Fatalf("handoff routes lost shared identity: %+v", got)
 	}
-	log := feedbackInput{WorkItemID: item.ID, Date: "2026-12-04", Stage: "验证", Evidence: "复测导出成功"}
+	log := feedbackInput{WorkItemID: item.ID, Date: "2026-12-04", Stage: "跟进", Evidence: "已核对当前处理状态"}
 	must(feedbackLog(root, log))
 	must(feedbackLog(root, log))
 	day := must(readDay(root, log.Date)).(dayFile)
