@@ -8,7 +8,7 @@
     const list = document.getElementById('todo-list');
     const schedule = document.getElementById('todo-schedule');
     const call = (action, input = {}) => invoke('work-log.feedback.' + action, input);
-    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null };
+    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null, proposal: null };
     const kinds = { bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
     const missionStatuses = {
@@ -22,8 +22,12 @@
       '<option value="' + esc(value) + '"' + (value === current ? ' selected' : '') + '>' + esc(label) + '</option>';
     const projectOptions = (current, blank) => option('', blank, current) +
       state.projects.map(project => option(project.id, project.name, current)).join('');
+    const workspaceOptions = (project, current = '') => option('', '交接时选择目录', current) +
+      (state.projects.find(entry => entry.id === project)?.paths || []).filter(path => path.workspace_id)
+        .map(path => option(path.workspace_id, path.path, current)).join('');
     const groupName = source => source.label || source.conversation_id;
-    const message = (data) => '<details><summary>原文与来源</summary><p class="feedback-text">' +
+    const productScope = source => [source.product, source.product_version].filter(Boolean).join(' · ');
+    const message = (data, open = false) => '<details' + (open ? ' open' : '') + '><summary>原文与来源</summary><p class="feedback-text">' +
       esc(data.text || '原消息没有文本') + '</p><p class="meta">' +
       esc([data.organization || data.organization_id, data.account || data.account_id, data.conversation || data.conversation_id, data.sender, data.occurred_at].filter(Boolean).join(' · ')) +
       '</p><p class="meta">会话 ' + esc(data.conversation_id) + ' · 消息 ' + esc(data.message_id) + '</p>' +
@@ -44,27 +48,41 @@
       const sources = Object.values(state.data.sources || {});
       const source = state.data.sources?.[state.group] || {};
       const articles = state.data.articles?.[state.group] || [];
-      return '<h2>待办来源</h2><form data-feedback-form="source" class="feedback-form">' +
-        '<label class="field"><span>反馈群 ID</span><input name="conversation_id" required maxlength="512" value="' + esc(source.conversation_id || '') + '"></label>' +
+      const isSupport = source.mode === 'support';
+      return '<div class="feedback-split"><div class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>待办来源</h2>' +
+        action('source', '新增反馈群') + '</header><div class="todo-scroll feedback-pane-body">' +
+        (sources.length ? '<ul class="support-questions">' + sources.map(group =>
+          '<li><button type="button" class="support-question" data-feedback-action="source" data-value="' + esc(group.conversation_id) +
+          '" aria-pressed="' + String(group.conversation_id === state.group) + '"><strong>' + esc(groupName(group)) + '</strong><small>' +
+          esc([group.mode === 'support' ? '产品答疑与需求' : '项目待办', productScope(group),
+            state.projects.find(project => project.id === group.project_id)?.name || '未绑定项目'].filter(Boolean).join(' · ')) +
+          '</small></button></li>').join('') + '</ul>' : '<p class="meta">还没有反馈群。</p>') +
+        '</div></div><section class="feedback-pane"><header class="feedback-pane-head"><h2>' + esc(source.conversation_id ? groupName(source) : '新增反馈群') +
+        '</h2><button class="btn primary" type="submit" form="feedback-source-form">保存反馈群</button></header>' +
+        '<div class="todo-scroll feedback-pane-body"><form id="feedback-source-form" data-feedback-form="source" class="feedback-form">' +
+        '<label class="field"><span>反馈群 ID</span><input name="conversation_id" required maxlength="512"' + (source.conversation_id ? ' readonly' : '') +
+        ' value="' + esc(source.conversation_id || '') + '"></label>' +
         '<label class="field"><span>名称</span><input name="label" maxlength="160" value="' + esc(source.label || '') + '"></label>' +
         '<label class="field"><span>处理方式</span><select name="mode">' + option('project', '项目待办', source.mode || 'project') +
-        option('support', '产品答疑', source.mode) + '</select></label>' +
-        '<label class="field"><span>绑定项目</span><select name="project_id">' + projectOptions(source.project_id || '', '未绑定') + '</select></label>' +
-        '<button class="btn primary" type="submit">保存反馈群</button></form>' +
-        (sources.length ? '<ul class="feedback-list">' + sources.map(group =>
-          '<li><div><strong>' + esc(groupName(group)) + '</strong><p class="meta">' +
-          (group.mode === 'support' ? '产品答疑' : '项目待办') + ' · ' + esc(state.projects.find(project => project.id === group.project_id)?.name || '未绑定项目') +
-          (group.account_id ? ' · ' + esc(group.organization_id) + ' / ' + esc(group.account_id) : '') +
-          '</p></div>' + action('source', '编辑', group.conversation_id) + '</li>').join('') + '</ul>' : '') +
-        (source.mode === 'support' ? '<section class="support-knowledge"><h3>' + esc(groupName(source)) + ' · 公开答疑资料</h3>' +
+        option('support', '产品答疑与需求', source.mode) + '</select></label>' +
+        '<div class="feedback-form feedback-wide" data-product-scope' + (isSupport ? '' : ' hidden') + '>' +
+        '<label class="field"><span>产品</span><input name="product" maxlength="120" value="' + esc(source.product || '') + '"></label>' +
+        '<label class="field"><span>产品版本</span><input name="product_version" maxlength="48" value="' + esc(source.product_version || '') + '"></label></div>' +
+        '<label class="field"><span>绑定项目</span><select name="project_id">' + projectOptions(source.project_id || '', '交接时选择项目') + '</select></label>' +
+        '<label class="field"><span>绑定目录</span><select name="workspace_id">' +
+        workspaceOptions(source.project_id || '', source.workspace_id || '') + '</select></label></form>' +
+        (source.account_id ? '<p class="meta">读取账号 ' + esc(source.organization_id + ' / ' + source.account_id) + '</p>' : '') +
+        (isSupport ? '<section class="support-knowledge"><h3>允许对外引用的资料</h3>' +
           '<form class="feedback-form" data-feedback-form="knowledge"><input type="hidden" name="conversation_id" value="' + esc(state.group) + '">' +
           '<label class="field"><span>资料标题</span><input name="title" maxlength="120" required></label>' +
           '<label class="field"><span>适用版本</span><input name="version" maxlength="48" placeholder="通用资料可留空"></label>' +
           '<label class="field"><span>公开链接</span><input name="url" type="url" maxlength="400" required></label>' +
           '<label class="field feedback-wide"><span>公开资料摘录</span><textarea name="text" rows="3" maxlength="3000" required></textarea></label>' +
-          '<button class="btn" type="submit">保存资料</button></form>' +
-          '<ul class="feedback-list">' + articles.map(a => '<li><span>' + esc(a.title + (a.version ? ' · ' + a.version : '')) +
-          '</span>' + action('original', '打开资料', a.url) + '</li>').join('') + '</ul></section>' : '');
+          '<button class="btn" type="submit">登记为可对外引用</button></form>' +
+          '<ul class="feedback-list">' + articles.filter(a => (a.product || '') === (source.product || '')).map(a =>
+            '<li><span>' + esc(a.title + (a.version ? ' · ' + a.version : '')) +
+            '</span>' + action('original', '打开资料', a.url) + '</li>').join('') + '</ul></section>' : '') +
+        '</div></section></div>';
     }
 
     function renderCollect(sources) {
@@ -81,57 +99,85 @@
       const first = selected[0];
       const selectedProjects = new Set(selected.map(row => state.data.sources?.[row.conversation_id]?.project_id || ''));
       const projectId = selectedProjects.size === 1 ? [...selectedProjects][0] : '';
-      return '<h2>待确认</h2>' + renderCollect(sources) +
+      const canMerge = selected.length >= 2 && selected.length <= 12 &&
+        selected.every(row => row.mode === 'support' && row.conversation_id === first.conversation_id);
+      const proposal = state.proposal;
+      const priorities = ['P0', 'P1', 'P2', 'P3'];
+      return '<div class="feedback-split"><div class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>待确认</h2>' +
+        '<span class="meta">' + candidates.length + ' 条</span>' + renderCollect(sources) + '</header>' +
+        '<div class="todo-scroll feedback-pane-body">' +
         (candidates.length ? '<ul class="feedback-list">' + candidates.map(row =>
           '<li><div><label class="feedback-choice"><input type="checkbox" data-feedback-id="' + esc(row.id) + '"' +
           (state.selected.has(row.id) ? ' checked' : '') + '><strong>' + esc(row.title) + '</strong></label>' +
-          '<p class="meta">' + kinds[row.kind] + (row.missing?.length ? ' · 待补 ' + esc(row.missing.join('、')) : '') + '</p>' + message(row) +
+          '<p class="meta">' + esc(groupName(state.data.sources[row.conversation_id] || row)) + ' · ' + kinds[row.kind] +
+          (row.missing?.length ? ' · 待补 ' + esc(row.missing.join('、')) : '') + '</p>' + message(row) +
           '</div></li>').join('') + '</ul>' : '<p class="meta">当前没有待确认的反馈。</p>') +
-        (first ? '<form data-feedback-form="confirm" class="feedback-form feedback-review"><h3>确认 ' + selected.length + ' 条反馈</h3>' +
+        '</div></div><section class="feedback-pane">' +
+        (first ? '<header class="feedback-pane-head"><h2>已选 ' + selected.length + ' 条反馈</h2>' +
+          (canMerge ? action('propose', '拟定归并建议') : '') +
+          '<button class="btn primary" type="submit" form="feedback-confirm-form">确认所选反馈</button></header>' +
+          '<div class="todo-scroll feedback-pane-body"><form id="feedback-confirm-form" data-feedback-form="confirm" class="feedback-form">' +
           '<label class="field"><span>关联工作项</span><select name="work_item_id">' + option('', '新建工作项', '') +
           state.items.map(item => option(item.id, (item.project ? item.project + ' · ' : '') + item.title, '')).join('') +
           '</select></label><div class="feedback-form" data-new-work-item>' +
-          '<label class="field"><span>标题</span><input name="title" value="' + esc(first.title) + '"></label>' +
-          '<label class="field"><span>项目</span><select name="project_id">' + projectOptions(projectId, '选择项目') + '</select></label>' +
-          '<label class="field"><span>类型</span><select name="kind">' + Object.keys(kinds).map(kind => option(kind, kinds[kind], first.kind)).join('') + '</select></label>' +
+          '<label class="field feedback-wide"><span>标题</span><input name="title" value="' + esc(proposal?.title || first.title) + '"></label>' +
+          '<label class="field"><span>项目</span><select name="project_id">' + projectOptions(projectId, first.mode === 'support' ? '交接时选择项目' : '选择项目') + '</select></label>' +
+          '<label class="field"><span>类型</span><select name="kind">' + Object.keys(kinds).map(kind => option(kind, kinds[kind], proposal ? 'requirement' : first.kind)).join('') + '</select></label>' +
+          '<label class="field"><span>优先级</span><select name="priority">' +
+          priorities.map(priority => option(priority, priority, proposal?.priority || 'P2')).join('') + '</select></label>' +
           '<label class="field"><span>待补</span><input name="missing" value="' + esc([...new Set(selected.flatMap(row => row.missing || []))].join('、')) + '"></label>' +
-          '<label class="field feedback-wide"><span>整理后的说明</span><textarea name="notes" rows="2"></textarea></label></div>' +
-          '<button class="btn primary" type="submit">确认所选反馈</button></form>' : '');
+          '<label class="field feedback-wide"><span>整理后的说明</span><textarea name="notes" rows="4">' + esc(proposal?.notes || '') + '</textarea></label>' +
+          '<label class="field feedback-wide"><span>优先级依据</span><textarea name="priority_reason" rows="2" maxlength="600">' + esc(proposal?.priority_reason || '') +
+          '</textarea></label></div></form></div>' : '<p class="todo-empty">选择左侧反馈，查看或确认工作项。</p>') +
+        '</section></div>';
     }
 
     function renderReplies() {
       const sources = Object.values(state.data.sources || {}).filter(group => group.mode === 'support');
       const rows = (state.data.feedback || []).filter(row => row.mode === 'support');
       const current = rows.find(row => row.id === state.question) || rows[0];
-      const replyStatus = row => ({ sent: '已发送', unknown: '待核对发送结果', draft: '草稿' })[row.reply?.state] ||
+      const replyStatus = row => ({ sent: '已发送', unknown: '待核对发送结果', draft: '草稿', manual_review: '待人工处理', no_reply: '已收集建议' })[row.reply?.state] ||
         (row.reply_state === 'quoted_reply' ? '钉钉已回复' : '待回复');
-      return '<h2>待回复</h2>' + renderCollect(sources) + (!current ? '<p class="meta">暂无产品答疑消息。</p>' :
-        '<div class="support-layout"><ul class="support-questions" aria-label="产品答疑消息">' + rows.map(row =>
+      const editable = current && !['sent', 'unknown'].includes(current.reply?.state) && current.reply_state !== 'quoted_reply';
+      const canAnalyze = editable && !['draft', 'no_reply'].includes(current.reply?.state);
+      const canPromote = current && !current.work_item_id && !current.reply?.promoted;
+      return '<div class="feedback-split"><div class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>待回复</h2>' + renderCollect(sources) +
+        '</header><div class="todo-scroll feedback-pane-body">' + (!current ? '<p class="meta">暂无产品答疑消息。</p>' :
+        '<ul class="support-questions" aria-label="产品答疑消息">' + rows.map(row =>
           '<li><button type="button" class="support-question" data-feedback-action="question" data-value="' + esc(row.id) +
           '" aria-pressed="' + String(row === current) + '"><strong>' + esc(row.title) + '</strong><small>' +
           esc(groupName(state.data.sources[row.conversation_id]) + ' · ' + replyStatus(row)) + '</small></button></li>').join('') +
-        '</ul><section class="support-editor" aria-label="引用回复"><header><h3>' + esc(current.title) + '</h3><span class="meta">' + replyStatus(current) +
-        '</span></header>' + message(current) +
-        (!['sent', 'unknown'].includes(current.reply?.state) && current.reply_state !== 'quoted_reply' ?
-          '<form data-feedback-form="reply"><input type="hidden" name="feedback_id" value="' + esc(current.id) + '">' +
+        '</ul>') + '</div></div><section class="feedback-pane support-editor" aria-label="引用回复">' +
+        (!current ? '<p class="todo-empty">选择一条消息审阅引用回复。</p>' :
+        '<header class="feedback-pane-head"><h2>引用回复</h2><span class="meta">' + replyStatus(current) + '</span>' +
+        (canAnalyze ? action('generate', current.reply?.state === 'manual_review' ? '重新分析' : '分析并拟稿', current.id, 'primary') : '') +
+        (editable ? '<button class="btn" type="submit" form="feedback-reply-form">保存草稿</button>' : '') +
+        (canPromote ? action('promote', '转待确认', current.id) :
+          (current.reply?.promoted && !current.work_item_id ? action('review-pending', '查看待确认', current.id) :
+            (current.work_item_id ? action('linked-item', '查看工作项', current.work_item_id) : ''))) +
+        '</header><div class="todo-scroll feedback-pane-body"><h3>' + esc(current.title) + '</h3>' +
+        '<p class="meta">' + esc(productScope(state.data.sources[current.conversation_id])) + '</p>' +
+        message(current, true) +
+        (current.reply?.review_reason ? '<p class="feedback-review-reason">' + esc(current.reply.review_reason) + '</p>' : '') +
+        (editable ?
+          '<form id="feedback-reply-form" data-feedback-form="reply"><input type="hidden" name="feedback_id" value="' + esc(current.id) + '">' +
           '<label class="field"><span>回复草稿</span><textarea name="text" rows="6" maxlength="1500">' + esc(current.reply?.text || '') + '</textarea></label>' +
-          '<div class="feedback-actions">' + action('generate', '生成 AI 草稿', current.id, 'primary') +
-          '<button class="btn" type="submit">保存草稿</button>' +
-          (!current.work_item_id && !current.reply?.promoted ? action('promote', '转待确认', current.id) : '') +
-          '</div></form>' +
-          (current.reply?.state === 'draft' && current.sender_id ? '<form class="support-send" data-feedback-form="send"><input type="hidden" name="feedback_id" value="' +
-            esc(current.id) + '"><label><input type="checkbox" name="confirmed" required> 确认以当前钉钉账号回复原群</label>' +
-            '<button class="btn" type="submit">发送已保存的引用回复</button></form>' : '') :
+          '</form>' :
           '<p class="feedback-text">' + esc(current.reply?.text || current.reply_excerpt || '') + '</p>') +
-        (current.reply?.references?.length ? '<ul class="feedback-list">' + current.reply.references.map(a =>
-          '<li><span>' + esc(a.title + (a.version ? ' · ' + a.version : '')) + '</span>' + action('original', '查看依据', a.url) + '</li>').join('') + '</ul>' : '') +
-        '</section></div>');
+        (current.reply?.references?.length ? '<section class="support-knowledge"><h3>答复依据</h3><ul class="feedback-list">' + current.reply.references.map(a =>
+          '<li><div><strong>' + esc(a.title + (a.version ? ' · ' + a.version : '')) + '</strong><p class="feedback-text">' +
+          esc(a.text) + '</p></div>' + action('original', '打开资料', a.url) + '</li>').join('') + '</ul></section>' : '') +
+        (editable && current.reply?.state === 'draft' && current.sender_id ? '<details class="support-send"><summary>手动发送</summary>' +
+          '<form data-feedback-form="send"><input type="hidden" name="feedback_id" value="' + esc(current.id) +
+          '"><label><input type="checkbox" name="confirmed" required> 确认以当前钉钉账号回复原群</label>' +
+          '<button class="btn" type="submit">发送已保存的引用回复</button></form></details>' : '') +
+        '</div>') + '</section></div>';
     }
 
     function renderItem(item) {
       const refs = (state.data.feedback || []).filter(row => row.work_item_id === item.id);
       const handoffs = item.feedback_handoffs || {};
-      const meta = [item.project, kinds[item.feedback_kind], statuses[item.status], item.due_date && '截止 ' + item.due_date].filter(Boolean);
+      const meta = [item.project || (item.feedback_kind ? '未绑定项目' : ''), kinds[item.feedback_kind], statuses[item.status], item.priority, item.due_date && '截止 ' + item.due_date].filter(Boolean);
       const mission = state.mission?.itemId === item.id ? state.mission : null;
       const linked = Boolean(mission?.mission_id);
       const result = linked
@@ -156,6 +202,7 @@
           '<li><span>' + esc(delivery.title) + '</span><span class="meta">' + esc(delivery.evidence_count) +
           ' 条证据</span></li>').join('') + '</ul></section>' : '') +
         (item.notes ? '<section><h3>备注</h3><p class="feedback-text">' + esc(item.notes) + '</p></section>' : '') +
+        (item.feedback_priority_reason ? '<section><h3>优先级依据</h3><p class="feedback-text">' + esc(item.feedback_priority_reason) + '</p></section>' : '') +
         (item.feedback_missing?.length ? '<p class="meta">待补 ' + esc(item.feedback_missing.join('、')) + '</p>' : '') +
         (refs.length ? '<section class="feedback-originals"><h3>钉钉反馈</h3>' + refs.map(message).join('') + '</section>' : '') +
         '<details class="feedback-log"><summary>记录实际进度</summary><form data-feedback-form="log" class="feedback-form">' +
@@ -192,7 +239,7 @@
           '<p class="todo-empty">' + (state.items.length ? '选择一个工作项查看详情' : '新增工作项后在这里处理') + '</p>');
       } else {
         const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() : state.tab === 'pending' ? renderPending() : '';
-        panel.innerHTML = statusLine + '<div class="todo-scroll todo-feedback-body">' + body + '</div>';
+        panel.innerHTML = statusLine + body;
       }
       syncBusy();
     }
@@ -286,7 +333,8 @@
         (data.workspaces || []).map(workspace => option(workspace.id, workspace.path, data.suggested)).join('') + '</select></label>' +
         (route === 'mission' ? '<label class="field"><span>权限意图</span><select name="permission" required><option value="">选择权限</option><option value="workspace_write">工作区开发</option><option value="full_access">完全访问</option></select></label>' : '') +
         '<button class="btn primary" type="submit">' + (route === 'mission' ? '创建待指派草稿' : '打开待发送草稿') + '</button></form>';
-      container.querySelector('select').focus();
+      container.scrollIntoView({ block: 'nearest' });
+      container.querySelector('select').focus({ preventScroll: true });
     }
 
     nav.forEach(button => button.addEventListener('click', () => {
@@ -299,12 +347,17 @@
       if (input.dataset.feedbackId) {
         if (input.checked) state.selected.add(input.dataset.feedbackId);
         else state.selected.delete(input.dataset.feedbackId);
+        state.proposal = null;
         render();
         const id = input.dataset.feedbackId;
         [...panel.querySelectorAll('[data-feedback-id]')].find(node => node.dataset.feedbackId === id)?.focus();
       } else if (input.name === 'work_item_id') {
         const fields = panel.querySelector('[data-new-work-item]');
         if (fields) fields.hidden = Boolean(input.value);
+      } else if (input.name === 'mode' && input.form?.dataset.feedbackForm === 'source') {
+        input.form.querySelector('[data-product-scope]').hidden = input.value !== 'support';
+      } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'source') {
+        input.form.querySelector('[name="workspace_id"]').innerHTML = workspaceOptions(input.value);
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'handoff') {
         const form = Object.fromEntries(new FormData(input.form));
         const item = workItem(form.work_item_id);
@@ -327,18 +380,35 @@
       if (name === 'configure') return void load('sources', undefined, false);
       if (name === 'source') { state.group = value; return render(); }
       if (name === 'question') { state.question = value; return render(); }
+      if (name === 'linked-item') return void load('items', value);
+      if (name === 'review-pending' || name === 'promote') return void run(async () => {
+        if (name === 'promote') {
+          await call('reply.promote', { feedback_id: value });
+          await read();
+        }
+        state.tab = 'pending';
+        state.selected = new Set([value]);
+        state.proposal = null;
+        render();
+        if (name === 'promote') status('消息已加入待确认。');
+      });
       if (name === 'generate') return void run(async () => {
-        await call('reply.generate', { feedback_id: value });
+        const result = await call('reply.generate', { feedback_id: value });
         state.question = value;
         await read(); render();
-        status('AI 草稿已生成，请审阅。');
-      }, '正在依据公开资料拟稿…');
-      if (name === 'promote') return void run(async () => {
-        await call('reply.promote', { feedback_id: value });
-        await read();
-        state.tab = 'pending'; state.selected.add(value); render();
-        status('消息已加入待确认。');
-      });
+        status(result.state === 'draft' ? '引用回复草稿已生成。' :
+          result.state === 'no_reply' ? '建议已加入待确认。' : '消息已标为待人工处理。');
+      }, '正在分析消息并查找公开资料…');
+      if (name === 'propose') return void run(async () => {
+        const proposal = await call('requirement.propose', { feedback_ids: [...state.selected] });
+        if (!proposal.related) {
+          status('未发现可归并的同一诉求，请核对原文。', true);
+          return;
+        }
+        state.proposal = proposal;
+        render();
+        status('已拟定归并建议，请审阅后确认。');
+      }, '正在归并所选反馈…');
       if (name === 'mission-refresh') return void run(async () => { await readMission(value); render(); });
       if (name === 'mission-open') return void run(async () => {
         const result = await invoke('host.work-item.handoff.v1', { operation: 'open_mission', work_item_id: value });
@@ -414,6 +484,7 @@
           void run(async () => {
             const item = await call('confirm', { ...fields, feedback_ids: [...state.selected], missing: fields.missing.split(/[、,，]/).map(value => value.trim()).filter(Boolean) });
             state.selected.clear();
+            state.proposal = null;
             state.tab = 'items';
             state.item = item.id;
             state.detailOpen = true;

@@ -2887,7 +2887,8 @@
     const list = state.projects && state.projects.length ? state.projects : boardProjects();
     const select = el('i-project');
     if (select) {
-      select.innerHTML = list
+      const unassigned = item?.feedback_kind === 'requirement' && !item.project_id && !item.project;
+      select.innerHTML = (unassigned ? '<option value="">交接时选择项目</option>' : '') + list
         .map((p) => '<option value="' + escapeHTML(p.name) + '">' + escapeHTML(p.name) + '</option>')
         .join('');
     }
@@ -2915,7 +2916,7 @@
   async function submitItemForm(event) {
     event.preventDefault();
     const project = el('i-project').value;
-    if (!project) {
+    if (!project && !(state.workItemEditing?.feedback_kind === 'requirement' && !state.workItemEditing.project_id)) {
       notify('请先选择项目。', 'warn');
       return;
     }

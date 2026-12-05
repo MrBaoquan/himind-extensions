@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,10 +18,13 @@ import (
 type feedbackSource struct {
 	ConversationID string `json:"conversation_id"`
 	ProjectID      string `json:"project_id,omitempty"`
+	WorkspaceID    string `json:"workspace_id,omitempty"`
 	Label          string `json:"label,omitempty"`
 	OrganizationID string `json:"organization_id,omitempty"`
 	AccountID      string `json:"account_id,omitempty"`
 	Mode           string `json:"mode,omitempty"`
+	Product        string `json:"product,omitempty"`
+	ProductVersion string `json:"product_version,omitempty"`
 }
 
 type feedbackInbox struct {
@@ -41,6 +45,8 @@ type feedbackInput struct {
 	WorkspaceID    string                       `json:"workspace_id"`
 	Title          string                       `json:"title"`
 	Notes          string                       `json:"notes"`
+	Priority       string                       `json:"priority"`
+	PriorityReason string                       `json:"priority_reason"`
 	Kind           string                       `json:"kind"`
 	Missing        []string                     `json:"missing"`
 	Route          string                       `json:"route"`
@@ -88,6 +94,8 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return collectFeedback(root, in.ConversationID, in.Days)
 	case "work-log.feedback.confirm":
 		return confirmFeedback(root, in)
+	case "work-log.feedback.requirement.propose":
+		return proposeSupportRequirement(root, in.FeedbackIDs)
 	case "work-log.feedback.handoff":
 		return prepareFeedbackHandoff(root, in)
 	case "work-log.feedback.log":
@@ -145,12 +153,21 @@ func listFeedback(root string) (any, error) {
 func saveFeedbackSource(root string, source feedbackSource) (any, error) {
 	source.ConversationID = strings.TrimSpace(source.ConversationID)
 	source.ProjectID = strings.TrimSpace(source.ProjectID)
+	source.WorkspaceID = strings.TrimSpace(source.WorkspaceID)
 	source.Label = strings.TrimSpace(source.Label)
+	source.Product = strings.TrimSpace(source.Product)
+	source.ProductVersion = strings.TrimSpace(source.ProductVersion)
 	if source.Mode != "" && source.Mode != "project" && source.Mode != "support" {
 		return nil, errors.New("请选择项目待办或产品答疑")
 	}
 	if source.ConversationID == "" || len(source.ConversationID) > 512 || strings.ContainsAny(source.ConversationID, "\r\n\t ,") {
 		return nil, errors.New("需要一个反馈群 openConversationId")
+	}
+	if len([]rune(source.Product)) > 120 || len([]rune(source.ProductVersion)) > 48 {
+		return nil, errors.New("产品名称最多 120 字，版本最多 48 字")
+	}
+	if source.WorkspaceID != "" && source.ProjectID == "" {
+		return nil, errors.New("请先选择目录所属的 Agent 项目")
 	}
 	if source.ProjectID != "" {
 		snapshot, err := loadAgentWorkspace(context.Background())
@@ -159,6 +176,11 @@ func saveFeedbackSource(root string, source feedbackSource) (any, error) {
 		}
 		if _, err := feedbackProject(snapshot, source.ProjectID); err != nil {
 			return nil, err
+		}
+		if source.WorkspaceID != "" && !slices.ContainsFunc(feedbackWorkspaces(snapshot, source.ProjectID), func(binding agentWorkspaceBinding) bool {
+			return binding.ID == source.WorkspaceID
+		}) {
+			return nil, errors.New("请选择该项目下有效的登记目录")
 		}
 	}
 	unlock, err := lockRoot(root)
@@ -176,6 +198,7 @@ func saveFeedbackSource(root string, source feedbackSource) (any, error) {
 	old := file.Feedback.Sources[source.ConversationID]
 	if source.Mode == "" {
 		source.Mode = old.Mode
+		source.Product, source.ProductVersion = old.Product, old.ProductVersion
 	}
 	source.OrganizationID, source.AccountID = old.OrganizationID, old.AccountID
 	file.Feedback.Sources[source.ConversationID] = source
@@ -321,28 +344,35 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 	if in.Kind != "bug" && in.Kind != "requirement" {
 		return nil, errors.New("请选择 Bug 或需求")
 	}
-	snapshot, err := loadAgentWorkspace(context.Background())
-	if err != nil {
-		return nil, err
-	}
-	projectID := in.ProjectID
+	projectID := strings.TrimSpace(in.ProjectID)
 	if projectID == "" {
+		group := file.Feedback.Messages[ids[0]].ConversationID
+		source := file.Feedback.Sources[group]
+		canRemainUnassigned := source.Mode == "support" && in.Kind == "requirement"
+		projectID = source.ProjectID
 		for _, id := range ids {
-			bound := file.Feedback.Sources[file.Feedback.Messages[id].ConversationID].ProjectID
-			if bound == "" || (projectID != "" && projectID != bound) {
+			candidateGroup := file.Feedback.Messages[id].ConversationID
+			bound := file.Feedback.Sources[candidateGroup].ProjectID
+			if bound != projectID || (bound == "" && (!canRemainUnassigned || candidateGroup != group)) {
 				return nil, errors.New("反馈群未绑定同一项目，请明确选择项目")
 			}
-			projectID = bound
 		}
 	}
-	project, err := feedbackProject(snapshot, projectID)
-	if err != nil {
-		return nil, err
+	var pf projectsFile
+	if projectID != "" {
+		snapshot, err := loadAgentWorkspace(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		if _, err := feedbackProject(snapshot, projectID); err != nil {
+			return nil, err
+		}
+		pf = projectViewFromAgent(snapshot, workspaceBusiness{})
 	}
-	pf := projectViewFromAgent(snapshot, workspaceBusiness{})
 	item, err := normalizeWorkItem(root, &pf, workItem{
 		ID:        "wi-feedback-" + file.Feedback.Messages[ids[0]].Key(),
-		ProjectID: project.ID, Title: in.Title, Notes: in.Notes, Source: "dingtalk",
+		ProjectID: projectID, Title: in.Title, Notes: in.Notes, Source: "dingtalk",
+		Priority: in.Priority, FeedbackPriorityReason: clipFeedbackText(strings.TrimSpace(in.PriorityReason), 600),
 		FeedbackKind: in.Kind, FeedbackIDs: ids, FeedbackMissing: trimList(in.Missing),
 	}, time.Now().Format(time.RFC3339))
 	if err != nil {
@@ -414,8 +444,20 @@ func prepareFeedbackHandoff(root string, in feedbackInput) (any, error) {
 	choices := feedbackWorkspaces(snapshot, projectID)
 	if in.WorkspaceID == "" {
 		suggested := ""
-		if len(choices) == 1 && projectID == item.ProjectID {
-			suggested = choices[0].ID
+		if projectID == item.ProjectID {
+			if len(choices) == 1 {
+				suggested = choices[0].ID
+			} else if len(item.FeedbackIDs) > 0 {
+				group := file.Feedback.Messages[item.FeedbackIDs[0]].ConversationID
+				source := file.Feedback.Sources[group]
+				if source.ProjectID == projectID && source.WorkspaceID != "" &&
+					slices.ContainsFunc(choices, func(binding agentWorkspaceBinding) bool { return binding.ID == source.WorkspaceID }) &&
+					!slices.ContainsFunc(item.FeedbackIDs, func(id string) bool {
+						return file.Feedback.Messages[id].ConversationID != group
+					}) {
+					suggested = source.WorkspaceID
+				}
+			}
 		}
 		return map[string]any{"workspaces": choices, "suggested": suggested}, nil
 	}
@@ -444,6 +486,9 @@ func buildFeedbackHandoff(inbox feedbackInbox, item workItem, in feedbackInput, 
 	if item.Notes != "" {
 		draft = append(draft, "已确认事项："+item.Notes)
 	}
+	if item.FeedbackPriorityReason != "" {
+		draft = append(draft, "优先级 "+item.Priority+"："+item.FeedbackPriorityReason)
+	}
 	if len(item.FeedbackMissing) > 0 {
 		draft = append(draft, "待补："+strings.Join(item.FeedbackMissing, "、"))
 	}
@@ -469,7 +514,7 @@ func buildFeedbackHandoff(inbox feedbackInbox, item workItem, in feedbackInput, 
 func clipFeedbackText(text string, limit int) string {
 	runes := []rune(text)
 	if len(runes) > limit {
-		return string(runes[:limit]) + "…"
+		return string(runes[:limit-1]) + "…"
 	}
 	return text
 }

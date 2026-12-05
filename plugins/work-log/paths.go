@@ -9,10 +9,11 @@ import (
 
 // projectPath 是登记表里持久化的路径映射。
 type projectPath struct {
-	Path   string `json:"path"`
-	Kind   string `json:"kind,omitempty"`   // repo | workdir | svn | release | ...
-	Label  string `json:"label,omitempty"`  // 人类可读的说明
-	Source string `json:"source,omitempty"` // local | workbench | declared
+	WorkspaceID string `json:"workspace_id,omitempty"`
+	Path        string `json:"path"`
+	Kind        string `json:"kind,omitempty"`   // repo | workdir | svn | release | ...
+	Label       string `json:"label,omitempty"`  // 人类可读的说明
+	Source      string `json:"source,omitempty"` // local | workbench | declared
 }
 
 // normalizePathKey 把路径归一到可比较的键：统一分隔符、去掉 Windows 长路径前缀、
@@ -66,12 +67,16 @@ func pathMatchScore(dirKey, mapKey string) int {
 func pathsToMaps(paths []projectPath) []map[string]any {
 	out := make([]map[string]any, 0, len(paths))
 	for _, p := range paths {
-		out = append(out, map[string]any{
+		item := map[string]any{
 			"path":   p.Path,
 			"kind":   p.Kind,
 			"label":  p.Label,
 			"source": p.Source,
-		})
+		}
+		if p.WorkspaceID != "" {
+			item["workspace_id"] = p.WorkspaceID
+		}
+		out = append(out, item)
 	}
 	return out
 }

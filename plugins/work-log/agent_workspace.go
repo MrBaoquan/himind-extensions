@@ -196,7 +196,7 @@ func projectViewFromAgent(snapshot agentWorkspaceSnapshot, business workspaceBus
 	result := projectsFile{SchemaVersion: projectsSchemaVersion, Projects: make([]project, 0, len(snapshot.Projects))}
 	bindings := make(map[string][]projectPath)
 	for _, item := range snapshot.Workspaces {
-		bindings[item.ProjectID] = append(bindings[item.ProjectID], projectPath{Path: item.Path, Kind: item.Role, Source: "agent"})
+		bindings[item.ProjectID] = append(bindings[item.ProjectID], projectPath{WorkspaceID: item.ID, Path: item.Path, Kind: item.Role, Source: "agent"})
 	}
 	for _, item := range snapshot.Projects {
 		result.Projects = append(result.Projects, project{

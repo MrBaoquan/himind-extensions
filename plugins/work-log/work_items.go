@@ -17,32 +17,33 @@ import (
 const workItemsSchemaVersion = "work-log-work-items.v1"
 
 type workItem struct {
-	ID                 string                     `json:"id"`
-	ProjectID          string                     `json:"project_id,omitempty"`
-	Project            string                     `json:"project,omitempty"`
-	Feature            string                     `json:"feature,omitempty"`
-	Exhibit            string                     `json:"exhibit,omitempty"`
-	Title              string                     `json:"title"`
-	Status             string                     `json:"status"`
-	Priority           string                     `json:"priority"`
-	EstimateMinutes    int                        `json:"estimate_minutes,omitempty"`
-	RemainingMinutes   int                        `json:"remaining_minutes,omitempty"`
-	ActualMinutes      int                        `json:"actual_minutes,omitempty"`
-	EstimateConfidence string                     `json:"estimate_confidence,omitempty"`
-	EstimateSource     string                     `json:"estimate_source,omitempty"`
-	DueDate            string                     `json:"due_date,omitempty"`
-	ScheduledFor       string                     `json:"scheduled_for,omitempty"`
-	DependsOn          []string                   `json:"depends_on,omitempty"`
-	Tags               []string                   `json:"tags,omitempty"`
-	Source             string                     `json:"source,omitempty"`
-	Notes              string                     `json:"notes,omitempty"`
-	CreatedAt          string                     `json:"created_at"`
-	UpdatedAt          string                     `json:"updated_at"`
-	CompletedAt        string                     `json:"completed_at,omitempty"`
-	FeedbackKind       string                     `json:"feedback_kind,omitempty"`
-	FeedbackMissing    []string                   `json:"feedback_missing,omitempty"`
-	FeedbackIDs        []string                   `json:"feedback_ids,omitempty"`
-	FeedbackHandoffs   map[string]feedbackHandoff `json:"feedback_handoffs,omitempty"`
+	ID                     string                     `json:"id"`
+	ProjectID              string                     `json:"project_id,omitempty"`
+	Project                string                     `json:"project,omitempty"`
+	Feature                string                     `json:"feature,omitempty"`
+	Exhibit                string                     `json:"exhibit,omitempty"`
+	Title                  string                     `json:"title"`
+	Status                 string                     `json:"status"`
+	Priority               string                     `json:"priority"`
+	EstimateMinutes        int                        `json:"estimate_minutes,omitempty"`
+	RemainingMinutes       int                        `json:"remaining_minutes,omitempty"`
+	ActualMinutes          int                        `json:"actual_minutes,omitempty"`
+	EstimateConfidence     string                     `json:"estimate_confidence,omitempty"`
+	EstimateSource         string                     `json:"estimate_source,omitempty"`
+	DueDate                string                     `json:"due_date,omitempty"`
+	ScheduledFor           string                     `json:"scheduled_for,omitempty"`
+	DependsOn              []string                   `json:"depends_on,omitempty"`
+	Tags                   []string                   `json:"tags,omitempty"`
+	Source                 string                     `json:"source,omitempty"`
+	Notes                  string                     `json:"notes,omitempty"`
+	CreatedAt              string                     `json:"created_at"`
+	UpdatedAt              string                     `json:"updated_at"`
+	CompletedAt            string                     `json:"completed_at,omitempty"`
+	FeedbackKind           string                     `json:"feedback_kind,omitempty"`
+	FeedbackPriorityReason string                     `json:"feedback_priority_reason,omitempty"`
+	FeedbackMissing        []string                   `json:"feedback_missing,omitempty"`
+	FeedbackIDs            []string                   `json:"feedback_ids,omitempty"`
+	FeedbackHandoffs       map[string]feedbackHandoff `json:"feedback_handoffs,omitempty"`
 }
 
 type workItemsFile struct {
@@ -167,6 +168,10 @@ func makeWorkItemID(item workItem) string {
 
 // resolveWorkItemProject 把工作项归到登记表里的项目；项目不存在时自动登记。
 func resolveWorkItemProject(pf *projectsFile, item *workItem) error {
+	if item.ProjectID == "" && item.Project == "" && item.Source == "dingtalk" &&
+		item.FeedbackKind == "requirement" && len(item.FeedbackIDs) > 0 {
+		return nil
+	}
 	at, err := projectIndexForReference(*pf, item.ProjectID, item.Project)
 	if err != nil {
 		return err
@@ -349,34 +354,52 @@ func workItemUpsertCap(in input) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().Format(time.RFC3339)
-	item, err := normalizeWorkItem(root, &pf, *in.WorkItem, now)
+	file, err := readWorkItems(root)
 	if err != nil {
 		return nil, err
 	}
-	item.FeedbackKind, item.FeedbackMissing, item.FeedbackIDs, item.FeedbackHandoffs = "", nil, nil, nil
-	file, err := readWorkItems(root)
+	now := time.Now().Format(time.RFC3339)
+	item := *in.WorkItem
+	item.FeedbackKind, item.FeedbackPriorityReason, item.FeedbackMissing, item.FeedbackIDs, item.FeedbackHandoffs = "", "", nil, nil, nil
+	existing := -1
+	for i, old := range file.Items {
+		if old.ID != item.ID {
+			continue
+		}
+		existing = i
+		item.CreatedAt = old.CreatedAt
+		item.FeedbackKind = old.FeedbackKind
+		if normalizePriority(item.Priority) == old.Priority {
+			item.FeedbackPriorityReason = old.FeedbackPriorityReason
+		}
+		item.FeedbackMissing, item.FeedbackIDs, item.FeedbackHandoffs = old.FeedbackMissing, old.FeedbackIDs, old.FeedbackHandoffs
+		if len(old.FeedbackIDs) > 0 {
+			item.Source = old.Source
+		}
+		break
+	}
+	item, err = normalizeWorkItem(root, &pf, item, now)
 	if err != nil {
 		return nil, err
 	}
 	if item.RemainingMinutes == 0 && item.Status != "done" && item.Status != "cancelled" && item.EstimateMinutes > 0 {
 		item.RemainingMinutes = item.EstimateMinutes
 	}
-	created := true
-	for i := range file.Items {
-		if file.Items[i].ID == item.ID {
-			item.CreatedAt = file.Items[i].CreatedAt
-			item.FeedbackKind = file.Items[i].FeedbackKind
-			item.FeedbackMissing = file.Items[i].FeedbackMissing
-			item.FeedbackIDs = file.Items[i].FeedbackIDs
-			item.FeedbackHandoffs = file.Items[i].FeedbackHandoffs
-			file.Items[i] = item
-			created = false
-			break
+	if existing < 0 {
+		// An upsert without an explicit ID may derive the same ID on retry.
+		for i, old := range file.Items {
+			if old.ID == item.ID {
+				existing = i
+				item.CreatedAt = old.CreatedAt
+				break
+			}
 		}
 	}
+	created := existing < 0
 	if created {
 		file.Items = append(file.Items, item)
+	} else {
+		file.Items[existing] = item
 	}
 	if err := writeWorkItems(root, file); err != nil {
 		return nil, err
@@ -474,6 +497,9 @@ func workItemUpdateCap(in input) (any, error) {
 	}
 	normalized.ID = id
 	normalized.CreatedAt = item.CreatedAt
+	if normalized.Priority != file.Items[at].Priority {
+		normalized.FeedbackPriorityReason = ""
+	}
 	file.Items[at] = normalized
 	if err := writeWorkItems(root, file); err != nil {
 		return nil, err

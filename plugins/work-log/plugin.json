@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "待办采用桌面分栏，可查看工作项和 Mission 交付。工作台可在内嵌与独立窗口之间切换，并保留页面状态和编辑草稿。",
-  "version": "0.24.2",
+  "release_notes": "按产品群和版本审阅带公开依据的钉钉回复草稿，归并相似需求后可选登记目录创建 Mission 草稿。",
+  "version": "0.25.0",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -233,7 +233,7 @@
     },
     {
       "id": "work-log.feedback.source.save",
-      "description": "保存反馈群及 Agent 项目绑定",
+      "description": "保存群处理方式、产品资料范围和可选 Agent 工作区",
       "availability": "local",
       "risk_level": "local_write",
       "input_schema": {
@@ -254,6 +254,17 @@
               },
               "project_id": {
                 "type": "string"
+              },
+              "workspace_id": {
+                "type": "string"
+              },
+              "product": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "product_version": {
+                "type": "string",
+                "maxLength": 48
               },
               "label": {
                 "type": "string"
@@ -299,6 +310,31 @@
       }
     },
     {
+      "id": "work-log.feedback.requirement.propose",
+      "description": "拟定同一产品群相似反馈的归并建议和优先级依据",
+      "availability": "local",
+      "risk_level": "local_action",
+      "timeout_seconds": 115,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "feedback_ids": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 12,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["feedback_ids"],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "work-log.feedback.confirm",
       "description": "人工确认所选反馈，创建或关联已有工作项",
       "availability": "local",
@@ -326,6 +362,14 @@
           },
           "notes": {
             "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["P0", "P1", "P2", "P3"]
+          },
+          "priority_reason": {
+            "type": "string",
+            "maxLength": 600
           },
           "kind": {
             "type": "string"
