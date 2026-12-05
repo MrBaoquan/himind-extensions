@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "将展馆小程序测试交付绑定到项目工作流，在规则和回执显示实际工作流 ID 与版本。",
-  "version": "0.26.1",
+  "release_notes": "实时项目跟进整理后直接进入待确认，并保留收件箱原文回链。",
+  "version": "0.26.2",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",

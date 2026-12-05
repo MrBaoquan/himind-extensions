@@ -405,8 +405,18 @@
         const row = await call('stream.stage', { material: await live.material(value) });
         if (row.can_analyze) await call('reply.generate', { feedback_id: row.feedback_id });
         await read();
-        state.tab = 'replies';
-        state.question = row.feedback_id;
+        const staged = state.data.feedback.find(candidate => candidate.id === row.feedback_id);
+        const source = state.data.sources?.[staged?.conversation_id];
+        const reply = staged?.reply;
+        if (source?.mode === 'project' && !staged.work_item_id &&
+            reply?.state === 'no_reply' && reply.promoted && !reply.chat_draft) {
+          state.tab = 'pending';
+          state.selected = new Set([row.feedback_id]);
+          state.proposal = null;
+        } else {
+          state.tab = 'replies';
+          state.question = row.feedback_id;
+        }
         render();
       }, '正在整理消息…');
       if (name.startsWith('live-')) return void run(async () => {
