@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "支持工作台内嵌和独立窗口切换，切换时保留页面状态和编辑草稿。",
-  "version": "0.23.1",
+  "release_notes": "待办采用桌面分栏，可查看工作项和 Mission 交付。工作台可在内嵌与独立窗口之间切换，并保留页面状态和编辑草稿。",
+  "version": "0.24.2",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",

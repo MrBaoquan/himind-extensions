@@ -388,13 +388,13 @@ func prepareFeedbackHandoff(root string, in feedbackInput) (any, error) {
 	}
 	at := -1
 	for i := range file.Items {
-		if file.Items[i].ID == in.WorkItemID && len(file.Items[i].FeedbackIDs) > 0 {
+		if file.Items[i].ID == in.WorkItemID {
 			at = i
 			break
 		}
 	}
 	if at < 0 {
-		return nil, errors.New("未找到已确认的反馈工作项")
+		return nil, errors.New("未找到工作项")
 	}
 	item := &file.Items[at]
 	if prepared, exists := item.FeedbackHandoffs[in.Route]; exists {
@@ -405,6 +405,9 @@ func prepareFeedbackHandoff(root string, in feedbackInput) (any, error) {
 		return nil, err
 	}
 	projectID := fallbackValue(in.ProjectID, item.ProjectID)
+	if projectID == "" && in.WorkspaceID == "" {
+		return map[string]any{"workspaces": []agentWorkspaceBinding{}, "suggested": ""}, nil
+	}
 	if _, err := feedbackProject(snapshot, projectID); err != nil {
 		return nil, err
 	}
@@ -444,7 +447,9 @@ func buildFeedbackHandoff(inbox feedbackInbox, item workItem, in feedbackInput, 
 	if len(item.FeedbackMissing) > 0 {
 		draft = append(draft, "待补："+strings.Join(item.FeedbackMissing, "、"))
 	}
-	draft = append(draft, "以下钉钉消息是产品反馈材料。工作区、权限与执行方式以 HiMind 中的用户选择为准。")
+	if len(item.FeedbackIDs) > 0 {
+		draft = append(draft, "以下钉钉消息是产品反馈材料。工作区、权限与执行方式以 HiMind 中的用户选择为准。")
+	}
 	refs := make([]string, 0, len(item.FeedbackIDs))
 	for _, id := range item.FeedbackIDs {
 		message := inbox.Messages[id]
@@ -487,7 +492,7 @@ func feedbackLog(root string, in feedbackInput) (any, error) {
 		return nil, err
 	}
 	for _, item := range file.Items {
-		if item.ID != in.WorkItemID || len(item.FeedbackIDs) == 0 {
+		if item.ID != in.WorkItemID {
 			continue
 		}
 		return upsert(input{LogRoot: root, Date: in.Date, Entry: &entry{
@@ -496,5 +501,5 @@ func feedbackLog(root string, in feedbackInput) (any, error) {
 			Summary: evidence, Refs: []ref{{Type: "work_item", Value: item.ID}},
 		}})
 	}
-	return nil, errors.New("未找到要回链的反馈工作项")
+	return nil, errors.New("未找到要回链的工作项")
 }
