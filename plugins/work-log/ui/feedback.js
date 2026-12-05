@@ -9,7 +9,9 @@
     const schedule = document.getElementById('todo-schedule');
     const call = (action, input = {}) => invoke('work-log.feedback.' + action, input);
     const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null, proposal: null };
-    const live = window.buildWorkLogLiveInbox({ invoke, esc, action: (...args) => action(...args), projects: () => state.projects });
+    const picker = window.buildWorkLogDingTalkPicker({ invoke, esc });
+    const live = window.buildWorkLogLiveInbox({ invoke, esc, picker, action: (...args) => action(...args),
+      projects: () => state.projects, sourceName: id => state.data?.sources?.[id]?.label });
     const kinds = { bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
     const missionStatuses = {
@@ -70,8 +72,8 @@
         '</div></div><section class="feedback-pane"><header class="feedback-pane-head"><h2>' + esc(source.conversation_id ? groupName(source) : '新增反馈群') +
         '</h2><button class="btn primary" type="submit" form="feedback-source-form">保存反馈群</button></header>' +
         '<div class="todo-scroll feedback-pane-body"><form id="feedback-source-form" data-feedback-form="source" class="feedback-form">' +
-        '<label class="field"><span>反馈群 ID</span><input name="conversation_id" required maxlength="512"' + (source.conversation_id ? ' readonly' : '') +
-        ' value="' + esc(source.conversation_id || '') + '"></label>' +
+        (source.conversation_id ? '<input type="hidden" name="conversation_id" value="' + esc(source.conversation_id) + '">' :
+          picker.render('group') + '<p class="meta feedback-wide" data-picker-account></p>') +
         '<label class="field"><span>名称</span><input name="label" maxlength="160" value="' + esc(source.label || '') + '"></label>' +
         '<label class="field"><span>处理方式</span><select name="mode">' + option('project', '项目待办', source.mode || 'project') +
         option('support', '产品答疑与需求', source.mode) + '</select></label>' +
@@ -83,7 +85,6 @@
         '<label class="field"><span>绑定项目</span><select name="project_id">' + projectOptions(source.project_id || '', '交接时选择项目') + '</select></label>' +
         '<label class="field"><span>绑定目录</span><select name="workspace_id">' +
         workspaceOptions(source.project_id || '', source.workspace_id || '') + '</select></label></form>' +
-        (source.account_id ? '<p class="meta">读取账号 ' + esc(source.organization_id + ' / ' + source.account_id) + '</p>' : '') +
         (isSupport ? '<section class="support-knowledge"><h3>允许对外引用的资料</h3>' +
           '<form class="feedback-form" data-feedback-form="knowledge"><input type="hidden" name="conversation_id" value="' + esc(state.group) + '">' +
           '<label class="field"><span>资料标题</span><input name="title" maxlength="120" required></label>' +
@@ -377,6 +378,12 @@
         input.form.querySelector('[data-product-scope]').hidden = input.value !== 'support' && !input.form.elements.action_product_answer.checked;
       } else if (input.name === 'action_product_answer') {
         input.form.querySelector('[data-product-scope]').hidden = !input.checked && input.form.elements.mode.value !== 'support';
+      } else if (input.name === 'kind' && input.form?.dataset.feedbackForm === 'live-config') {
+        input.form.querySelector('[data-live-group]').hidden = input.value === 'direct';
+        input.form.elements.conversation_id.required = input.value === 'group';
+        picker.clearPeople(input.form.querySelector('[data-dingtalk-picker="person"]'));
+      } else if (input.name === 'conversation_id' && input.form?.dataset.feedbackForm === 'stream-workflow') {
+        input.form.querySelector('[data-workflow-senders]').innerHTML = live.senderOptions(input.value);
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'stream-workflow') {
         input.form.elements.workspace_id.innerHTML = live.workspaceOptions(input.value);
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'source') {
@@ -391,6 +398,10 @@
       }
     });
     panel.addEventListener('click', event => {
+      const pick = event.target.closest('[data-picker-action]');
+      if (pick) {
+        return void run(() => picker.act(pick.closest('[data-dingtalk-picker]'), pick.dataset.pickerAction));
+      }
       const button = event.target.closest('[data-feedback-action]');
       if (!button) return;
       const { feedbackAction: name, value } = button.dataset;
@@ -477,14 +488,21 @@
       }
       if (item && ['conversation', 'mission'].includes(name)) return void run(() => handoff(item, name));
     });
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing && event.target.matches('[data-picker-query]')) {
+        event.preventDefault();
+        void run(() => picker.act(event.target.closest('[data-dingtalk-picker]'), 'search'));
+      }
+    });
     panel.addEventListener('submit', event => {
       event.preventDefault();
       const form = event.target;
-      const fields = Object.fromEntries(new FormData(form));
+      const data = new FormData(form);
+      const fields = Object.fromEntries(data);
       switch (form.dataset.feedbackForm) {
         case 'stream-workflow':
           void run(async () => {
-            await live.configureWorkflow(new FormData(form));
+            await live.configureWorkflow(data);
             render();
             status('已提交规则审批。审批通过后可在此启用。');
           });
@@ -503,7 +521,7 @@
           break;
         case 'live-config':
           void run(async () => {
-            await live.configure(new FormData(form));
+            await live.configure(form);
             render();
             status('已提交接收范围审批。批准后可启用。');
           });
@@ -547,6 +565,11 @@
           void run(async () => {
             const actions = Object.fromEntries(Object.keys(streamActionLabels).map(key => [key, Boolean(fields['action_' + key])]));
             const source = Object.fromEntries(Object.entries(fields).filter(([key]) => !key.startsWith('action_')));
+            if (form.dingtalkAccount) {
+              const { account_id, organization_id } = form.dingtalkAccount;
+              const group = form.elements.conversation_id.selectedOptions[0];
+              Object.assign(source, { account_id, organization_id, label: source.label.trim() || group.textContent });
+            }
             const result = await call('source.save', { source: { ...source, actions } });
             state.group = result.conversation_id;
             await read(); render();
@@ -558,7 +581,7 @@
             const result = await call('collect', { conversation_id: fields.conversation_id, days: Number(fields.days) });
             state.group = fields.conversation_id;
             await read(); render();
-            status('新增 ' + result.added + ' 条反馈。' + (result.warnings || []).join(' '));
+            status('读取 ' + result.seen + ' 条 @我的消息，新增 ' + result.added + ' 条待确认。' + (result.warnings || []).join(' '));
           }, '正在按群分页采集…');
           break;
         case 'confirm':

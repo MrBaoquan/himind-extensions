@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MrBaoquan/himind-extensions/internal/channelstream"
 	"github.com/MrBaoquan/himind-extensions/internal/productfeedback"
 	"github.com/MrBaoquan/himind-extensions/sdk/capability"
 	"github.com/MrBaoquan/himind-extensions/sdk/jsonrpc"
@@ -76,6 +78,15 @@ type feedbackHandoff struct {
 }
 
 func handleFeedback(request jsonrpc.Request) (any, *jsonrpc.Error) {
+	if request.Method == "work-log.feedback.directory" {
+		var input map[string]any
+		if rpcError := jsonrpc.DecodeParams(request, &input); rpcError != nil {
+			return nil, rpcError
+		}
+		var result json.RawMessage
+		err := capability.Invoke(context.Background(), "dingtalk.directory.lookup", input, &result)
+		return rpcResult(result, err)
+	}
 	var in feedbackInput
 	if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
 		return nil, rpcError
@@ -220,7 +231,13 @@ func saveFeedbackSource(root string, source feedbackSource) (any, error) {
 	if source.Actions == nil {
 		source.Actions = old.Actions
 	}
-	source.OrganizationID, source.AccountID = old.OrganizationID, old.AccountID
+	if source.OrganizationID == "" && source.AccountID == "" {
+		source.OrganizationID, source.AccountID = old.OrganizationID, old.AccountID
+	} else if !channelstream.ValidIdentifier(source.OrganizationID) || !channelstream.ValidIdentifier(source.AccountID) ||
+		(old.OrganizationID != "" && source.OrganizationID != old.OrganizationID) ||
+		(old.AccountID != "" && source.AccountID != old.AccountID) {
+		return nil, errors.New("所选钉钉账号与已保存的来源不一致")
+	}
 	file.Feedback.Sources[source.ConversationID] = source
 	return source, writeWorkItems(root, file)
 }

@@ -7,8 +7,8 @@
     "data-automation"
   ],
   "description": "从钉钉的 @我 消息、待办、审批、听记、日志与日程里挖出需要我处理的事项，整理成可读清单。",
-  "release_notes": "支持 Agent 后台接收已选群的个人提及及指定单聊消息。",
-  "version": "0.5.0",
+  "release_notes": "支持工作台按名称搜索钉钉群与联系人，并解析当前登录身份。",
+  "version": "0.5.1",
   "capability_namespace": "dingtalk",
   "distribution_targets": [
     "workbench",
@@ -86,6 +86,25 @@
     ]
   },
   "capabilities": [
+    {
+      "id": "dingtalk.directory.lookup",
+      "broker_export": true,
+      "description": "读取当前钉钉账号并按名称查找群聊、联系人或指定私聊会话",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 55,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {"type": "string", "enum": ["account", "group", "person", "direct"]},
+          "query": {"type": "string", "maxLength": 80},
+          "cursor": {"type": "string", "maxLength": 512},
+          "peer_id": {"type": "string", "maxLength": 512}
+        },
+        "required": ["kind"],
+        "additionalProperties": false
+      }
+    },
     {
       "id": "dingtalk.feedback.reply",
       "broker_export": true,

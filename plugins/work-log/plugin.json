@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "实时项目跟进整理后直接进入待确认，并保留收件箱原文回链。",
-  "version": "0.26.2",
+  "release_notes": "工作台可按名称搜索钉钉群及联系人，选择来源和允许触发的人员。",
+  "version": "0.26.3",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -23,6 +23,24 @@
   "min_agent_version": "0.3.92",
   "governance": "optional",
   "capabilities": [
+    {
+      "id": "work-log.feedback.directory",
+      "description": "读取当前钉钉账号并按名称查找群聊、联系人或指定私聊会话",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 55,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {"type": "string", "enum": ["account", "group", "person", "direct"]},
+          "query": {"type": "string", "maxLength": 80},
+          "cursor": {"type": "string", "maxLength": 512},
+          "peer_id": {"type": "string", "maxLength": 512}
+        },
+        "required": ["kind"],
+        "additionalProperties": false
+      }
+    },
     {
       "id": "work-log.feedback.knowledge.save",
       "description": "登记产品群可引用的公开答疑资料",
@@ -274,6 +292,8 @@
               "conversation_id": {
                 "type": "string"
               },
+              "organization_id": {"type": "string"},
+              "account_id": {"type": "string"},
               "mode": {
                 "type": "string",
                 "enum": ["project", "support"]
@@ -2233,6 +2253,7 @@
     ]
   },
   "capability_dependencies": [
+    "dingtalk.directory.lookup",
     "media.text.generate",
     "dingtalk.feedback.reply",
     "dingtalk.feedback.collect",

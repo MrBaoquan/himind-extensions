@@ -45,6 +45,17 @@ func main() {
 }
 
 func handle(request jsonrpc.Request) (any, *jsonrpc.Error) {
+	if request.Method == directoryCapability {
+		var in directoryRequest
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		result, err := lookupDirectory(in)
+		if err != nil {
+			return nil, asRPCError(err)
+		}
+		return result, nil
+	}
 	if request.Method == productfeedback.ReplyCapability {
 		var in productfeedback.ReplyRequest
 		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {

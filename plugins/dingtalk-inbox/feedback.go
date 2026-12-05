@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MrBaoquan/himind-extensions/internal/channelstream"
 	"github.com/MrBaoquan/himind-extensions/internal/productfeedback"
 )
 
@@ -35,7 +36,14 @@ func feedbackCollect(in productfeedback.Request) (productfeedback.Response, erro
 	// Keep the full read within the Agent broker client's 120-second window.
 	ctx, cancel := context.WithTimeout(context.Background(), 110*time.Second)
 	defer cancel()
-	identity, err := probeAuthContext(ctx)
+	var profile []string
+	if in.OrganizationID != "" {
+		if !channelstream.ValidIdentifier(in.OrganizationID) {
+			return productfeedback.Response{}, errors.New("反馈来源组织无效")
+		}
+		profile = []string{"--profile", in.OrganizationID}
+	}
+	identity, err := probeAuthArgs(ctx, profile...)
 	if err != nil {
 		return productfeedback.Response{}, err
 	}

@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  window.buildWorkLogLiveInbox = ({ invoke, esc, action, projects }) => {
+  window.buildWorkLogLiveInbox = ({ invoke, esc, action, projects, picker, sourceName }) => {
     const call = (operation, fields = {}) => invoke('host.channel.stream.v1', { operation, ...fields });
     const state = { subscriptions: [], inbox: [], id: '', message: '', previous: null, config: false, draft: null, rules: [], ruleForm: false, runs: [] };
     const connector = 'com.himind.dingtalk-inbox';
@@ -13,6 +13,10 @@
       '<label class="field"><span>' + label + '</span><input name="' + key + '" value="' + esc(input) + '" maxlength="512"' +
         (required ? ' required' : '') + '></label>';
     const current = () => state.subscriptions.find(row => row.id === state.id);
+    const groupName = (id, account = current()?.scopes[0]?.account_id) =>
+      sourceName(id) || picker.label('group', account, id, '已登记群聊');
+    const personName = (id, index, account = current()?.scopes[0]?.account_id) =>
+      picker.label('person', account, id, '已登记人员 ' + (index + 1));
     const material = (request_id, excerpt) => call('material', { id: state.id, request_id, excerpt })
       .then(result => ({ ...result, subscription_id: state.id }));
 
@@ -56,14 +60,38 @@
       await readRuns();
     }
 
-    async function configure(fields) {
-      const value = name => String(fields.get(name) || '').trim();
+    async function configure(form) {
+      const draft = state.draft;
+      const { organization_id, account_id } = form.dingtalkAccount || draft || await picker.lookup({ kind: 'account' });
+      if (draft && (draft.account_id !== account_id || draft.organization_id !== organization_id)) {
+        throw new Error('此接收范围属于其他钉钉账号。请切换到对应账号后编辑。');
+      }
+      const kind = form.elements.kind.value;
+      let conversation_id = kind === 'group' ? form.elements.conversation_id.value : '';
+      let peer_id;
+      const people = picker.selectedPeople(form.querySelector('[data-dingtalk-picker="person"]'));
+      let sender_ids = people.map(person => person.id);
+      if (kind === 'direct' && people.length) {
+        peer_id = people[0].peer_id;
+        const direct = await picker.lookup({ kind: 'direct', peer_id });
+        if (direct.account_id !== account_id || direct.organization_id !== organization_id) {
+          throw new Error('当前钉钉账号已变更，请重新打开设置。');
+        }
+        conversation_id = direct.conversation_id;
+      }
+      if (!people.length && kind === draft?.kind) {
+        if (kind === 'direct') {
+          peer_id = draft.peer_id;
+          conversation_id = draft.routes[0]?.conversation_id || '';
+        }
+        sender_ids = draft.routes.find(route => route.conversation_id === conversation_id)?.sender_ids || [];
+      }
+      if (!conversation_id) throw new Error(kind === 'group' ? '请选择钉钉群聊。' : '请选择私聊联系人。');
+      if (!sender_ids.length) throw new Error('请搜索并加入至少一位允许接收的人员。');
       const pending = {
-        version: 1, kind: value('kind'), organization_id: value('organization_id'), account_id: value('account_id'),
-        routes: [{ conversation_id: value('conversation_id'), sender_ids: value('sender_ids').split(/[\s,，]+/).filter(Boolean) }],
+        version: 1, kind, organization_id, account_id, routes: [{ conversation_id, sender_ids }],
       };
-      if (pending.kind === 'direct') pending.peer_id = value('peer_id');
-      if (pending.kind === 'direct' && !pending.peer_id) throw new Error('请填写私聊对端的钉钉通讯录用户 ID。');
+      if (kind === 'direct') pending.peer_id = peer_id;
       const prior = state.subscriptions.find(row => row.scopes[0]?.account_id === pending.account_id &&
         row.scopes[0]?.organization_id === pending.organization_id);
       const scopes = (prior?.scopes || []).filter(scope => scope.kind !== pending.kind || pending.kind === 'group' ||
@@ -90,7 +118,7 @@
         case 'live-edit':
           state.config = true;
           state.ruleForm = false;
-          state.draft = current()?.scopes[0] || null;
+          state.draft = current()?.scopes.find(scope => scope.kind === 'group') || current()?.scopes[0] || null;
           return '';
         case 'live-message':
           state.message = value;
@@ -126,8 +154,9 @@
 
     async function configureWorkflow(fields) {
       const value = name => String(fields.get(name) || '').trim();
+      if (!fields.getAll('sender_ids').length) throw new Error('请至少选择一位允许请求上传的人员。');
       await call('workflow_configure', { id: state.id, rule: {
-        conversation_id: value('conversation_id'), sender_ids: value('sender_ids').split(/[\s,，]+/).filter(Boolean),
+        conversation_id: value('conversation_id'), sender_ids: fields.getAll('sender_ids'),
         execute_command: value('execute_command'), status_command: value('status_command'),
         valid_until_ms: value('days') ? Date.now() + Number(value('days')) * 86400000 : null,
         project_id: value('project_id'), workspace_id: value('workspace_id'), git_ref: value('git_ref'),
@@ -149,22 +178,33 @@
       (projects().find(project => project.id === projectId)?.paths || []).filter(path => path.workspace_id)
         .map(path => '<option value="' + esc(path.workspace_id) + '">' + esc(path.path) + '</option>').join('');
 
+    const groupRoutes = () => current()?.scopes.find(scope => scope.kind === 'group')?.routes || [];
+    const senderOptions = (id, selected = '') => (groupRoutes().find(route => route.conversation_id === id)?.sender_ids || [])
+      .map((sender, index) => '<label><input type="checkbox" name="sender_ids" value="' + esc(sender) + '"' +
+        (sender === selected ? ' checked' : '') + '> ' + esc(personName(sender, index)) + '</label>').join(' ');
+
     function renderWorkflowForm(selected) {
+      const routes = groupRoutes();
+      const initial = selected?.kind === 'group' && routes.some(route => route.conversation_id === selected.conversation_id)
+        ? selected.conversation_id : routes[0]?.conversation_id;
       return '<header class="feedback-pane-head"><h2>展馆预约小程序上传 · 测试规则</h2>' + action('live-rule', '关闭') +
         '<button class="btn primary" type="submit" form="stream-workflow-rule">提交规则审批</button></header>' +
         '<div class="todo-scroll feedback-pane-body"><form id="stream-workflow-rule" class="feedback-form" data-feedback-form="stream-workflow">' +
-        textInput('钉钉群会话 ID', 'conversation_id', selected?.kind === 'group' ? selected.conversation_id :
-          current()?.scopes.find(scope => scope.kind === 'group')?.routes[0]?.conversation_id) +
-        textInput('允许执行的发送者（逗号分隔）', 'sender_ids', selected?.kind === 'group' ? selected.sender_id : '') +
+        '<label class="field"><span>钉钉群聊</span><select name="conversation_id" required>' +
+        routes.map(route => '<option value="' + esc(route.conversation_id) + '"' +
+          (route.conversation_id === initial ? ' selected' : '') + '>' + esc(groupName(route.conversation_id)) + '</option>').join('') +
+        '</select></label><fieldset class="feedback-wide"><legend>允许请求上传的人员</legend><div data-workflow-senders>' +
+        senderOptions(initial, selected?.sender_id) + '</div></fieldset>' +
         textInput('执行口令（选填）', 'execute_command', '', false) + textInput('查询口令（选填）', 'status_command', '', false) +
         '<label class="field"><span>有效期（天，选填）</span><input name="days" type="number" min="1" step="1"></label>' +
         '<label class="field"><span>Agent 项目</span><select name="project_id" required><option value="">选择项目</option>' +
         projects().map(project => '<option value="' + esc(project.id) + '">' + esc(project.name) + '</option>').join('') + '</select></label>' +
         '<label class="field"><span>登记目录</span><select name="workspace_id" required>' + workspaceOptions('') + '</select></label>' +
-        textInput('可信 Git 引用', 'git_ref') + textInput('展馆配置', 'venue', 'szsng') + textInput('测试 AppID', 'app_id') +
+        '<details class="feedback-wide"><summary>交付配置（项目维护人）</summary><div class="feedback-form">' +
+        textInput('可信 Git 分支', 'git_ref') + textInput('展馆配置', 'venue', 'szsng') + textInput('测试小程序 AppID', 'app_id') +
         textInput('交付版本', 'version') + textInput('CI 凭据句柄', 'credential') +
         textInput('产物中的运行时代码或配置', 'runtime_artifact') +
-        textInput('测试后端 HTTPS 地址', 'expected_url') + textInput('需要排除的生产后端 HTTPS 地址', 'production_url') +
+        textInput('测试后端 HTTPS 地址', 'expected_url') + textInput('生产后端 HTTPS 地址', 'production_url') + '</div></details>' +
         '</form><p class="meta">审批会显示可信分支及当前提交。发送者可以用日常语言请求上传或查询进度。</p></div>';
     }
 
@@ -172,7 +212,7 @@
       if (!state.rules.length) return '';
       return '<section class="support-knowledge"><h3>会话 Workflow 规则</h3><ul class="feedback-list">' +
         state.rules.map(rule => '<li><div><strong>' + esc(rule.contract.execute_command || '微信测试 CI') + '</strong><p class="meta">' +
-          esc([rule.active ? '已启用' : approvals[rule.approval] || '已停用', rule.contract.conversation_id,
+          esc([rule.active ? '已启用' : approvals[rule.approval] || '已停用', groupName(rule.contract.conversation_id),
             rule.contract.target.workflow_id, rule.contract.target.workflow_version, rule.contract.target.input?.version].filter(Boolean).join(' · ')) + '</p></div>' +
           (rule.active ? action('live-rule-disable', '撤销规则', rule.id) :
             rule.approval === 'approved' ? action('live-rule-enable', '启用规则', rule.id, 'primary') : '') + '</li>').join('') +
@@ -193,16 +233,22 @@
 
     function renderConfig() {
       const draft = state.draft;
+      const route = draft?.routes[0];
+      const group = draft?.kind !== 'direct';
+      const account = draft ? picker.label('account', draft.account_id, draft.account_id, '已登记钉钉账号') : '';
+      const groupChoices = group && draft ? draft.routes.map(entry => ({
+        id: entry.conversation_id, name: groupName(entry.conversation_id, draft.account_id),
+      })) : [];
       return '<header class="feedback-pane-head"><h2>设置接收来源</h2>' +
         '<button class="btn primary" type="submit" form="feedback-live-config">申请接收审批</button></header>' +
         '<div class="todo-scroll feedback-pane-body"><form id="feedback-live-config" class="feedback-form" data-feedback-form="live-config">' +
         '<label class="field"><span>来源类型</span><select name="kind"><option value="group">群内 @我</option>' +
         '<option value="direct"' + (draft?.kind === 'direct' ? ' selected' : '') + '>指定私聊</option></select></label>' +
-        textInput('组织 ID', 'organization_id', draft?.organization_id) +
-        textInput('接收账号 ID', 'account_id', draft?.account_id) +
-        textInput('会话 ID', 'conversation_id', draft?.routes[0]?.conversation_id) +
-        textInput('允许的发送者开放 ID', 'sender_ids', draft?.routes[0]?.sender_ids.join(', ')) +
-        textInput('私聊对端通讯录用户 ID', 'peer_id', draft?.peer_id, false) +
+        '<p class="meta feedback-wide" data-picker-account>' + esc(account || '使用当前登录的钉钉账号') + '</p>' +
+        '<div class="feedback-wide" data-live-group' + (group ? '' : ' hidden') + '>' + picker.render('group', groupChoices, group) + '</div>' +
+        (route ? '<p class="meta feedback-wide">当前范围人员 · ' +
+          esc(route.sender_ids.map((id, index) => personName(id, index, draft.account_id)).join('、')) + '</p>' : '') +
+        picker.render('person') +
         '</form><p class="meta">配置变更后需重新批准接收范围。私聊仅在此处供本人审阅。</p></div>';
     }
 
@@ -227,8 +273,8 @@
         (connection ? '<p class="meta">' + esc(connection.enabled ? statuses[connection.status] || '已启用' :
           approvals[connection.approval] || '已停用') + '</p>' : '') +
         (selected ? '<h3>' + esc(kinds[selected.kind]) + '</h3><p class="feedback-text">' + esc(selected.text) +
-          '</p><p class="meta">会话 ' + esc(selected.conversation_id) + ' · 消息 ' + esc(selected.message_id) +
-          '</p><p class="meta">发送者 ' + esc(selected.sender_id) + '</p>' +
+          '</p><p class="meta">' + esc(selected.kind === 'group' ? groupName(selected.conversation_id) : '指定私聊') +
+          ' · ' + esc(selected.sender || personName(selected.sender_id, 0)) + '</p>' +
           (selected.occurred_at_ms ? '<p class="meta">' + esc(new Date(selected.occurred_at_ms).toLocaleString('zh-CN')) + '</p>' :
             '<p class="meta">缺少原消息时间，待人工审阅。</p>') +
           (selected.kind === 'group' ? renderRuns() :
@@ -237,13 +283,14 @@
             '<input type="hidden" name="request_id" value="' + esc(selected.request_id) + '">' +
             '<button class="btn" type="submit">将选中摘录转待确认</button></form>') : '') + renderRules() + '</div>';
       const accounts = state.subscriptions.length > 1 ? '<ul class="feedback-list">' + state.subscriptions.map(row =>
-        '<li>' + action('live-account', esc(row.scopes[0].account_id), row.id) + '</li>').join('') + '</ul>' : '';
+        '<li>' + action('live-account', esc(picker.label('account', row.scopes[0].account_id, row.scopes[0].account_id,
+          '钉钉账号 ' + (state.subscriptions.indexOf(row) + 1))), row.id) + '</li>').join('') + '</ul>' : '';
       return '<div class="feedback-split"><section class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>实时收件箱</h2>' +
         action('live-refresh', '刷新') + action('live-add', '添加接收来源') + '</header><div class="todo-scroll feedback-pane-body">' +
         accounts + inbox + '</div></section><section class="feedback-pane">' +
         (state.config ? renderConfig() : state.ruleForm ? renderWorkflowForm(selected) : details) + '</section></div>';
     }
 
-    return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions };
+    return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions, senderOptions };
   };
 })();
