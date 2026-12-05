@@ -25,10 +25,11 @@ func TestDirectoryPreservesLoginScopeAndIdentifierKinds(t *testing.T) {
 		{
 			request: directoryRequest{Kind: "person", Query: "联系人"},
 			args:    []string{"contact", "user", "search", "--query", "联系人"},
-			raw:     `{"result":[{"name":"联系人","openDingTalkId":"open-id","userId":"corp-user","title":"项目组"}]}`,
+			raw:     `{"result":[{"name":"联系人","openDingTalkId":"open-id","userId":"corp-user","title":"项目组"},{"name":"联系人","nick":"好友昵称","openDingTalkId":"friend"},{"name":"联系人","openDingTalkId":"own","userId":"self"}]}`,
 			check: func(result map[string]any) bool {
 				choices := result["choices"].([]directoryChoice)
-				return len(choices) == 1 && choices[0].ID == "open-id" && choices[0].PeerID == "corp-user"
+				return len(choices) == 3 && choices[0].ID == "open-id" && choices[0].PeerID == "corp-user" &&
+					choices[1].Detail == "好友昵称" && choices[2].Detail == "本人"
 			},
 		},
 		{
@@ -47,7 +48,7 @@ func TestDirectoryPreservesLoginScopeAndIdentifierKinds(t *testing.T) {
 				err := json.Unmarshal([]byte(test.raw), &response)
 				return response, err
 			}
-			result, err := directoryResults(run, "corp", test.request, map[string]any{"account_id": "self"})
+			result, err := directoryResults(run, authInfo{CorpID: "corp", UserID: "self"}, test.request, map[string]any{"account_id": "self"})
 			if err != nil || result["account_id"] != "self" || !test.check(result) {
 				t.Fatalf("directory response = %#v, error = %v", result, err)
 			}

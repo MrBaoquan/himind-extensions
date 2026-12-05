@@ -46,10 +46,10 @@ func lookupDirectory(in directoryRequest) (any, error) {
 	run := func(args ...string) (map[string]any, error) {
 		return runDwsContext(ctx, append(args, "--profile", identity.CorpID)...)
 	}
-	return directoryResults(run, identity.CorpID, in, result)
+	return directoryResults(run, identity, in, result)
 }
 
-func directoryResults(run func(...string) (map[string]any, error), org string, in directoryRequest, result map[string]any) (map[string]any, error) {
+func directoryResults(run func(...string) (map[string]any, error), identity authInfo, in directoryRequest, result map[string]any) (map[string]any, error) {
 	if in.Kind == "direct" {
 		if !channelstream.ValidIdentifier(in.PeerID) {
 			return nil, errors.New("请选择拥有当前组织通讯录身份的联系人")
@@ -109,10 +109,17 @@ func directoryResults(run func(...string) (map[string]any, error), org string, i
 		}
 		if in.Kind == "group" {
 			// Search results can include groups from other organizations.
-			if corp := asString(row, "corpId"); corp != "" && corp != org {
+			if corp := asString(row, "corpId"); corp != "" && corp != identity.CorpID {
 				continue
 			}
 			choice = directoryChoice{ID: asString(row, "openConversationId"), Name: asString(row, "title")}
+		} else if choice.PeerID == identity.UserID {
+			choice.Detail = "本人"
+		} else if nick := asString(row, "nick"); choice.Detail == "" && nick != choice.Name {
+			choice.Detail = nick
+		}
+		if in.Kind == "person" && choice.Detail == "" && channelstream.ValidIdentifier(choice.PeerID) {
+			choice.Detail = identity.CorpName
 		}
 		if !channelstream.ValidIdentifier(choice.ID) || choice.Name == "" || seen[choice.ID] {
 			continue
