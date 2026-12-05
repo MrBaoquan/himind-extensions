@@ -26,7 +26,11 @@ func probeAuth() (authInfo, error) {
 }
 
 func probeAuthContext(ctx context.Context) (authInfo, error) {
-	payload, err := runDwsContext(ctx, "auth", "status")
+	return probeAuthArgs(ctx)
+}
+
+func probeAuthArgs(ctx context.Context, args ...string) (authInfo, error) {
+	payload, err := runDwsContext(ctx, append([]string{"auth", "status"}, args...)...)
 	if err != nil {
 		return authInfo{}, err
 	}

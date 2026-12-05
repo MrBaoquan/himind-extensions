@@ -32,6 +32,13 @@ type input struct {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--channel-stream-v1" {
+		if err := runChannelStream(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := jsonrpc.Serve(os.Stdin, os.Stdout, handle); err != nil {
 		fmt.Fprintln(os.Stderr, "钉钉待办清单插件已停止:", err)
 	}
