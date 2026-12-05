@@ -80,12 +80,14 @@ func normalizeStreamEvent(line []byte, scope channelstream.Scope) (*channelstrea
 	var timestamp *time.Time
 	if utf8.RuneCountInString(content) <= 16000 {
 		timestamp = streamCreationTime(body.Created)
+	} else {
+		content = clipText(content, 15999)
 	}
 	return &channelstream.Event{
 		Kind: scope.Kind, ConversationID: body.ConversationID, MessageID: body.MessageID,
 		// An open message ID stays stable when the platform changes the push ID.
 		EventID: body.MessageID, SenderID: body.SenderID, Sender: clipText(body.Sender, 128),
-		Text: clipText(content, 16000), OccurredAt: timestamp,
+		Text: content, OccurredAt: timestamp,
 	}, nil
 }
 
