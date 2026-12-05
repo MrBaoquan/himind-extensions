@@ -128,7 +128,7 @@
       await call('workflow_configure', { id: state.id, rule: {
         conversation_id: value('conversation_id'), sender_ids: value('sender_ids').split(/[\s,，]+/).filter(Boolean),
         execute_command: value('execute_command'), status_command: value('status_command'),
-        valid_until_ms: Date.now() + Number(value('days')) * 86400000,
+        valid_until_ms: value('days') ? Date.now() + Number(value('days')) * 86400000 : null,
         project_id: value('project_id'), workspace_id: value('workspace_id'), git_ref: value('git_ref'),
         workflow_id: 'com.himind.workflow.wechat-miniprogram-ci-delivery',
         input: {
@@ -156,7 +156,7 @@
           current()?.scopes.find(scope => scope.kind === 'group')?.routes[0]?.conversation_id) +
         textInput('允许执行的发送者（逗号分隔）', 'sender_ids', selected?.kind === 'group' ? selected.sender_id : '') +
         textInput('执行口令（选填）', 'execute_command', '', false) + textInput('查询口令（选填）', 'status_command', '', false) +
-        '<label class="field"><span>有效期（天）</span><input name="days" type="number" min="1" max="30" value="7" required></label>' +
+        '<label class="field"><span>有效期（天，选填）</span><input name="days" type="number" min="1" step="1"></label>' +
         '<label class="field"><span>Agent 项目</span><select name="project_id" required><option value="">选择项目</option>' +
         projects().map(project => '<option value="' + esc(project.id) + '">' + esc(project.name) + '</option>').join('') + '</select></label>' +
         '<label class="field"><span>登记目录</span><select name="workspace_id" required>' + workspaceOptions('') + '</select></label>' +
