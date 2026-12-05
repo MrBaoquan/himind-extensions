@@ -2897,7 +2897,7 @@
     el('i-waiting-for').required = waiting;
   }
 
-  function openItemModal(item, status) {
+  function openItemModal(item) {
     const list = state.projects && state.projects.length ? state.projects : boardProjects();
     const select = el('i-project');
     if (select) {
@@ -2910,7 +2910,7 @@
     el('i-title').value = item ? text(item.title) : '';
     el('i-feature').value = item ? text(item.feature) : '';
     el('i-priority').value = item ? text(item.priority, 'P2') : 'P2';
-    el('i-status').value = status || text(item?.status, 'todo');
+    el('i-status').value = text(item?.status, 'todo');
     el('i-waiting-on').value = text(item?.waiting_on);
     el('i-waiting-for').value = text(item?.waiting_for);
     el('i-follow-up-date').value = text(item?.follow_up_date);
@@ -2920,9 +2920,9 @@
     el('i-due').value = item ? text(item.due_date) : '';
     el('i-notes').value = item ? text(item.notes) : '';
     if (select && item && text(item.project)) select.value = text(item.project);
-    el('item-title').textContent = status === 'waiting' ? '等待他人' : item ? '编辑工作项' : '新增工作项';
+    el('item-title').textContent = item ? '编辑工作项' : '新增工作项';
     el('item-backdrop').hidden = false;
-    setTimeout(() => el(status === 'waiting' ? 'i-waiting-on' : 'i-title').focus(), 30);
+    setTimeout(() => el('i-title').focus(), 30);
   }
 
   function closeItemModal() {

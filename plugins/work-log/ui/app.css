@@ -3699,7 +3699,8 @@ body.plan-active {
 .todo-detail-body > * { max-width: 760px; }
 .todo-detail-body > section + section { margin-top: 16px; }
 .todo-detail-body > [data-feedback-handoff]:not(:empty) { margin: 0 0 16px; }
-.todo-detail-body > .feedback-log { margin-bottom: 16px; }
+.todo-detail-body > .feedback-log,
+.todo-detail-body > .feedback-waiting { margin-bottom: 16px; }
 .todo-result ul { margin: 4px 0 0; padding: 0; list-style: none; }
 .todo-result li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; }
 .todo-workspace .feedback-status:not(:empty) { margin: 0; padding: 8px 16px; border-bottom: 1px solid var(--line); }

@@ -219,6 +219,13 @@
         (linked || mission?.unavailable ? action('mission-refresh', '刷新 Mission 状态', item.id, 'subtle') : '') + '</div></details>' +
         '</div></header><div class="todo-scroll todo-detail-body">' +
         '<div data-feedback-handoff></div>' +
+        '<section class="feedback-waiting" hidden><h3>等待他人</h3><form data-feedback-form="waiting" class="feedback-form">' +
+        '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '">' +
+        '<label class="field"><span>等谁</span><input name="waiting_on" required maxlength="120" value="' + esc(item.waiting_on || '') + '"></label>' +
+        '<label class="field"><span>跟进日期（选填）</span><input name="follow_up_date" type="date" value="' + esc(item.follow_up_date || '') + '"></label>' +
+        '<label class="field feedback-wide"><span>等什么</span><textarea name="waiting_for" required rows="2" maxlength="600">' + esc(item.waiting_for || '') + '</textarea></label>' +
+        '<button class="btn primary" type="submit">保存等待信息</button>' +
+        action('cancel-wait', '取消', item.id) + '</form></section>' +
         '<section class="feedback-log" hidden><h3>跟进结果</h3><form data-feedback-form="log" class="feedback-form">' +
         '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '"><label class="field"><span>日期</span><input name="date" type="date" value="' + today() + '" required></label>' +
         '<label class="field"><span>阶段</span><select name="stage"><option>跟进</option><option>复现</option><option>修复</option><option>验证</option><option>交付</option></select></label>' +
@@ -494,7 +501,6 @@
       const agentActions = button.closest('.todo-agent-actions');
       if (agentActions) agentActions.open = false;
       if (name === 'edit' && item) return editItem(item);
-      if (name === 'wait-item' && item) return editItem(item, 'waiting');
       if (name === 'resume-item' && item) return void run(async () => {
         await invoke('work-log.item.update', { work_item_id: item.id, patch: { status: 'todo' } });
         await read();
@@ -502,15 +508,18 @@
         refreshPlan();
         status('已恢复待办。');
       });
-      if (name === 'record-result' || name === 'cancel-result') {
-        const editor = panel.querySelector('.feedback-log');
-        editor.hidden = name === 'cancel-result';
+      if (['record-result', 'cancel-result', 'wait-item', 'cancel-wait'].includes(name)) {
+        const waiting = name === 'wait-item' || name === 'cancel-wait';
+        const editor = panel.querySelector(waiting ? '.feedback-waiting' : '.feedback-log');
+        const other = panel.querySelector(waiting ? '.feedback-log' : '.feedback-waiting');
+        editor.hidden = name.startsWith('cancel-');
         if (editor.hidden) {
           editor.querySelector('form').reset();
-          panel.querySelector('[data-feedback-action="record-result"]').focus();
+          panel.querySelector(waiting ? '[data-feedback-action="wait-item"]' : '[data-feedback-action="record-result"]').focus();
         } else {
+          other.hidden = true;
           editor.scrollIntoView({ block: 'nearest' });
-          editor.querySelector('textarea').focus({ preventScroll: true });
+          editor.querySelector(waiting ? '[name="waiting_on"]' : 'textarea').focus({ preventScroll: true });
         }
         return;
       }
@@ -640,6 +649,16 @@
             form.reset();
             form.closest('.feedback-log').hidden = true;
             await openLog(fields.date);
+          });
+          break;
+        case 'waiting':
+          void run(async () => {
+            const { work_item_id, ...waiting } = fields;
+            await invoke('work-log.item.update', { work_item_id, patch: { ...waiting, status: 'waiting' } });
+            await read();
+            render();
+            refreshPlan();
+            status('已保存等待信息。');
           });
           break;
       }
