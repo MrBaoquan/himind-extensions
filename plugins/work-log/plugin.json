@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "待办可记录跟进、排期或等待他人，项目对话和 Mission 归入 Agent 协助。",
-  "version": "0.26.5",
+  "release_notes": "增加 SVN 用法草稿和提交通知诊断，可继续在原工作项跟进。",
+  "version": "0.26.6",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -23,6 +23,144 @@
   "min_agent_version": "0.3.92",
   "governance": "optional",
   "capabilities": [
+    {
+      "id": "work-log.feedback.svn.preview",
+      "description": "基于 SVN 帮助与本次提供的项目流程拟答，返回审阅草稿",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 120,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 1500
+          },
+          "project_facts": {
+            "type": "string",
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.svn.inspect",
+      "description": "核对 SVN 工作副本与提供的通知、群绑定证据",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 50,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "diagnostic": {
+            "type": "object",
+            "properties": {
+              "project_id": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "workspace_id": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "revision": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "exhibit": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "notification": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "binding": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "target_group": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "feedback_id": {
+                "type": "string",
+                "maxLength": 256
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "diagnostic"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.svn.follow-up",
+      "description": "把 SVN 通知诊断保存或关联到工作项",
+      "availability": "local",
+      "risk_level": "local_write",
+      "timeout_seconds": 50,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "log_root": {
+            "type": "string"
+          },
+          "diagnostic": {
+            "type": "object",
+            "properties": {
+              "project_id": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "workspace_id": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "revision": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "exhibit": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "notification": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "binding": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "target_group": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "feedback_id": {
+                "type": "string",
+                "maxLength": 256
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "diagnostic"
+        ],
+        "additionalProperties": false
+      }
+    },
     {
       "id": "work-log.feedback.directory",
       "description": "读取当前钉钉账号并按名称查找群聊、联系人或指定私聊会话",

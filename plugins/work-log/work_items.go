@@ -36,6 +36,7 @@ type workItem struct {
 	Tags                   []string                   `json:"tags,omitempty"`
 	Source                 string                     `json:"source,omitempty"`
 	Notes                  string                     `json:"notes,omitempty"`
+	SVNDiagnosis           string                     `json:"svn_diagnosis,omitempty"`
 	WaitingOn              string                     `json:"waiting_on,omitempty"`
 	WaitingFor             string                     `json:"waiting_for,omitempty"`
 	FollowUpDate           string                     `json:"follow_up_date,omitempty"`
@@ -377,6 +378,7 @@ func workItemUpsertCap(in input) (any, error) {
 	}
 	now := time.Now().Format(time.RFC3339)
 	item := *in.WorkItem
+	item.SVNDiagnosis = ""
 	item.FeedbackKind, item.FeedbackPriorityReason, item.FeedbackMissing, item.FeedbackIDs, item.FeedbackHandoffs = "", "", nil, nil, nil
 	existing := -1
 	for i, old := range file.Items {
@@ -385,6 +387,7 @@ func workItemUpsertCap(in input) (any, error) {
 		}
 		existing = i
 		item.CreatedAt = old.CreatedAt
+		item.SVNDiagnosis = old.SVNDiagnosis
 		item.FeedbackKind = old.FeedbackKind
 		if normalizePriority(item.Priority) == old.Priority {
 			item.FeedbackPriorityReason = old.FeedbackPriorityReason

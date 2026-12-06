@@ -39,6 +39,7 @@ type feedbackInbox struct {
 }
 
 type feedbackInput struct {
+	SVNDiagnosis   string                       `json:"-"`
 	LogRoot        string                       `json:"log_root"`
 	Source         feedbackSource               `json:"source"`
 	ConversationID string                       `json:"conversation_id"`
@@ -64,6 +65,8 @@ type feedbackInput struct {
 	Confirmed      bool                         `json:"confirmed"`
 	Reply          productfeedback.ReplyRequest `json:"reply"`
 	Material       *streamFeedbackMaterial      `json:"material"`
+	SVN            *svnDiagnosticRequest        `json:"diagnostic"`
+	ProjectFacts   string                       `json:"project_facts"`
 }
 
 type feedbackHandoff struct {
@@ -126,6 +129,15 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return sendSupportReply(root, in)
 	case "work-log.feedback.reply.promote":
 		return promoteSupportReply(root, in.FeedbackID)
+	case "work-log.feedback.svn.preview":
+		return previewSVNReply(in.Text, in.ProjectFacts)
+	case "work-log.feedback.svn.inspect":
+		if in.SVN == nil {
+			return nil, errors.New("请填写 SVN 诊断信息")
+		}
+		return diagnoseSVN(root, *in.SVN)
+	case "work-log.feedback.svn.follow-up":
+		return saveSVNFollowUp(root, in)
 	default:
 		return nil, errors.New("未知的产品反馈操作")
 	}
@@ -372,10 +384,13 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 		if len(joined) > 200 {
 			return nil, errors.New("单个工作项最多关联 200 条反馈")
 		}
-		if len(joined) == len(item.FeedbackIDs) {
+		if len(joined) == len(item.FeedbackIDs) && (in.SVNDiagnosis == "" || item.SVNDiagnosis == in.SVNDiagnosis) {
 			return *item, nil
 		}
 		item.FeedbackIDs = joined
+		if in.SVNDiagnosis != "" {
+			item.SVNDiagnosis = in.SVNDiagnosis
+		}
 		return *item, writeWorkItems(root, file)
 	}
 	if in.Kind != "bug" && in.Kind != "requirement" && in.Kind != "follow_up" {
@@ -408,7 +423,7 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 	}
 	item, err := normalizeWorkItem(root, &pf, workItem{
 		ID:        "wi-feedback-" + ids[0],
-		ProjectID: projectID, Title: in.Title, Notes: in.Notes, Source: "dingtalk",
+		ProjectID: projectID, Title: in.Title, Notes: in.Notes, Source: "dingtalk", SVNDiagnosis: in.SVNDiagnosis,
 		Priority: in.Priority, FeedbackPriorityReason: clipFeedbackText(strings.TrimSpace(in.PriorityReason), 600),
 		FeedbackKind: in.Kind, FeedbackIDs: ids, FeedbackMissing: trimList(in.Missing),
 	}, time.Now().Format(time.RFC3339))
@@ -522,6 +537,9 @@ func buildFeedbackHandoff(inbox feedbackInbox, item workItem, in feedbackInput, 
 	draft := []string{"请处理工作项「" + item.Title + "」。", "工作项：" + item.ID}
 	if item.Notes != "" {
 		draft = append(draft, "已确认事项："+item.Notes)
+	}
+	if item.SVNDiagnosis != "" {
+		draft = append(draft, "SVN 诊断记录：\n"+clipFeedbackText(item.SVNDiagnosis, 2200))
 	}
 	if item.FeedbackPriorityReason != "" {
 		draft = append(draft, "优先级 "+item.Priority+"："+item.FeedbackPriorityReason)
