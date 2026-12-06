@@ -11,16 +11,10 @@ import (
 )
 
 func TestSVNSupportDraftUsesProjectFactsAndIdentifiesGaps(t *testing.T) {
-	materialBroker(t, func(capability string, input map[string]any) (any, int) {
-		if capability != "media.text.generate" || !strings.Contains(input["prompt"].(string), "设计侧在网页建展项仓库") {
-			t.Errorf("project evidence did not reach the reply path: %v", input)
-		}
-		return map[string]any{"text": `{"state":"draft","answer":"设计侧在网页建展项仓库，制作并提交资源。无需填项目表，提交沿用原方式。","reason":"项目仓库由谁建、平面用 Unity 或 UE、提交后怎样交接和通知，需向项目负责人确认。","citations":[1]}`}, 200
-	})
 	draft, err := previewSVNReply("需要填项目表吗？谁建项目和展项仓库？平面资源是 Unity 还是 UE？提交后怎么交接和通知？",
 		"12 月 3 日群内确认：设计侧在网页建展项仓库，制作并提交资源。无需填写项目表，提交流程沿用原方式。")
-	if err != nil || draft.State != "draft" || !strings.Contains(draft.Text, "无需填项目表") ||
-		!strings.Contains(draft.ReviewReason, "Unity 或 UE") || len(draft.References) != 1 ||
+	if err != nil || draft.State != "draft" || !strings.Contains(draft.Text, "无需填写项目表") ||
+		!strings.Contains(draft.ReviewReason, "引擎") || len(draft.References) < 2 ||
 		draft.References[0].Title != "本次提供的项目流程确认" {
 		t.Fatalf("expected draft with explicit gaps and source: %+v, %v", draft, err)
 	}

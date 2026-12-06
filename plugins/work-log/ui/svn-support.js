@@ -27,7 +27,9 @@
         ].map(([value, label]) => '<button type="button" class="support-question" data-feedback-action="svn-mode" data-value="' +
           value + '" aria-pressed="' + current(value) + '"><strong>' + label + '</strong></button>').join('') +
         '</div></section><section class="feedback-pane"><header class="feedback-pane-head"><h2>' + title + '</h2>' +
-        '<button class="btn primary" type="submit" form="svn-support-form">' + (usage ? '生成审阅草稿' : '核查诊断') + '</button></header>' +
+        '<button class="btn primary" type="submit" form="svn-support-form">' + (usage ? '生成审阅草稿' : '核查诊断') + '</button>' +
+        (!usage && state.report ? action('svn-follow-up', state.report.work_item_id ? '保存到关联工作项' : '创建跟进工作项') : '') +
+        '</header>' +
         '<div class="todo-scroll feedback-pane-body svn-support-body">' + (usage ? renderUsage() : renderNotification()) + '</div></section></div>';
     }
 
@@ -56,7 +58,7 @@
         '<label class="field"><span>登记目录</span><select name="workspace_id">' +
         workspaceOptions(state.input.project_id, state.input.workspace_id) + '</select></label>' +
         field('exhibit', '展项', '从提交结果核对') + field('revision', 'SVN 修订号', '例如 r297') +
-        '<details class="feedback-wide"' + (state.input.notification || state.input.binding ? ' open' : '') +
+        '<details class="feedback-wide"' + ([state.input.notification, state.input.binding].some(value => value && value !== 'unknown') ? ' open' : '') +
         '><summary>补充已核对的网页证据</summary><div class="feedback-form">' +
         select('notification', '展项提交与通知记录', {
           unknown: '待核查', not_found: '本次查询未找到', queued: '已排队', not_key: '被关键提交规则过滤',
@@ -68,8 +70,6 @@
           report.checks.map(check => '<li><div><strong>' + esc(check.fact) + '</strong><p class="meta">' +
             esc(check.source) + '</p><p>' + esc(check.next) + '</p></div></li>').join('') +
           '</ul><div class="feedback-actions">' +
-          (report.work_item_id ? action('svn-follow-up', '保存到关联工作项', '', 'primary') :
-            action('svn-follow-up', '创建跟进工作项', '', 'primary')) +
           action('original', '打开 HiMind 项目页', 'https://himind.andcrane.com/projects/ledger') +
           '</div></section>' : '');
     }

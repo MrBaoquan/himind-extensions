@@ -243,11 +243,18 @@ func previewSVNReply(question, projectFacts string) (supportReply, error) {
 		return supportReply{}, errors.New("请填写 1 至 1500 字的问题，项目流程依据最多 3000 字")
 	}
 	source := feedbackSource{Product: "HiMind SVN"}
-	var articles []supportArticle
-	if projectFacts != "" {
-		articles = append(articles, supportArticle{Title: "本次提供的项目流程确认", Product: source.Product, Text: projectFacts, ProjectSpecific: true})
+	if projectFacts == "" {
+		return draftSupportReply(source, question, nil, streamFeedbackActions{ProductAnswer: true}), nil
 	}
-	return draftSupportReply(source, question, articles, streamFeedbackActions{ProductAnswer: true}), nil
+	project := supportArticle{Title: "本次提供的项目流程确认", Product: source.Product, Text: projectFacts}
+	articles, _ := matchingSupportArticles(source, question, svnSupportArticles(source.Product))
+	body := "按已确认的项目流程，" + clipFeedbackText(projectFacts, 1200)
+	if len(articles) > 2 {
+		articles = articles[:2]
+	}
+	references := append([]supportArticle{project}, articles...)
+	return supportReply{State: "draft", Text: body, References: references,
+		ReviewReason: "请按原问题核对草稿。未在项目流程中确认的仓库职责、权限、引擎、交接和通知规则交由项目负责人确认。"}, nil
 }
 
 func saveSVNFollowUp(root string, in feedbackInput) (any, error) {

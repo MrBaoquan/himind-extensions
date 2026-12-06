@@ -9,7 +9,7 @@
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
   "release_notes": "增加 SVN 用法草稿和提交通知诊断，可继续在原工作项跟进。",
-  "version": "0.26.6",
+  "version": "0.26.7",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",

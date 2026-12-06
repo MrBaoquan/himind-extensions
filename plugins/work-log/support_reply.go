@@ -17,12 +17,11 @@ import (
 )
 
 type supportArticle struct {
-	ProjectSpecific bool   `json:"-"`
-	Title           string `json:"title"`
-	Product         string `json:"product,omitempty"`
-	Version         string `json:"version,omitempty"`
-	URL             string `json:"url"`
-	Text            string `json:"text"`
+	Title   string `json:"title"`
+	Product string `json:"product,omitempty"`
+	Version string `json:"version,omitempty"`
+	URL     string `json:"url"`
+	Text    string `json:"text"`
 }
 
 type supportReply struct {
@@ -135,9 +134,6 @@ func matchingSupportArticles(source feedbackSource, question string, articles []
 		}
 		if score == 0 {
 			continue
-		}
-		if a.ProjectSpecific {
-			score += 1000
 		}
 		if a.Version != "" {
 			versions[a.Version] = true
@@ -336,7 +332,9 @@ func generateSupportJSON(system string, input any, output any) error {
 	var result struct {
 		Text string `json:"text"`
 	}
-	if err := capability.Invoke(context.Background(), "media.text.generate", map[string]any{
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := capability.Invoke(ctx, "media.text.generate", map[string]any{
 		"system": system, "prompt": string(payload), "max_output_tokens": 700,
 	}, &result); err != nil {
 		return err
