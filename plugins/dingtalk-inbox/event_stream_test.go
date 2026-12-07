@@ -64,7 +64,7 @@ func TestDwsStreamFiltersConversationSenderAndOwnMessages(t *testing.T) {
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			raw := fixtureDwsEvent(t, tc.eventKey, tc.group, tc.sender, tc.message, line, tc.self, tc.direct, 1796462000000)
-			event, err := normalizeStreamEvent(raw, scope)
+			event, err := normalizeStreamEvent(raw, scope, nil)
 			if err != nil || (event != nil) != tc.allowed {
 				t.Fatalf("event=%+v err=%v", event, err)
 			}
@@ -78,16 +78,16 @@ func TestDwsStreamFiltersConversationSenderAndOwnMessages(t *testing.T) {
 func TestDwsDirectStreamKeepsOnlySelectedPeerAndOriginalTime(t *testing.T) {
 	scope := fixtureStreamScope(channelstream.Direct)
 	raw := fixtureDwsEvent(t, dwsDirectEvent, "cid-selected", "allowed-sender", "m2", "请确认进度", false, true, nil)
-	event, err := normalizeStreamEvent(raw, scope)
+	event, err := normalizeStreamEvent(raw, scope, nil)
 	if err != nil || event == nil || event.Kind != channelstream.Direct || event.OccurredAt != nil {
 		t.Fatalf("direct event without creation time: %+v %v", event, err)
 	}
 	raw = fixtureDwsEvent(t, dwsDirectEvent, "cid-selected", "different-peer", "m3", "私聊", false, true, nil)
-	if event, err = normalizeStreamEvent(raw, scope); err != nil || event != nil {
+	if event, err = normalizeStreamEvent(raw, scope, nil); err != nil || event != nil {
 		t.Fatalf("direct peer escaped the allowlist: %+v %v", event, err)
 	}
 	raw = fixtureDwsEvent(t, dwsDirectEvent, "cid-selected", "allowed-sender", "m4", strings.Repeat("长", 16001), false, true, 1796462000000)
-	if event, err = normalizeStreamEvent(raw, scope); err != nil || event == nil || event.OccurredAt != nil {
+	if event, err = normalizeStreamEvent(raw, scope, nil); err != nil || event == nil || event.OccurredAt != nil {
 		t.Fatalf("truncated text must remain review-only: %v", err)
 	}
 }
@@ -109,7 +109,7 @@ func TestDwsAccountMentionScopeReceivesUnregisteredGroupOnly(t *testing.T) {
 		{dwsDirectEvent, false, false, false},
 	} {
 		raw := fixtureDwsEvent(t, test.key, "cid-unregistered", "unknown-sender", "m1", "今天可以调试演示展项吗", test.self, test.direct, 1796604827000)
-		item, err := normalizeStreamEvent(raw, scope)
+		item, err := normalizeStreamEvent(raw, scope, nil)
 		if err != nil || (item != nil) != test.expected {
 			t.Fatalf("%+v: item=%+v err=%v", test, item, err)
 		}
@@ -123,13 +123,45 @@ func TestDwsAccountDirectReceivesUnregisteredPeer(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := fixtureDwsEvent(t, dwsAllDirectEvent, "cid-unregistered", "unknown-sender", "m1", "请核对材料", false, true, 1796604827000)
-	event, err := normalizeStreamEvent(raw, scope)
+	event, err := normalizeStreamEvent(raw, scope, nil)
 	if err != nil || event == nil || event.Kind != channelstream.Direct || event.SenderID != "unknown-sender" {
 		t.Fatalf("unregistered peer: %+v %v", event, err)
 	}
 	raw = fixtureDwsEvent(t, dwsAllDirectEvent, "cid-unregistered", "unknown-sender", "m1", "请核对材料", true, true, 1796604827000)
-	if event, err := normalizeStreamEvent(raw, scope); err != nil || event != nil {
+	if event, err := normalizeStreamEvent(raw, scope, nil); err != nil || event != nil {
 		t.Fatalf("self-loop escaped: %+v %v", event, err)
+	}
+}
+
+func TestDwsAccountMentionWithoutChatTypeRequiresVerifiedGroup(t *testing.T) {
+	scope := fixtureStreamScope(channelstream.Group)
+	scope.Routes, scope.AccountMentions = nil, true
+	line := fixtureDwsEvent(t, dwsMentionEvent, "cid-unregistered", "unknown-sender", "m1", "请核对记录", false, false, 1796604827000)
+	var envelope dwsEventEnvelope
+	if err := json.Unmarshal(line, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	envelope.Data = strings.ReplaceAll(envelope.Data, `,"singleChat":false`, "")
+	line, _ = json.Marshal(envelope)
+	for _, tc := range []struct {
+		name, response string
+		want           bool
+	}{
+		{"verified group", `{"result":{"conversationInfo":{"openConversationId":"cid-unregistered","singleChat":false}}}`, true},
+		{"private", `{"result":{"conversationInfo":{"openConversationId":"cid-unregistered","singleChat":true}}}`, false},
+		{"missing type", `{"result":{"conversationInfo":{"openConversationId":"cid-unregistered"}}}`, false},
+		{"different conversation", `{"result":{"conversationInfo":{"openConversationId":"other","singleChat":false}}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var response map[string]any
+			if err := json.Unmarshal([]byte(tc.response), &response); err != nil {
+				t.Fatal(err)
+			}
+			event, err := normalizeStreamEvent(line, scope, func(id string) bool { return verifiedGroupConversation(response, id) })
+			if err != nil || (event != nil) != tc.want {
+				t.Fatalf("unexpected event=%t err=%v", event != nil, err)
+			}
+		})
 	}
 }
 
@@ -194,10 +226,10 @@ func TestDwsStreamRejectsMissingReadyAndMalformedInput(t *testing.T) {
 	scope := fixtureStreamScope(channelstream.Group)
 	var output bytes.Buffer
 	if err := forwardDwsEvents(context.Background(), strings.NewReader("{}"), strings.NewReader("not ready"),
-		dwsMentionEvent, scope, &output); err == nil || output.Len() != 0 {
+		dwsMentionEvent, scope, &output, nil); err == nil || output.Len() != 0 {
 		t.Fatal("stream forwarded before dws was ready")
 	}
-	if _, err := normalizeStreamEvent([]byte(`{"type":"event","event_type":"user_im_message_receive_at","data":"broken"}`), scope); err == nil {
+	if _, err := normalizeStreamEvent([]byte(`{"type":"event","event_type":"user_im_message_receive_at","data":"broken"}`), scope, nil); err == nil {
 		t.Fatal("malformed envelope accepted")
 	}
 	scope.OrganizationID = "corp-a,corp-b"

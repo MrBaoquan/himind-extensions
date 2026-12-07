@@ -55,7 +55,7 @@ func streamEventKey(scope channelstream.Scope) string {
 	return dwsMentionEvent
 }
 
-func normalizeStreamEvent(line []byte, scope channelstream.Scope) (*channelstream.Event, error) {
+func normalizeStreamEvent(line []byte, scope channelstream.Scope, verifyGroup func(string) bool) (*channelstream.Event, error) {
 	var envelope dwsEventEnvelope
 	if err := json.Unmarshal(line, &envelope); err != nil {
 		return nil, errors.New("钉钉事件外层格式无效")
@@ -73,11 +73,13 @@ func normalizeStreamEvent(line []byte, scope channelstream.Scope) (*channelstrea
 	body := incoming.Payload.Body
 	direct := scope.Kind == channelstream.Direct
 	if incoming.Subject.SelfLoop ||
-		(scope.AccountMentions && body.SingleChat == nil) ||
 		(body.SingleChat != nil && *body.SingleChat != direct) ||
 		!scope.Allows(body.ConversationID, body.SenderID) ||
 		!channelstream.ValidIdentifier(body.ConversationID) ||
 		!channelstream.ValidIdentifier(body.SenderID) || !channelstream.ValidIdentifier(body.MessageID) {
+		return nil, nil
+	}
+	if scope.AccountMentions && body.SingleChat == nil && (verifyGroup == nil || !verifyGroup(body.ConversationID)) {
 		return nil, nil
 	}
 	content := strings.TrimSpace(body.Content)
@@ -196,7 +198,11 @@ func consumeDwsStream(ctx context.Context, prefix []string, scope channelstream.
 			_ = cmd.Process.Kill()
 		}
 	}()
-	err = forwardDwsEvents(ctx, stdout, stderr, eventKey, scope, output)
+	verifyGroup := func(conversation string) bool {
+		payload, err := runDwsWithPrefix(ctx, prefix, "chat", "conversation-info", "--conversation-id", conversation, "--profile", scope.OrganizationID)
+		return err == nil && verifiedGroupConversation(payload, conversation)
+	}
+	err = forwardDwsEvents(ctx, stdout, stderr, eventKey, scope, output, verifyGroup)
 	close(stop)
 	// Wait is kept after the readers so buffered final messages are not lost.
 	waitErr := cmd.Wait()
@@ -213,7 +219,14 @@ func consumeDwsStream(ctx context.Context, prefix []string, scope channelstream.
 	return nil
 }
 
-func forwardDwsEvents(ctx context.Context, stdout, stderr io.Reader, eventKey string, scope channelstream.Scope, output io.Writer) error {
+func verifiedGroupConversation(payload map[string]any, conversation string) bool {
+	result, _ := asMap(payload["result"])
+	info, _ := asMap(result["conversationInfo"])
+	single, present := info["singleChat"].(bool)
+	return present && !single && asString(info, "openConversationId") == conversation
+}
+
+func forwardDwsEvents(ctx context.Context, stdout, stderr io.Reader, eventKey string, scope channelstream.Scope, output io.Writer, verifyGroup func(string) bool) error {
 	ready := make(chan bool, 1)
 	go func() {
 		scanner := bufio.NewScanner(stderr)
@@ -251,7 +264,7 @@ func forwardDwsEvents(ctx context.Context, stdout, stderr io.Reader, eventKey st
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 4096), streamRecordLimit)
 	for scanner.Scan() {
-		event, err := normalizeStreamEvent(scanner.Bytes(), scope)
+		event, err := normalizeStreamEvent(scanner.Bytes(), scope, verifyGroup)
 		if err != nil {
 			return err
 		}

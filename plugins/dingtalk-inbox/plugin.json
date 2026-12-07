@@ -7,8 +7,8 @@
     "data-automation"
   ],
   "description": "从钉钉的 @我 消息、待办、审批、听记、日志与日程里挖出需要我处理的事项，整理成可读清单。",
-  "release_notes": "支持按账号实时接收群内个人 @ 和全部私聊。",
-  "version": "0.5.3",
+  "release_notes": "兼容钉钉实时个人 @ 缺少会话类型字段的消息，按会话详情安全识别群聊。",
+  "version": "0.5.4",
   "capability_namespace": "dingtalk",
   "distribution_targets": [
     "workbench",
