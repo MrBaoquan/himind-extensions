@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "增加 SVN 用法草稿和提交通知诊断，可继续在原工作项跟进。",
-  "version": "0.26.7",
+  "release_notes": "在实时收件箱按会话设置产品应答和闲聊，支持带依据的规则试跑。",
+  "version": "0.26.8",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -23,6 +23,257 @@
   "min_agent_version": "0.3.92",
   "governance": "optional",
   "capabilities": [
+    {
+      "id": "work-log.feedback.response.policy.get",
+      "description": "读取指定钉钉会话的应答设置",
+      "availability": "local",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "response_scope": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "group",
+                  "direct"
+                ]
+              },
+              "organization_id": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "account_id": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "conversation_id": {
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "kind",
+              "organization_id",
+              "account_id",
+              "conversation_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "response_scope"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only"
+    },
+    {
+      "id": "work-log.feedback.response.policy.save",
+      "description": "保存指定钉钉会话的应答设置和已核准规则",
+      "availability": "local",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "response_scope": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "group",
+                  "direct"
+                ]
+              },
+              "organization_id": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "account_id": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "conversation_id": {
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "kind",
+              "organization_id",
+              "account_id",
+              "conversation_id"
+            ],
+            "additionalProperties": false
+          },
+          "response_policy": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "product": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 48
+              },
+              "product_answer": {
+                "type": "boolean"
+              },
+              "small_talk": {
+                "type": "boolean"
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "version": {
+                      "type": "string",
+                      "maxLength": 48
+                    },
+                    "questions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 180
+                      },
+                      "minItems": 1,
+                      "maxItems": 12
+                    },
+                    "answer": {
+                      "type": "string",
+                      "maxLength": 900
+                    },
+                    "reference_url": {
+                      "type": "string",
+                      "maxLength": 400
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "questions",
+                    "answer",
+                    "reference_url"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 30
+              }
+            },
+            "required": [
+              "product_answer",
+              "small_talk"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "response_scope",
+          "response_policy"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "local_action"
+    },
+    {
+      "id": "work-log.feedback.response.preview",
+      "description": "试跑会话应答规则并返回来源和应答决策",
+      "availability": "local",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "response_policy": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "product": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 48
+              },
+              "product_answer": {
+                "type": "boolean"
+              },
+              "small_talk": {
+                "type": "boolean"
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "version": {
+                      "type": "string",
+                      "maxLength": 48
+                    },
+                    "questions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 180
+                      },
+                      "minItems": 1,
+                      "maxItems": 12
+                    },
+                    "answer": {
+                      "type": "string",
+                      "maxLength": 900
+                    },
+                    "reference_url": {
+                      "type": "string",
+                      "maxLength": 400
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "questions",
+                    "answer",
+                    "reference_url"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 30
+              }
+            },
+            "required": [
+              "product_answer",
+              "small_talk"
+            ],
+            "additionalProperties": false
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1500
+          }
+        },
+        "required": [
+          "response_policy",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "risk_level": "read_only"
+    },
     {
       "id": "work-log.feedback.svn.preview",
       "description": "基于 SVN 帮助与本次提供的项目流程拟答，返回审阅草稿",

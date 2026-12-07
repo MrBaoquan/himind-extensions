@@ -1,0 +1,19 @@
+[
+  {
+    "products": ["HiMind SVN", "HiMindSVN", "展项 SVN", "展项SVN"],
+    "rules": [
+      {
+        "title": "创建展项仓库",
+        "questions": ["怎么创建展项仓库", "展项仓库怎么建", "展项仓库在哪里建", "怎么在网页创建展项仓库"],
+        "answer": "项目级 SVN 仓库就绪后，打开网页的项目详情，进入展项页，在目标展项一行点击「创建展项仓库」。",
+        "reference_url": "https://himind.andcrane.com/help/exhibit-svn/exhibit-repository.html"
+      },
+      {
+        "title": "更新和提交展项资源",
+        "questions": ["怎么提交展项资源", "SVN 怎么提交资源", "展项资源怎么提交"],
+        "answer": "工程已检出或关联后，在本机展项工程目录中先执行 SVN Update。修改完成后使用 SVN Commit，核对勾选的文件，填写修改说明并提交。",
+        "reference_url": "https://himind.andcrane.com/help/exhibit-svn/daily.html"
+      }
+    ]
+  }
+]

@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  window.buildWorkLogLiveInbox = ({ invoke, esc, action, projects, picker, sourceName }) => {
+  window.buildWorkLogLiveInbox = ({ invoke, esc, action, projects, picker, sourceName, sourceFor }) => {
     const call = (operation, fields = {}) => invoke('host.channel.stream.v1', { operation, ...fields });
     const state = { subscriptions: [], inbox: [], id: '', message: '', previous: null, config: false, draft: null, rules: [], ruleForm: false, runs: [] };
     const connector = 'com.himind.dingtalk-inbox';
@@ -36,6 +36,20 @@
     const runStates = { queued: '排队中', running: '运行中', succeeded: '已完成', failed: '失败', waiting: '等待处理', canceled: '已取消' };
     const rows = () => state.inbox.flatMap(group => (group.messages || []).map(message => ({ ...message, kind: group.kind })));
     const selectedMessage = messages => messages.find(row => row.request_id === state.message) || messages[0];
+    const response = window.buildWorkLogResponseRules?.({ invoke, esc, action, routeOptions: () =>
+      (current()?.scopes || []).flatMap(scope => scope.routes.map((route, index) => {
+        const conversation = scope.kind === 'group' ? groupName(route.conversation_id, scope.account_id) :
+          personName(route.sender_ids[0], index, scope.account_id);
+        const group = scope.kind === 'group' ? sourceFor?.(route.conversation_id) : null;
+        return {
+          key: JSON.stringify([scope.kind, route.conversation_id]),
+          label: kinds[scope.kind] + ' · ' + conversation, senderIds: route.sender_ids,
+          product: group?.product, version: group?.product_version,
+          scope: { kind: scope.kind, organization_id: scope.organization_id, account_id: scope.account_id,
+            conversation_id: route.conversation_id },
+        };
+      })),
+    });
 
     async function readRuns() {
       const messages = rows().sort((a, b) => b.received_at - a.received_at);
@@ -109,7 +123,13 @@
     }
 
     async function act(name, value) {
+      if (response) response.state.open = false;
       switch (name) {
+        case 'live-response':
+          await response.open(selectedMessage(rows()));
+          return '';
+        case 'live-response-close':
+          return '';
         case 'live-add':
           state.config = true;
           state.ruleForm = false;
@@ -267,6 +287,7 @@
         '</small></button></li>').join('') + '</ul>' : '<p class="meta">暂无实时消息。</p>';
       const details = '<header class="feedback-pane-head"><h2>消息与接收状态</h2>' + command +
         (connection ? action('live-edit', '编辑接收范围') : '') +
+        (response ? action('live-response', '会话应答规则') : '') +
         (connection?.enabled && connection.scopes.some(scope => scope.kind === 'group') ? action('live-rule', '设置展馆小程序上传规则') : '') +
         (selected?.kind === 'group' ? action('stream-stage', '整理这条消息', selected.request_id, 'primary') : '') +
         '</header><div class="todo-scroll feedback-pane-body">' +
@@ -288,9 +309,9 @@
       return '<div class="feedback-split"><section class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>实时收件箱</h2>' +
         action('live-refresh', '刷新') + action('live-add', '添加接收来源') + '</header><div class="todo-scroll feedback-pane-body">' +
         accounts + inbox + '</div></section><section class="feedback-pane">' +
-        (state.config ? renderConfig() : state.ruleForm ? renderWorkflowForm(selected) : details) + '</section></div>';
+        (response?.state.open ? response.render() : state.config ? renderConfig() : state.ruleForm ? renderWorkflowForm(selected) : details) + '</section></div>';
     }
 
-    return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions, senderOptions };
+    return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions, senderOptions, response };
   };
 })();

@@ -31,14 +31,17 @@ type feedbackSource struct {
 }
 
 type feedbackInbox struct {
-	Sources  map[string]feedbackSource          `json:"sources,omitempty"`
-	Messages map[string]productfeedback.Message `json:"messages,omitempty"`
-	Articles map[string][]supportArticle        `json:"articles,omitempty"`
-	Replies  map[string]supportReply            `json:"replies,omitempty"`
-	Origins  map[string]streamFeedbackOrigin    `json:"stream_origins,omitempty"`
+	Sources          map[string]feedbackSource          `json:"sources,omitempty"`
+	Messages         map[string]productfeedback.Message `json:"messages,omitempty"`
+	Articles         map[string][]supportArticle        `json:"articles,omitempty"`
+	Replies          map[string]supportReply            `json:"replies,omitempty"`
+	Origins          map[string]streamFeedbackOrigin    `json:"stream_origins,omitempty"`
+	ResponsePolicies map[string]responsePolicy          `json:"response_policies,omitempty"`
 }
 
 type feedbackInput struct {
+	ResponseScope  responseScope                `json:"response_scope"`
+	ResponsePolicy responsePolicy               `json:"response_policy"`
 	SVNDiagnosis   string                       `json:"-"`
 	LogRoot        string                       `json:"log_root"`
 	Source         feedbackSource               `json:"source"`
@@ -129,6 +132,12 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return sendSupportReply(root, in)
 	case "work-log.feedback.reply.promote":
 		return promoteSupportReply(root, in.FeedbackID)
+	case "work-log.feedback.response.policy.get":
+		return readResponsePolicy(root, in.ResponseScope)
+	case "work-log.feedback.response.policy.save":
+		return saveResponsePolicy(root, in.ResponseScope, in.ResponsePolicy)
+	case "work-log.feedback.response.preview":
+		return previewConversationResponse(in.ResponsePolicy, in.Text)
 	case "work-log.feedback.svn.preview":
 		return previewSVNReply(in.Text, in.ProjectFacts)
 	case "work-log.feedback.svn.inspect":

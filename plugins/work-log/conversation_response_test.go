@@ -1,0 +1,131 @@
+package main
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+var projectFormRule = responseRule{
+	Title:        "演示项目 · 设计侧交接约定",
+	Questions:    []string{"设计侧要填项目表吗", "设计要不要填项目表"},
+	Answer:       "设计侧在网页创建展项仓库，制作并提交资源，无需填写项目表。提交流程沿用原方式。",
+	ReferenceURL: "https://example.invalid/project/confirmed-handoff",
+}
+
+func TestConversationResponseReplay(t *testing.T) {
+	policy := responsePolicy{
+		Product: "HiMind SVN", Version: "1.2", ProductAnswer: true, Rules: []responseRule{projectFormRule},
+	}
+	for _, test := range []struct {
+		question string
+		state    string
+		answer   string
+		reason   string
+	}{
+		{"设计侧要填项目表吗？", "product_reply", "无需填写项目表", ""},
+		{"  怎么提交展项资源？ ", "product_reply", "SVN Commit", ""},
+		{"SVN 提交后钉钉没通知", "manual_review", "", "人工核对"},
+		{"谁应该建项目仓库？", "manual_review", "", "人工核对"},
+		{"平面选 Unity 还是 UE？", "manual_review", "", "人工核对"},
+		{"设计侧要填项目表吗？通知送达了吗？", "manual_review", "", "人工核对"},
+		{"2.0 怎么提交展项资源？", "manual_review", "", "版本"},
+		{"你好！", "no_reply", "", "未开启闲聊"},
+	} {
+		t.Run(test.question, func(t *testing.T) {
+			result, err := previewConversationResponse(policy, test.question)
+			if err != nil || result.State != test.state || !strings.Contains(result.Answer, test.answer) ||
+				!strings.Contains(result.Reason, test.reason) {
+				t.Fatalf("decision = %+v, err = %v", result, err)
+			}
+			if result.State == "product_reply" && (result.Rule == nil || result.Rule.ReferenceURL == "") {
+				t.Fatalf("rule reply lacks a source: %+v", result)
+			}
+			repeated, err := previewConversationResponse(policy, test.question)
+			if err != nil || !reflect.DeepEqual(repeated, result) {
+				t.Fatalf("replay differed: %+v, err = %v", repeated, err)
+			}
+		})
+	}
+	policy.SmallTalk = true
+	for question, state := range map[string]string{"谢谢。": "casual_reply", "谢谢，提交后没通知": "manual_review", "这个版本怎么配置": "manual_review"} {
+		result, err := previewConversationResponse(policy, question)
+		if err != nil || result.State != state {
+			t.Fatalf("%q: decision = %+v, err = %v", question, result, err)
+		}
+	}
+}
+
+func TestConversationResponseRuleScopeAndConflict(t *testing.T) {
+	local := projectFormRule
+	local.Version = "1.2"
+	local.Questions = []string{"怎么创建展项仓库"}
+	policy := responsePolicy{Product: "HiMind SVN", ProductAnswer: true, Rules: []responseRule{local}}
+	for version, title := range map[string]string{"1.2": local.Title, "1.3": "创建展项仓库", "": "创建展项仓库"} {
+		policy.Version = version
+		result, err := previewConversationResponse(policy, local.Questions[0])
+		if err != nil || result.Rule == nil || result.Rule.Title != title {
+			t.Fatalf("version %q: decision = %+v, err = %v", version, result, err)
+		}
+	}
+	policy.Version = "1.2"
+	policy.Rules = append(policy.Rules, local)
+	result, err := previewConversationResponse(policy, local.Questions[0])
+	if err != nil || result.State != "manual_review" || !strings.Contains(result.Reason, "多条") {
+		t.Fatalf("conflict: decision = %+v, err = %v", result, err)
+	}
+	policy.Product = "其他产品"
+	policy.Rules = nil
+	result, err = previewConversationResponse(policy, local.Questions[0])
+	if err != nil || result.State != "manual_review" {
+		t.Fatalf("unrelated product: decision = %+v, err = %v", result, err)
+	}
+	local.ReferenceURL = "http://example.invalid/"
+	policy.Rules = []responseRule{local}
+	if _, err := previewConversationResponse(policy, local.Questions[0]); err == nil {
+		t.Fatal("unapproved source scheme accepted")
+	}
+}
+
+func TestConversationResponsePolicyPersistsWithoutMessages(t *testing.T) {
+	root := t.TempDir()
+	group := responseScope{Kind: "group", OrganizationID: "org", AccountID: "account", ConversationID: "conversation"}
+	direct := group
+	direct.Kind = "direct"
+	policy, err := saveResponsePolicy(root, group, responsePolicy{
+		Product: "HiMind SVN", ProductAnswer: true, Rules: []responseRule{projectFormRule},
+	})
+	if err != nil || policy.Revision != 1 {
+		t.Fatalf("policy = %+v, err = %v", policy, err)
+	}
+	if _, err := saveResponsePolicy(root, direct, responsePolicy{SmallTalk: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readResponsePolicy(root, group)
+	if err != nil || !reflect.DeepEqual(got, policy) || got.SmallTalk {
+		t.Fatalf("group = %+v, err = %v", got, err)
+	}
+	got, err = readResponsePolicy(root, direct)
+	if err != nil || !got.SmallTalk || got.ProductAnswer || len(got.Rules) != 0 {
+		t.Fatalf("private = %+v, err = %v", got, err)
+	}
+	group.AccountID = "other-account"
+	got, err = readResponsePolicy(root, group)
+	if err != nil || got.Revision != 0 {
+		t.Fatalf("other account = %+v, err = %v", got, err)
+	}
+	group.AccountID = "account"
+	group.OrganizationID = "other-org"
+	got, err = readResponsePolicy(root, group)
+	if err != nil || got.Revision != 0 {
+		t.Fatalf("other organization = %+v, err = %v", got, err)
+	}
+	group.OrganizationID = "org"
+	if _, err := saveResponsePolicy(root, group, responsePolicy{}); err == nil {
+		t.Fatal("stale settings overwrote the active revision")
+	}
+	file, err := readWorkItems(root)
+	if err != nil || len(file.Feedback.Messages) != 0 || len(file.Feedback.Replies) != 0 || len(file.Items) != 0 {
+		t.Fatalf("policy became message material: %+v, err = %v", file.Feedback, err)
+	}
+}

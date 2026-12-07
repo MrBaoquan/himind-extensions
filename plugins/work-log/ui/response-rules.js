@@ -1,0 +1,122 @@
+(function () {
+  'use strict';
+
+  window.buildWorkLogResponseRules = ({ invoke, esc, action, routeOptions }) => {
+    const blank = () => ({ revision: 0, product: '', version: '', product_answer: false, small_talk: false, rules: [] });
+    const state = { open: false, scopes: [], route: '', policy: blank(), text: '', result: null };
+    const call = (operation, fields) => invoke('work-log.feedback.response.' + operation, fields);
+    const route = () => state.scopes.find(entry => entry.key === state.route);
+    const input = (label, name, value, limit) => '<label class="field"><span>' + label + '</span><input name="' +
+      name + '" value="' + esc(value || '') + '" maxlength="' + limit + '"></label>';
+
+    async function choose(key) {
+      const entry = state.scopes.find(scope => scope.key === key);
+      const stored = entry ? await call('policy.get', { response_scope: entry.scope }) : null;
+      state.route = key;
+      state.policy = stored?.revision ? { ...stored, rules: stored.rules || [] } : entry
+        ? { ...blank(), product: entry.product || '', version: entry.version || '' }
+        : blank();
+      state.text = '';
+      state.result = null;
+    }
+
+    async function open(selected) {
+      state.scopes = routeOptions();
+      const current = state.scopes.find(entry => entry.scope.kind === selected?.kind &&
+        entry.scope.conversation_id === selected?.conversation_id && entry.senderIds.includes(selected?.sender_id));
+      await choose(current?.key || state.scopes[0]?.key || '');
+      if (current) state.text = Array.from(selected.text || '').slice(0, 1500).join('');
+      state.open = true;
+    }
+
+    function readForm(values) {
+      const get = key => String(values.get(key) || '');
+      state.text = get('message');
+      state.policy = {
+        revision: state.policy.revision,
+        product: get('product'),
+        version: get('version'),
+        product_answer: values.has('product_answer'),
+        small_talk: values.has('small_talk'),
+        rules: state.policy.rules.map((_, index) => ({
+          title: get('title_' + index),
+          version: get('version_' + index),
+          questions: get('questions_' + index).split(/\r?\n/).map(line => line.trim()).filter(Boolean),
+          answer: get('answer_' + index),
+          reference_url: get('url_' + index),
+        })),
+      };
+      state.result = null;
+    }
+
+    function changeRules(values, key) {
+      readForm(values);
+      if (key === '') {
+        if (state.policy.rules.length >= 30) throw new Error('每个会话最多保存 30 条规则。');
+        state.policy.rules.push({ questions: [] });
+      } else {
+        state.policy.rules.splice(Number(key), 1);
+      }
+    }
+
+    async function submit(values, mode) {
+      readForm(values);
+      if (mode === 'save') {
+        const entry = route();
+        if (!entry) throw new Error('请选择已登记的会话。');
+        const saved = await call('policy.save', { response_scope: entry.scope, response_policy: state.policy });
+        state.policy = { ...saved, rules: saved.rules || [] };
+        return '已保存会话应答设置。';
+      }
+      state.result = await call('preview', { response_policy: state.policy, text: state.text });
+      return '试跑完成。';
+    }
+
+    function renderRule(rule, index) {
+      return '<details class="feedback-wide"' + (rule.title ? '' : ' open') + '><summary>' + esc(rule.title || '新规则') +
+        '</summary><div class="feedback-form">' +
+        input('规则名称', 'title_' + index, rule.title, 120) + input('适用版本（选填）', 'version_' + index, rule.version, 48) +
+        '<label class="field feedback-wide"><span>可命中的问法（每行一句）</span><textarea rows="3" name="questions_' +
+        index + '">' + esc(rule.questions.join('\n')) + '</textarea></label>' +
+        '<label class="field feedback-wide"><span>已核准的对外答复</span><textarea rows="3" maxlength="900" name="answer_' +
+        index + '">' + esc(rule.answer || '') + '</textarea></label>' +
+        input('可对该会话引用的依据链接', 'url_' + index, rule.reference_url, 400) +
+        '<div>' + action('live-response-remove', '移除规则', String(index)) + '</div></div></details>';
+    }
+
+    function renderResult() {
+      const result = state.result;
+      if (!result) return '';
+      const labels = { product_reply: '命中产品答复', casual_reply: '命中闲聊', manual_review: '待人工处理', no_reply: '跳过应答' };
+      return '<section class="support-knowledge" role="status"><h3>' + esc(labels[result.state]) + '</h3>' +
+        (result.answer ? '<p class="feedback-text">' + esc(result.answer) + '</p>' : '') +
+        (result.reason ? '<p class="meta">' + esc(result.reason) + '</p>' : '') +
+        (result.rule ? '<p>' + action('original', '查看依据 · ' + esc(result.rule.title), result.rule.reference_url) + '</p>' : '') +
+        '</section>';
+    }
+
+    function render() {
+      const { policy } = state;
+      const options = [{ key: '', label: '示例会话' }, ...state.scopes];
+      return '<header class="feedback-pane-head"><h2>会话应答规则</h2>' + action('live-response-close', '返回收件箱') +
+        (route() ? '<button class="btn" type="submit" form="conversation-response" data-response-action="save">保存设置</button>' : '') +
+        '<button class="btn primary" type="submit" form="conversation-response" data-response-action="preview">试跑</button>' +
+        '</header><div class="todo-scroll feedback-pane-body"><p class="meta">试跑只显示应答结果。当前发送关闭。</p>' +
+        '<form id="conversation-response" class="feedback-form" data-feedback-form="live-response">' +
+        '<label class="field feedback-wide"><span>应用到会话</span><select name="response_route">' + options.map(entry =>
+          '<option value="' + esc(entry.key) + '"' + (entry.key === state.route ? ' selected' : '') + '>' +
+          esc(entry.label) + '</option>').join('') + '</select></label>' +
+        '<label><input type="checkbox" name="product_answer"' + (policy.product_answer ? ' checked' : '') + '> 产品答疑</label>' +
+        '<label><input type="checkbox" name="small_talk"' + (policy.small_talk ? ' checked' : '') + '> 闲聊</label>' +
+        input('产品', 'product', policy.product, 120) + input('产品版本（选填）', 'version', policy.version, 48) +
+        '<label class="field feedback-wide"><span>试跑消息</span><textarea name="message" rows="3" maxlength="1500" ' +
+        'placeholder="输入一句模拟消息">' + esc(state.text) + '</textarea></label>' +
+        (state.result ? '<div class="feedback-wide">' + renderResult() + '</div>' : '') +
+        '<section class="support-knowledge feedback-wide"><h3>会话专用规则</h3><div class="feedback-form">' +
+        policy.rules.map(renderRule).join('') + '<div>' + action('live-response-add', '添加规则') + '</div></div></section>' +
+        '</form></div>';
+    }
+
+    return { state, open, choose, changeRules, submit, render };
+  };
+})();

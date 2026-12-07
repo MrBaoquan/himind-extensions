@@ -11,7 +11,8 @@
     const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null, proposal: null };
     const picker = window.buildWorkLogDingTalkPicker({ invoke, esc });
     const live = window.buildWorkLogLiveInbox({ invoke, esc, picker, action: (...args) => action(...args),
-      projects: () => state.projects, sourceName: id => state.data?.sources?.[id]?.label });
+      projects: () => state.projects, sourceName: id => state.data?.sources?.[id]?.label,
+      sourceFor: id => state.data?.sources?.[id] });
     const kinds = { follow_up: '项目跟进', bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待办', in_progress: '进行中', waiting: '等待他人', blocked: '受阻', done: '已完成', cancelled: '已取消' };
     const missionStatuses = {
@@ -36,7 +37,6 @@
       product_answer: source.mode === 'support', small_talk: false, follow_up: source.mode !== 'support', feedback: true,
     };
     const productScope = source => [source.product, source.product_version].filter(Boolean).join(' · ');
-    const svnIssue = row => /svn|展项仓库|提交通知|提交.*没.*通知/i.test(row.text || '');
     const message = (data, open = false) => '<details' + (open === true ? ' open' : '') + '><summary>' +
       (data.private_material ? '已选择的私聊摘录' : '原文与来源') + '</summary><p class="feedback-text">' +
       esc(data.text || '原消息没有文本') + '</p><p class="meta">' +
@@ -44,9 +44,7 @@
       '</p>' + (data.private_material ? '' : '<p class="meta">会话 ' + esc(data.conversation_id) + ' · 消息 ' + esc(data.message_id) + '</p>') +
       (data.original_url ? action('original', '打开钉钉原文', data.original_url) : '') +
       (data.stream_origin ? action('stream-source', '查看收件箱原文', data.id) : '') +
-      (!data.private_material && data.id && svnIssue(data) && state.tab !== 'svn' ? action('svn-source', '诊断提交通知', data.id) : '') +
       (data.reply_excerpt ? '<p class="meta">' + (data.reply_state === 'quoted_reply' ? '已引用回复' : '附近的回复') + ' · ' + esc(data.reply_excerpt) + '</p>' : '') + '</details>';
-    const svn = window.buildWorkLogSVNSupport({ esc, action, projectOptions, workspaceOptions, message });
 
     async function read() {
       state.data = await call('list');
@@ -241,7 +239,7 @@
           '<li><span>' + esc(delivery.title) + '</span><span class="meta">' + esc(delivery.evidence_count) +
           ' 条证据</span></li>').join('') + '</ul></section>' : '') +
         (item.notes ? '<section><h3>备注</h3><p class="feedback-text">' + esc(item.notes) + '</p></section>' : '') +
-        (item.svn_diagnosis ? '<section><h3>SVN 诊断记录</h3><p class="feedback-text">' + esc(item.svn_diagnosis) + '</p></section>' : '') +
+        (item.svn_diagnosis ? '<section><h3>诊断记录</h3><p class="feedback-text">' + esc(item.svn_diagnosis) + '</p></section>' : '') +
         (item.feedback_priority_reason ? '<section><h3>优先级依据</h3><p class="feedback-text">' + esc(item.feedback_priority_reason) + '</p></section>' : '') +
         (item.feedback_missing?.length ? '<p class="meta">待补 ' + esc(item.feedback_missing.join('、')) + '</p>' : '') +
         (refs.length ? '<section class="feedback-originals"><h3>钉钉反馈</h3>' + refs.map(message).join('') + '</section>' : '') +
@@ -275,8 +273,7 @@
           '<p class="todo-empty">' + (state.items.length ? '选择一个工作项查看详情' : '新增工作项后在这里处理') + '</p>');
       } else {
         const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() :
-          state.tab === 'pending' ? renderPending() : state.tab === 'live' ? live.render() :
-          state.tab === 'svn' ? svn.render() : '';
+          state.tab === 'pending' ? renderPending() : state.tab === 'live' ? live.render() : '';
         panel.innerHTML = statusLine + body;
       }
       syncBusy();
@@ -408,8 +405,12 @@
         input.form.querySelector('[data-workflow-senders]').innerHTML = live.senderOptions(input.value);
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'stream-workflow') {
         input.form.elements.workspace_id.innerHTML = live.workspaceOptions(input.value);
-      } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'svn-inspect') {
-        input.form.elements.workspace_id.innerHTML = workspaceOptions(input.value);
+      } else if (input.name === 'response_route' && input.form?.dataset.feedbackForm === 'live-response') {
+        void run(async () => {
+          await live.response.choose(input.value);
+          render();
+          panel.querySelector('[name="response_route"]')?.focus();
+        });
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'source') {
         input.form.querySelector('[name="workspace_id"]').innerHTML = workspaceOptions(input.value);
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'handoff') {
@@ -429,27 +430,15 @@
       const button = event.target.closest('[data-feedback-action]');
       if (!button) return;
       const { feedbackAction: name, value } = button.dataset;
-      if (name === 'svn-mode') {
-        svn.changeMode(value);
-        return render();
+      if (name === 'live-response-add' || name === 'live-response-remove') {
+        const data = new FormData(button.form);
+        return void run(() => {
+          live.response.changeRules(data, value);
+          render();
+          const index = live.response.state.policy.rules.length - 1;
+          if (name === 'live-response-add') panel.querySelector('[name="title_' + index + '"]')?.focus();
+        });
       }
-      if (name === 'svn-source') {
-        const source = state.data.feedback.find(row => row.id === value);
-        svn.open(source);
-        svn.state.input.project_id = state.data.sources?.[source?.conversation_id]?.project_id || '';
-        return void load('svn', undefined, false);
-      }
-      if (name === 'svn-follow-up') return void run(async () => {
-        const item = await call('svn.follow-up', { diagnostic: svn.state.input });
-        await read();
-        state.tab = 'items';
-        state.item = item.id;
-        state.detailOpen = true;
-        await readMission(item.id);
-        render();
-        refreshPlan();
-        status('已打开诊断关联的工作项。');
-      }, '正在保存跟进工作项…');
       if (name === 'stream-source') return void run(async () => {
         const origin = state.data.feedback.find(row => row.id === value)?.stream_origin;
         if (!origin) throw new Error('找不到实时收件箱来源。');
@@ -569,20 +558,12 @@
       const data = new FormData(form);
       const fields = Object.fromEntries(data);
       switch (form.dataset.feedbackForm) {
-        case 'svn-preview':
+        case 'live-response':
           void run(async () => {
-            svn.state.input = fields;
-            svn.state.reply = await call('svn.preview', fields);
+            const message = await live.response.submit(data, event.submitter?.dataset.responseAction);
             render();
-          }, '正在按资料生成审阅草稿…');
-          break;
-        case 'svn-inspect':
-          void run(async () => {
-            const report = await call('svn.inspect', { diagnostic: fields });
-            svn.state.input = { ...fields, project_id: report.project_id || fields.project_id };
-            svn.state.report = report;
-            render();
-          }, '正在核查工作副本和通知证据…');
+            status(message);
+          });
           break;
         case 'stream-workflow':
           void run(async () => {

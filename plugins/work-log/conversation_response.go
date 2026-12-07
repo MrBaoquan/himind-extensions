@@ -1,0 +1,227 @@
+package main
+
+import (
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"strings"
+	"unicode"
+)
+
+type responseScope struct {
+	Kind           string `json:"kind"`
+	OrganizationID string `json:"organization_id"`
+	AccountID      string `json:"account_id"`
+	ConversationID string `json:"conversation_id"`
+}
+
+type responsePolicy struct {
+	Revision      int            `json:"revision"`
+	Product       string         `json:"product"`
+	Version       string         `json:"version"`
+	ProductAnswer bool           `json:"product_answer"`
+	SmallTalk     bool           `json:"small_talk"`
+	Rules         []responseRule `json:"rules"`
+}
+
+type responseRule struct {
+	Title        string   `json:"title"`
+	Version      string   `json:"version,omitempty"`
+	Questions    []string `json:"questions"`
+	Answer       string   `json:"answer"`
+	ReferenceURL string   `json:"reference_url"`
+}
+
+type responseDecision struct {
+	State  string        `json:"state"`
+	Answer string        `json:"answer,omitempty"`
+	Reason string        `json:"reason,omitempty"`
+	Rule   *responseRule `json:"rule,omitempty"`
+}
+
+//go:embed assets/product-response-rules.json
+var productResponseRulesJSON []byte
+
+func builtinResponseRules(product string) ([]responseRule, error) {
+	var catalog []struct {
+		Products []string       `json:"products"`
+		Rules    []responseRule `json:"rules"`
+	}
+	if err := json.Unmarshal(productResponseRulesJSON, &catalog); err != nil {
+		return nil, err
+	}
+	for _, entry := range catalog {
+		for _, name := range entry.Products {
+			if strings.EqualFold(name, product) {
+				return entry.Rules, nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+func (scope responseScope) key() (string, error) {
+	if scope.Kind != "group" && scope.Kind != "direct" {
+		return "", errors.New("请选择已登记的群聊或私聊")
+	}
+	for _, value := range []string{scope.OrganizationID, scope.AccountID, scope.ConversationID} {
+		if value == "" || len(value) > 512 || strings.TrimSpace(value) != value {
+			return "", errors.New("会话缺少稳定的账号或来源")
+		}
+	}
+	encoded, _ := json.Marshal(scope)
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+func readResponsePolicy(root string, scope responseScope) (responsePolicy, error) {
+	key, err := scope.key()
+	if err != nil {
+		return responsePolicy{}, err
+	}
+	file, err := readWorkItems(root)
+	return file.Feedback.ResponsePolicies[key], err
+}
+
+func saveResponsePolicy(root string, scope responseScope, policy responsePolicy) (responsePolicy, error) {
+	key, err := scope.key()
+	if err != nil {
+		return responsePolicy{}, err
+	}
+	policy, err = cleanResponsePolicy(policy)
+	if err != nil {
+		return responsePolicy{}, err
+	}
+	unlock, err := lockRoot(root)
+	if err != nil {
+		return responsePolicy{}, err
+	}
+	defer unlock()
+	file, err := readWorkItems(root)
+	if err != nil {
+		return responsePolicy{}, err
+	}
+	current := file.Feedback.ResponsePolicies[key]
+	if current.Revision != policy.Revision {
+		return responsePolicy{}, errors.New("会话应答设置已有更新，请重新打开")
+	}
+	if file.Feedback.ResponsePolicies == nil {
+		file.Feedback.ResponsePolicies = map[string]responsePolicy{}
+	}
+	policy.Revision++
+	file.Feedback.ResponsePolicies[key] = policy
+	return policy, writeWorkItems(root, file)
+}
+
+func cleanResponsePolicy(policy responsePolicy) (responsePolicy, error) {
+	policy.Product = strings.TrimSpace(policy.Product)
+	policy.Version = strings.TrimSpace(policy.Version)
+	if len([]rune(policy.Product)) > 120 || len([]rune(policy.Version)) > 48 || len(policy.Rules) > 30 {
+		return policy, errors.New("请检查产品、版本或规则条数")
+	}
+	if policy.Product == "" && (policy.ProductAnswer || len(policy.Rules) > 0) {
+		return policy, errors.New("请填写应答规则适用的产品")
+	}
+	for i, rule := range policy.Rules {
+		rule.Title = strings.TrimSpace(rule.Title)
+		rule.Version = strings.TrimSpace(rule.Version)
+		rule.Answer = strings.TrimSpace(rule.Answer)
+		rule.ReferenceURL = strings.TrimSpace(rule.ReferenceURL)
+		ref, err := url.Parse(rule.ReferenceURL)
+		if err != nil || ref.Scheme != "https" || ref.Hostname() == "" || ref.User != nil || len(rule.ReferenceURL) > 400 ||
+			rule.Title == "" || len([]rune(rule.Title)) > 120 || len([]rune(rule.Version)) > 48 ||
+			rule.Answer == "" || len([]rune(rule.Answer)) > 900 || supportLink.MatchString(rule.Answer) ||
+			len(rule.Questions) == 0 || len(rule.Questions) > 12 {
+			return policy, errors.New("规则需要标题、问法、核准的答案及可对该会话引用的 HTTPS 依据")
+		}
+		for j, question := range rule.Questions {
+			question = strings.TrimSpace(question)
+			if normalizeResponseQuestion(question) == "" || len([]rune(question)) > 180 || strings.ContainsAny(question, "\r\n") {
+				return policy, errors.New("每条问法须为一句不超过 180 字的问题")
+			}
+			rule.Questions[j] = question
+		}
+		policy.Rules[i] = rule
+	}
+	return policy, nil
+}
+
+func normalizeResponseQuestion(value string) string {
+	value = strings.TrimFunc(value, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsPunct(r)
+	})
+	return strings.ToLower(strings.Join(strings.Fields(value), " "))
+}
+
+func previewConversationResponse(policy responsePolicy, text string) (responseDecision, error) {
+	if normalizeResponseQuestion(text) == "" || len([]rune(text)) > 1500 {
+		return responseDecision{}, errors.New("请输入 1–1500 字的试跑消息")
+	}
+	policy, err := cleanResponsePolicy(policy)
+	if err != nil {
+		return responseDecision{}, err
+	}
+	if !policy.ProductAnswer && !policy.SmallTalk {
+		return responseDecision{State: "no_reply", Reason: "此会话未开启应答"}, nil
+	}
+	question := normalizeResponseQuestion(text)
+	if policy.ProductAnswer {
+		requested := supportVersion.FindString(text)
+		version := policy.Version
+		if configured := supportVersion.FindString(version); requested != "" && configured != "" && requested != configured {
+			return responseDecision{State: "manual_review", Reason: "消息版本与会话设置不一致"}, nil
+		}
+		if version == "" {
+			version = requested
+		}
+		builtin, err := builtinResponseRules(policy.Product)
+		if err != nil {
+			return responseDecision{}, err
+		}
+		for _, rules := range [][]responseRule{policy.Rules, builtin} {
+			matched, ambiguous := matchConversationRules(rules, question, version)
+			if ambiguous {
+				return responseDecision{State: "manual_review", Reason: "同一问题命中多条适用规则，请人工核对"}, nil
+			}
+			if matched != nil {
+				return responseDecision{State: "product_reply", Answer: matched.Answer, Rule: matched}, nil
+			}
+		}
+	}
+	switch question {
+	case "你好", "您好", "嗨", "早上好", "晚上好", "谢谢", "多谢", "谢谢你", "hello", "hi":
+		if !policy.SmallTalk {
+			return responseDecision{State: "no_reply", Reason: "此会话未开启闲聊"}, nil
+		}
+		answer := "你好！"
+		if strings.Contains(question, "谢") {
+			answer = "不客气！"
+		}
+		return responseDecision{State: "casual_reply", Answer: answer}, nil
+	default:
+		return responseDecision{State: "manual_review", Reason: "没有可用于应答的已核准规则，请人工核对"}, nil
+	}
+}
+
+func matchConversationRules(rules []responseRule, question, version string) (*responseRule, bool) {
+	var found *responseRule
+	for i := range rules {
+		rule := &rules[i]
+		if rule.Version != "" && !strings.EqualFold(rule.Version, version) {
+			continue
+		}
+		for _, phrase := range rule.Questions {
+			if normalizeResponseQuestion(phrase) == question {
+				if found != nil {
+					return nil, true
+				}
+				found = rule
+				break
+			}
+		}
+	}
+	return found, false
+}
