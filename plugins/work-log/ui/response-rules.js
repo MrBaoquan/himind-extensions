@@ -23,6 +23,7 @@
     async function open(selected) {
       state.scopes = routeOptions();
       const current = state.scopes.find(entry => entry.scope.kind === selected?.kind &&
+        entry.scope.organization_id === selected?.organization_id && entry.scope.account_id === selected?.account_id &&
         entry.scope.conversation_id === selected?.conversation_id && entry.senderIds.includes(selected?.sender_id));
       await choose(current?.key || state.scopes[0]?.key || '');
       if (current) state.text = Array.from(selected.text || '').slice(0, 1500).join('');
@@ -101,7 +102,9 @@
       return '<header class="feedback-pane-head"><h2>会话应答规则</h2>' + action('live-response-close', '返回收件箱') +
         (route() ? '<button class="btn" type="submit" form="conversation-response" data-response-action="save">保存设置</button>' : '') +
         '<button class="btn primary" type="submit" form="conversation-response" data-response-action="preview">试跑</button>' +
-        '</header><div class="todo-scroll feedback-pane-body"><p class="meta">试跑只显示应答结果。当前发送关闭。</p>' +
+        '</header><div class="todo-scroll feedback-pane-body">' +
+        (route() ? '<p class="meta">' + (route().live ? '按下列规则为新消息拟稿，草稿在收件箱审阅。' :
+          '要启用实时拟稿，请在接收范围保存并批准此会话。') + '</p>' : '') +
         '<form id="conversation-response" class="feedback-form" data-feedback-form="live-response">' +
         '<label class="field feedback-wide"><span>应用到会话</span><select name="response_route">' + options.map(entry =>
           '<option value="' + esc(entry.key) + '"' + (entry.key === state.route ? ' selected' : '') + '>' +

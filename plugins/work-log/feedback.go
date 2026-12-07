@@ -42,6 +42,7 @@ type feedbackInbox struct {
 type feedbackInput struct {
 	ResponseScope  responseScope                `json:"response_scope"`
 	ResponsePolicy responsePolicy               `json:"response_policy"`
+	Operation      string                       `json:"operation"`
 	SVNDiagnosis   string                       `json:"-"`
 	LogRoot        string                       `json:"log_root"`
 	Source         feedbackSource               `json:"source"`
@@ -121,6 +122,9 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 	case "work-log.feedback.stream.stage":
 		return stageStreamFeedback(root, in.Material)
 	case backgroundOrganizeCapability:
+		if in.Operation == "response" {
+			return planStreamResponse(root, in.Material)
+		}
 		return organizeChannelMessage(root, in.Material)
 	case "work-log.feedback.confirm":
 		return confirmFeedback(root, in)

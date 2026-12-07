@@ -65,7 +65,11 @@
           const previous = byMessage.get(key);
           const candidate = { ...message, kind: group.kind, subscription_id: group.subscription_id,
             account_id: group.account_id, organization_id: group.organization_id };
-          if (!previous || (!feedbackFor(previous.request_id) && feedbackFor(message.request_id))) byMessage.set(key, candidate);
+          if (!previous) byMessage.set(key, candidate);
+          else {
+            const preferred = (!feedbackFor(previous.request_id) && feedbackFor(message.request_id)) ? candidate : previous;
+            byMessage.set(key, {...preferred, response_draft: previous.response_draft || candidate.response_draft});
+          }
         }
       }
       return [...byMessage.values()].sort((a, b) => b.received_at - a.received_at);
@@ -110,7 +114,8 @@
     const threadKey = row => JSON.stringify([row.organization_id || '', row.account_id || '', row.kind,
       row.conversation_id || (row.kind === 'direct' && row.sender_id) || row.request_id]);
     const rowTime = row => row.occurred_at_ms || row.received_at * 1000 || 0;
-    const needsAction = row => row.feedback &&
+    const responseNeedsReview = row => ['manual_review', 'product_reply', 'draft'].includes(row.response_draft?.state);
+    const needsAction = row => responseNeedsReview(row) || row.feedback &&
       (window.workLogInboxNeedsReview(row.feedback) || window.workLogInboxNeedsReply(row.feedback));
     const initials = value => Array.from(value || '').filter(char => char.trim()).slice(0, 2).join('') || '钉';
     const bubbleTime = value => value ? new Date(value).toLocaleTimeString('zh-CN',
@@ -124,7 +129,7 @@
         groups.get(id).push(row);
       }
       const actionable = row => filter === 'pending' ? row.feedback && window.workLogInboxNeedsReview(row.feedback) :
-        filter === 'replies' ? row.feedback && window.workLogInboxNeedsReply(row.feedback) : needsAction(row);
+        filter === 'replies' ? responseNeedsReview(row) || row.feedback && window.workLogInboxNeedsReply(row.feedback) : needsAction(row);
       const threads = [...groups].filter(([, rows]) => rows.some(row => recordMatches(row, matches)) &&
         (!queue || rows.some(actionable)));
       const selected = threads.find(([id]) => id === conversationID) ||
@@ -189,6 +194,18 @@
           '<div class="im-sent"><span class="meta">已发送的引用回复</span><p class="feedback-text">' + esc(feedback.reply.text) + '</p></div>' :
           (feedback?.reply_excerpt && feedback.reply_state === 'quoted_reply' ?
             '<blockquote class="message-quote">' + esc(feedback.reply_excerpt) + '</blockquote>' : '');
+        const draft = row.response_draft;
+        const draftLabel = {generating:'正在拟稿', needs_reconciliation:'拟稿结果待核对',
+          draft:'闲聊回复草稿', product_reply:'产品回复草稿', manual_review:'待人工处理'}[draft?.state];
+        const context = draft?.quote_used ? ['引用消息'] : [];
+        if (draft?.context_count) context.push(draft.context_count + ' 条同会话前文');
+        const draftHtml = draftLabel ? '<section class="im-sent" aria-label="' + draftLabel + '">' +
+          '<strong>' + draftLabel + '</strong>' +
+          (draft.text ? '<p class="feedback-text">' + esc(draft.text) + '</p>' : '') +
+          (draft.reason ? '<p class="meta">' + esc(draft.reason) + '</p>' : '') +
+          (draft.state === 'draft' ? '<p class="meta">上下文 · ' + esc(context.length ? context.join('、') : '仅当前消息') +
+            (draft.context_unavailable ? ' · 前文读取失败' : '') + '</p>' : '') +
+          (draft.reference_url ? action('original', '查看核准依据', draft.reference_url, 'subtle') : '') + '</section>' : '';
         const statuses = workStatus(feedback).filter(label => label !== '已接收');
         return separator + '<article class="im-message" data-thread-message="' + esc(row.request_id) + '"' +
           (selected ? ' data-inbox-target' : '') + '><span class="im-avatar im-person-avatar" aria-hidden="true">' + esc(initials(person)) + '</span>' +
@@ -200,7 +217,7 @@
           (statuses.length ? '<div class="im-message-status">' + statuses.map(label => '<span>' + esc(label) + '</span>').join('') + '</div>' : '') +
           (selected && (primaryActions || secondaryActions) ? '<div class="im-message-actions">' + primaryActions +
             (secondaryActions ? '<details class="im-message-more"><summary class="btn subtle">更多</summary><div>' + secondaryActions + '</div></details>' : '') + '</div>' : '') +
-          privateForm + reply +
+          privateForm + reply + draftHtml +
           (selected && receiptOpen === row.request_id && row.kind === 'group' && row.subscription_id ?
             '<section data-live-receipt>' + renderRuns(row) + '</section>' : '') +
           renderComposer(feedback) + '</div></article>';
@@ -212,9 +229,10 @@
           personName(route.sender_ids[0], index, scope.account_id);
         const group = scope.kind === 'group' ? sourceFor?.(route.conversation_id) : null;
         return {
-          key: JSON.stringify([scope.kind, route.conversation_id]),
+          key: JSON.stringify([scope.organization_id, scope.account_id, scope.kind, route.conversation_id]),
           label: kinds[scope.kind] + ' · ' + conversation, senderIds: route.sender_ids,
           product: group?.product, version: group?.product_version,
+          live: Boolean(current()?.enabled && current()?.reply_drafts),
           scope: { kind: scope.kind, organization_id: scope.organization_id, account_id: scope.account_id,
             conversation_id: route.conversation_id },
         };
@@ -245,6 +263,7 @@
 
     async function readSubscriptions(settings) {
       const response = await call('list');
+      state.replyDraftsSupported = response.reply_drafts_supported === true;
       state.accountMentionsSupported = response.account_mentions_supported === true;
       state.accountDirectSupported = response.account_direct_supported === true;
       state.subscriptions = (response.subscriptions || []).filter(row => row.connector_id === connector);
@@ -334,7 +353,8 @@
         pending.routes.push(...(original?.routes || []).filter(route => route.conversation_id !== pending.routes[0].conversation_id));
       }
       scopes.push(pending);
-      const configured = await call('configure', { connector_id: connector, scopes });
+      const configured = await call('configure', { connector_id: connector, scopes, ...(state.replyDraftsSupported ?
+        {reply_drafts: true, organizer: 'work-log.feedback.stream.organize'} : {}) });
       state.id = configured.id;
       state.draft = null;
       state.config = false;

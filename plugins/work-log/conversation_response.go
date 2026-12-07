@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -224,4 +225,46 @@ func matchConversationRules(rules []responseRule, question, version string) (*re
 		}
 	}
 	return found, false
+}
+
+var productInquiry = regexp.MustCompile(`(?i)\b(svn|himind|unity|ue[45]?)\b|产品|版本|仓库|提交流程|报错|权限|安装|配置|检出|提交|通知|工作流`)
+
+func planStreamResponse(root string, material *streamFeedbackMaterial) (responseDecision, error) {
+	if material == nil {
+		return responseDecision{}, errors.New("需要 Agent 接收的会话消息")
+	}
+	scope := responseScope{Kind: material.Kind, OrganizationID: material.OrganizationID,
+		AccountID: material.AccountID, ConversationID: material.Message.ConversationID}
+	policy, err := readResponsePolicy(root, scope)
+	if err != nil {
+		return responseDecision{}, err
+	}
+	if policy.Revision == 0 || (!policy.ProductAnswer && !policy.SmallTalk) {
+		return responseDecision{State: "no_reply"}, nil
+	}
+	text := strings.TrimSpace(material.Message.Text)
+	if material.Kind == "group" {
+		text = strings.TrimSpace(dingMentionPrefix.ReplaceAllString(text, ""))
+	}
+	if text == "" || len([]rune(text)) > 1500 {
+		return responseDecision{State: "manual_review", Reason: "需要人工核对消息正文"}, nil
+	}
+	decision, err := previewConversationResponse(policy, text)
+	if err != nil || decision.State == "product_reply" || decision.State == "no_reply" ||
+		decision.State == "manual_review" && decision.Reason != "没有可用于应答的已核准规则，请人工核对" {
+		return decision, err
+	}
+	productName := strings.ToLower(policy.Product)
+	if productInquiry.MatchString(text) || (productName != "" && strings.Contains(strings.ToLower(text), productName)) {
+		return responseDecision{State: "manual_review", Reason: "缺少适用的核准答案，请人工核对"}, nil
+	}
+	if !policy.SmallTalk {
+		if policy.ProductAnswer && decision.State == "manual_review" {
+			return decision, nil
+		}
+		return responseDecision{State: "no_reply"}, nil
+	}
+	// The managed ChatOnly conversation can interpret short follow-ups using
+	// the approved conversation history, and can defer non-social requests.
+	return responseDecision{State: "chat_draft"}, nil
 }

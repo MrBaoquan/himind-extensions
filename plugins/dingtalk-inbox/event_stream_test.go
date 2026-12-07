@@ -75,6 +75,28 @@ func TestDwsStreamFiltersConversationSenderAndOwnMessages(t *testing.T) {
 	}
 }
 
+func TestDwsStreamQuoteRequiresSameConversation(t *testing.T) {
+	scope := fixtureStreamScope(channelstream.Group)
+	for _, conversation := range []string{"cid-selected", "cid-other", ""} {
+		body := map[string]any{
+			"openConversationId": "cid-selected", "senderOpenDingTalkId": "allowed-sender",
+			"openMessageId": "m-new", "content": "@本人 周末好", "singleChat": false,
+			"createTime": 1796462000000,
+			"quotedMessage": map[string]string{"openConversationId": conversation,
+				"openMessageId": "m-old", "senderOpenDingTalkId": "another-speaker", "content": "周末去看展"},
+		}
+		nested, _ := json.Marshal(map[string]any{"payload": map[string]any{"body": body}})
+		line, _ := json.Marshal(dwsEventEnvelope{Type: "event", EventType: dwsMentionEvent, Data: string(nested)})
+		event, err := normalizeStreamEvent(line, scope, nil)
+		if err != nil || event == nil || (event.Quote != nil) != (conversation == "cid-selected") {
+			t.Fatalf("conversation %q: event=%+v err=%v", conversation, event, err)
+		}
+		if event.Quote != nil && event.Quote.SenderID != "another-speaker" {
+			t.Fatal("lost quoted speaker identity")
+		}
+	}
+}
+
 func TestDwsDirectStreamKeepsOnlySelectedPeerAndOriginalTime(t *testing.T) {
 	scope := fixtureStreamScope(channelstream.Direct)
 	raw := fixtureDwsEvent(t, dwsDirectEvent, "cid-selected", "allowed-sender", "m2", "请确认进度", false, true, nil)

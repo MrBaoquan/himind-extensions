@@ -41,6 +41,12 @@ type dwsIMEvent struct {
 			Content        string          `json:"content"`
 			Created        json.RawMessage `json:"createTime"`
 			SingleChat     *bool           `json:"singleChat"`
+			QuotedMessage  *struct {
+				ConversationID string `json:"openConversationId"`
+				MessageID      string `json:"openMessageId"`
+				SenderID       string `json:"senderOpenDingTalkId"`
+				Content        string `json:"content"`
+			} `json:"quotedMessage"`
 		} `json:"body"`
 	} `json:"payload"`
 }
@@ -94,11 +100,17 @@ func normalizeStreamEvent(line []byte, scope channelstream.Scope, verifyGroup fu
 	} else {
 		content = clipText(content, 15999)
 	}
+	var quote *channelstream.Quote
+	if quoted := body.QuotedMessage; quoted != nil && quoted.ConversationID == body.ConversationID &&
+		quoted.MessageID != body.MessageID && channelstream.ValidIdentifier(quoted.MessageID) &&
+		channelstream.ValidIdentifier(quoted.SenderID) && strings.TrimSpace(quoted.Content) != "" {
+		quote = &channelstream.Quote{MessageID: quoted.MessageID, SenderID: quoted.SenderID, Text: clipText(quoted.Content, 1200)}
+	}
 	return &channelstream.Event{
 		Kind: scope.Kind, ConversationID: body.ConversationID, MessageID: body.MessageID,
 		// An open message ID stays stable when the platform changes the push ID.
 		EventID: body.MessageID, SenderID: body.SenderID, Sender: clipText(body.Sender, 128),
-		Text: content, OccurredAt: timestamp,
+		Text: content, OccurredAt: timestamp, Quote: quote,
 	}, nil
 }
 

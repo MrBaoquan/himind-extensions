@@ -129,3 +129,34 @@ func TestConversationResponsePolicyPersistsWithoutMessages(t *testing.T) {
 		t.Fatalf("policy became message material: %+v, err = %v", file.Feedback, err)
 	}
 }
+
+func TestLiveConversationResponseRoutesAndPrecedence(t *testing.T) {
+	root := t.TempDir()
+	material := &streamFeedbackMaterial{Kind: "direct", OrganizationID: "org", AccountID: "reader"}
+	material.Message.ConversationID = "peer"
+	for _, scope := range []responseScope{
+		{Kind: "direct", OrganizationID: "org", AccountID: "reader", ConversationID: "peer"},
+		{Kind: "group", OrganizationID: "org", AccountID: "reader", ConversationID: "room"},
+	} {
+		policy := responsePolicy{SmallTalk: true, ProductAnswer: true, Product: "HiMind SVN", Rules: []responseRule{projectFormRule}}
+		if _, err := saveResponsePolicy(root, scope, policy); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, row := range []struct{ kind, account, conversation, text, want string }{
+		{"direct", "reader", "peer", "周末去公园散步了。", "chat_draft"},
+		{"direct", "reader", "peer", "你觉得我还会去第二次吗？", "chat_draft"},
+		{"group", "reader", "room", "@接收人 好久不见，周末愉快！", "chat_draft"},
+		{"group", "reader", "room", "@接收人 设计侧要填项目表吗？", "product_reply"},
+		{"direct", "reader", "peer", "谢谢，SVN 提交后钉钉没通知。", "manual_review"},
+		{"direct", "another", "peer", "你好。", "no_reply"},
+		{"group", "reader", "peer", "你好。", "no_reply"},
+	} {
+		material.Kind, material.AccountID, material.Message.ConversationID, material.Message.Text =
+			row.kind, row.account, row.conversation, row.text
+		got, err := planStreamResponse(root, material)
+		if err != nil || got.State != row.want {
+			t.Fatalf("%q: got %v, want %q: %v", row.text, got, row.want, err)
+		}
+	}
+}

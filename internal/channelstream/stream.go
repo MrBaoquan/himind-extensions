@@ -41,8 +41,15 @@ type Event struct {
 	SenderID       string `json:"sender_id"`
 	Sender         string `json:"sender,omitempty"`
 	Text           string `json:"text"`
+	Quote          *Quote `json:"quote,omitempty"`
 	// Missing creation time means that the message is for review only.
 	OccurredAt *time.Time `json:"occurred_at,omitempty"`
+}
+
+type Quote struct {
+	MessageID string `json:"message_id"`
+	SenderID  string `json:"sender_id"`
+	Text      string `json:"text"`
 }
 
 type Record struct {
