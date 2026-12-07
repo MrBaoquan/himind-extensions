@@ -3848,37 +3848,76 @@ body.today-active {
   line-height: 1.3;
 }
 
-.todo-mission-status { margin-top: 8px; color: var(--ink); }
-.todo-detail-actions {
+.todo-detail-meta,
+.todo-detail-actions,
+.todo-status-actions,
+.todo-work-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 8px;
-  margin-top: 12px;
+  align-items: center;
+  gap: 8px;
 }
-.todo-detail-actions > span:empty { display: none; }
+.todo-detail-meta { margin-top: 6px; }
+.todo-detail-actions { margin-top: 12px; }
+.todo-work-actions { margin-inline-start: auto; }
+.todo-state {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.todo-state[data-status="in_progress"] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  border-color: transparent;
+}
+.todo-detail-meta .item-source-link {
+  color: var(--accent);
+  font-size: 12px;
+  min-height: 28px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+}
+.todo-detail-meta .item-source-link:hover { text-decoration: underline; }
 .todo-detail-actions .btn,
 .todo-command .btn,
-.todo-schedule .plan-actions .btn { min-height: 32px; }
-.todo-agent-actions { position: relative; }
-.todo-agent-actions > summary { display: inline-flex; list-style: none; }
-.todo-agent-actions > summary::-webkit-details-marker { display: none; }
-.todo-agent-actions > summary::after { content: "▾"; margin-inline-start: 6px; }
-.todo-agent-actions[open] > .feedback-actions {
+.todo-schedule .plan-actions .btn { min-height: 32px; padding-block: 5px; }
+.todo-work-more { position: relative; }
+.todo-work-more > summary { display: flex; align-items: center; list-style: none; }
+.todo-work-more > summary::-webkit-details-marker { display: none; }
+.todo-work-more > summary::after { content: "▾"; margin-inline-start: 6px; }
+.todo-work-more[open] > .todo-work-menu {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   top: 100%;
   inset-inline-end: 0;
   display: grid;
-  justify-items: stretch;
   width: max-content;
   max-width: calc(100vw - 32px);
   margin: 4px 0 0;
-  padding: 6px;
+  padding: 4px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 4px 12px rgb(0 0 0 / 14%);
 }
+.todo-work-menu > [data-item-background] {
+  display: grid;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+  margin-top: 4px;
+}
+.todo-work-menu .btn {
+  text-align: start;
+  padding-inline: 10px;
+  border-color: transparent;
+  background: transparent;
+}
+.todo-work-menu .btn:hover,
+.todo-work-menu .btn:focus-visible { background: var(--accent-soft); }
 .item-waiting {
   grid-column: 1 / -1;
   min-width: 0;
@@ -3891,10 +3930,30 @@ body.today-active {
 .todo-feedback-body,
 .todo-schedule-body { padding: 16px 24px; }
 .todo-detail-body > * { max-width: 760px; }
-.todo-detail-body > section + section { margin-top: 16px; }
+.todo-detail-body > section:not([hidden]) ~ section:not([hidden]),
+.todo-mission-status { margin-top: 16px; }
 .todo-detail-body > [data-feedback-handoff]:not(:empty) { margin: 0 0 16px; }
 .todo-detail-body > .feedback-log,
-.todo-detail-body > .feedback-waiting { margin-bottom: 16px; }
+.todo-detail-body > .feedback-waiting,
+.todo-detail-body > .feedback-dismiss,
+.todo-handoff { margin-bottom: 16px; }
+.todo-attention,
+.todo-handoff {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.todo-attention > *, .todo-handoff > h3 { margin: 0; }
+.todo-attention > * + * { margin-top: 4px; }
+.todo-attention ul { padding-inline-start: 20px; }
+.item-timeline > details > summary {
+  width: fit-content;
+  margin-top: 6px;
+  padding-block: 5px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+}
 .todo-result ul { margin: 4px 0 0; padding: 0; list-style: none; }
 .todo-result li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; }
 .todo-workspace .feedback-status:not(:empty) { margin: 0; padding: 8px 16px; border-bottom: 1px solid var(--line); }

@@ -6,7 +6,7 @@
     <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.30.1" />
+    <link rel="stylesheet" href="app.css?v=0.31.1" />
   </head>
   <body>
     <header class="topbar">
@@ -26,7 +26,7 @@
           <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20.5 20.5 16.6 16.6" /></svg></span>
           <input id="search" type="search" placeholder="搜索日志…" aria-label="搜索工作日志" autocomplete="off" />
         </label>
-        <button id="record" class="btn primary" type="button">记录一条</button>
+        <button id="record" class="btn primary" type="button">写工作日志</button>
         <button id="refresh" class="btn" type="button">刷新</button>
         <button id="workbench-settings" class="btn" type="button">设置</button>
         <button id="maintain" class="btn" type="button">维护</button>
@@ -393,7 +393,7 @@
     <div class="modal-backdrop" id="item-backdrop" hidden>
       <section class="modal" role="dialog" aria-modal="true" aria-labelledby="item-title">
         <div class="modal-head">
-          <div><strong id="item-title">新增工作项</strong><span class="meta">工作项用于排期与预计耗时，不替代日志。</span></div>
+          <div><strong id="item-title">新增工作项</strong></div>
           <button type="button" class="modal-close" id="i-close" aria-label="关闭">×</button>
         </div>
         <form id="item-form">
@@ -421,6 +421,7 @@
               </div>
             </fieldset>
             <label class="field wide"><span>备注</span><textarea id="i-notes" rows="3"></textarea></label>
+            <label class="field wide" id="i-missing-field" hidden><span>待确认事项（每行一项）</span><textarea id="i-missing" rows="2"></textarea></label>
           </div>
           <div class="manual-actions">
             <button class="btn primary" type="submit">保存工作项</button>
@@ -456,10 +457,10 @@
       </section>
     </div>
 
-    <script src="dingtalk-picker.js?v=0.30.1"></script>
-    <script src="response-rules.js?v=0.30.1"></script>
-    <script src="live-inbox.js?v=0.30.1"></script>
-    <script src="feedback.js?v=0.30.1"></script>
-    <script src="app.js?v=0.30.1"></script>
+    <script src="dingtalk-picker.js?v=0.31.1"></script>
+    <script src="response-rules.js?v=0.31.1"></script>
+    <script src="live-inbox.js?v=0.31.1"></script>
+    <script src="feedback.js?v=0.31.1"></script>
+    <script src="app.js?v=0.31.1"></script>
   </body>
 </html>

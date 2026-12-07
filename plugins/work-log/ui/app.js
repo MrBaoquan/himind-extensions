@@ -946,7 +946,7 @@
     }
     if (!state.entries.length) {
       return emptyBlock('这一天还没有记录', [
-        '可以用右上角“记录一条”手工补记。',
+        '可以用右上角“写工作日志”手工补记。',
         '也可以让“工作日志助手”技能把当天的 AI 会话整理成条目后写入。',
         '需要批量补记时，运行“每日工作日志”工作流。',
       ]);
@@ -3093,6 +3093,8 @@
     el('i-remaining').value = item ? Number(item.remaining_minutes) || 0 : 60;
     el('i-due').value = item ? text(item.due_date) : '';
     el('i-notes').value = item ? text(item.notes) : '';
+    el('i-missing-field').hidden = !item;
+    el('i-missing').value = (item?.feedback_missing || []).join('\n');
     if (select && item && text(item.project)) select.value = text(item.project);
     if (select && item?.project && select.value !== item.project) {
       select.add(new Option(item.project, item.project, true, true));
@@ -3106,7 +3108,7 @@
         if (!choices.has(project.name)) select.add(new Option(project.name, project.name));
       }
     });
-    setTimeout(() => el('i-title').focus(), 30);
+    el('i-title').focus();
   }
 
   function closeItemModal() {
@@ -3136,6 +3138,10 @@
     }
     try {
       if (state.workItemEditing) {
+        const missing = el('i-missing').value;
+        if (missing !== (state.workItemEditing.feedback_missing || []).join('\n')) {
+          payload.feedback_missing = missing.split('\n').map(line => line.trim()).filter(Boolean);
+        }
         await bridgeInvoke('work-log.item.update', {
           work_item_id: state.workItemEditing.id,
           patch: payload,
@@ -4151,6 +4157,7 @@
   function switchView(view, feedbackItem, todoSection, loadCalendarOnOpen = true) {
     state.view = VIEWS.indexOf(view) >= 0 ? view : 'workbench';
     document.body.classList.toggle('plan-active', state.view === 'plan');
+    el('record').classList.toggle('primary', state.view !== 'plan');
     document.body.classList.toggle('today-active', state.view === 'workbench');
     el('workbench-view').hidden = state.view !== 'workbench';
     el('plan-view').hidden = state.view !== 'plan';
