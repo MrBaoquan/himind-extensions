@@ -2287,7 +2287,7 @@
     const waiting = open.filter(item => item.status === 'waiting' && due(item.follow_up_date) && visible(item));
     const row = item => {
       const when = [];
-      if (item.scheduled_for) when.push('排期 ' + item.scheduled_for);
+      if (item.scheduled_for) when.push('计划处理 ' + item.scheduled_for);
       if (item.due_date) when.push('截止 ' + item.due_date);
       if (item.follow_up_date) when.push('跟进 ' + item.follow_up_date);
       const meta = [item.project, item.waiting_on && '等 ' + item.waiting_on, ...when, timed.has(item.id) ? '已安排时段' : ''].filter(Boolean);
@@ -2308,12 +2308,12 @@
         ? 'data-today-item="' + escapeHTML(block.work_item_id) + '"' : 'data-today-schedule';
       return '<button class="todo-row" type="button" ' + attrs + '><span class="todo-row-text">' + caption + '</span></button>';
     });
-    contextPanel.innerHTML = '<section><h3>待处理消息</h3>' + (messages === null
+    contextPanel.innerHTML = '<section><h3>收件箱</h3>' + (messages === null
       ? '<p class="todo-empty">消息状态读取失败，请刷新重试。</p>'
-      : '<div class="today-inbox-links"><button class="btn" type="button" data-today-inbox="pending">待确认 ' + pending +
-        '</button><button class="btn" type="button" data-today-inbox="replies">待审阅回复 ' + replies + '</button></div>') +
-      '</section><section><h3>今日时间块</h3>' + (plan === null ? '<p class="todo-empty">时间块读取失败，请刷新重试。</p>' :
-        timeRows.join('') || '<p class="todo-empty">还没有安排具体时段。</p>') + '</section>';
+      : '<div class="today-inbox-links"><button class="btn" type="button" data-today-inbox="pending">转待办 ' + pending +
+        '</button><button class="btn" type="button" data-today-inbox="replies">审阅回复 ' + replies + '</button></div>') +
+      '</section>' + (blocks.length ? '<section><details class="today-times"><summary>今日时间块 · ' + blocks.length +
+        '</summary>' + timeRows.join('') + '<button class="btn subtle" type="button" data-today-schedule>查看时间安排</button></details></section>' : '');
   }
 
   function renderWorkbench() {
@@ -2964,7 +2964,7 @@
           const waiting = item.status === 'waiting';
           const date = waiting ? item.follow_up_date && '跟进 ' + item.follow_up_date : item.due_date && '截止 ' + item.due_date;
           const meta = [item.project, waiting && '等 ' + item.waiting_on,
-            item.scheduled_for && '排期 ' + item.scheduled_for, date].filter(Boolean).join(' · ');
+            item.scheduled_for && '计划处理 ' + item.scheduled_for, date].filter(Boolean).join(' · ');
           return '<button class="todo-row" type="button" data-plan-item-details="' + escapeHTML(item.id) +
             '" aria-controls="feedback-panel" aria-current="' + String(feedback.selectedItem() === item.id) + '">' +
             '<span class="todo-row-text"><strong>' + escapeHTML(item.title) + '</strong>' +
@@ -4162,7 +4162,8 @@
       if (state.todayData?.date !== today()) return loadToday();
       renderToday();
     } else if (state.view === 'plan') {
-      return feedback.load(feedbackItem ? 'items' : todoSection, feedbackItem);
+      const section = todoSection || (el('todo-plan').dataset.section === 'schedule' ? 'items' : undefined);
+      return feedback.load(feedbackItem ? 'items' : section, feedbackItem);
     } else if (state.view === 'calendar') {
       if (state.calendar && state.selected) renderCalendar();
       else if (loadCalendarOnOpen) return refresh();
@@ -4231,7 +4232,7 @@
       state.planDate = today();
       switchView('plan', undefined, 'schedule');
     }
-    el('wb-open-plan').addEventListener('click', openTodaySchedule);
+    el('plan-open-schedule').addEventListener('click', openTodaySchedule);
     el('today-new-item').addEventListener('click', () => openItemModal(null));
     el('today-activity').addEventListener('click', () => {
       state.showProjectActivity = !state.showProjectActivity;

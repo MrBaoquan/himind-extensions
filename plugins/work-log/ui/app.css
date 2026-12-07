@@ -3582,6 +3582,94 @@ body.today-active {
 .inbox-filters { flex: 0 0 auto; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .inbox-filters [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
+.inbox-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.inbox-toolbar .inbox-filters { border-bottom: 0; padding-inline: 8px; }
+.history-collect { position: relative; margin-inline: 8px; }
+.history-collect summary, .today-times summary, .message-private summary { cursor: pointer; }
+.history-collect > div {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 3;
+  width: min(320px, 85vw);
+  padding: 12px;
+  margin-top: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 18px rgb(15 23 42 / .12);
+}
+.history-collect form { display: grid; grid-template-columns: minmax(0, 1fr) 76px; margin: 0; }
+.history-collect form button { grid-column: 1 / -1; justify-self: start; }
+.today-times { padding: 8px 16px; }
+.today-times > summary { color: var(--meta); padding-block: 5px; }
+.today-times > .btn { margin-top: 8px; }
+
+.message-list-pane .support-questions > li { border-bottom: 1px solid var(--line); }
+.message-list-pane .message-row {
+  display: grid;
+  gap: 4px;
+  min-height: 60px;
+  padding: 10px 14px;
+  line-height: 1.45;
+  border-radius: 0;
+}
+.message-list-pane .message-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.message-list-pane .message-row[aria-pressed="true"] { box-shadow: inset 3px 0 var(--accent); }
+.message-row-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.message-row-top strong { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-row-top small { flex: none; font-size: 11px; }
+.message-row-meta, .message-row-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.message-row-meta { color: var(--meta); font-size: 12px; }
+.message-row-preview { color: var(--muted); }
+.message-row-states { display: flex; gap: 4px; flex-wrap: wrap; }
+.message-row-states span {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--meta);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 11px;
+}
+.message-select-row { display: grid; grid-template-columns: 36px minmax(0, 1fr); }
+.message-check { display: grid; place-items: start center; padding-top: 12px; cursor: pointer; }
+.message-check input { margin-block: 4px; }
+.message-source-stack { display: grid; gap: 8px; margin-bottom: 12px; }
+.message-card {
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.feedback-pane-body > .message-card { margin-block: 10px 14px; }
+.message-card > summary { cursor: pointer; padding: 9px 12px; }
+.message-card > summary span { margin-inline-start: 8px; color: var(--meta); font-size: 12px; }
+.message-card-body { padding: 0 12px 10px; }
+.message-card-body > p { overflow-wrap: anywhere; }
+.message-card-actions:not(:empty) { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.message-identifiers { margin-top: 6px; color: var(--meta); font-size: 12px; }
+.message-identifiers dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }
+.message-identifiers dd { margin: 0; overflow-wrap: anywhere; }
+.message-quote { margin-block: 10px; padding-inline-start: 10px; border-inline-start: 2px solid var(--line); }
+.message-private { margin-top: 12px; }
+.source-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 0 0 18px; }
+.source-fields dt { color: var(--meta); font-size: 12px; }
+.source-fields dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.source-overview > section + section { margin-top: 16px; }
+
+@media (max-width: 640px) {
+  .inbox-toolbar { row-gap: 2px; }
+  .history-collect > div { inset-inline-end: auto; inset-inline-start: 0; }
+  .source-fields { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+
 .todo-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

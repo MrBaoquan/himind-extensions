@@ -6,7 +6,7 @@
     <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.28.1" />
+    <link rel="stylesheet" href="app.css?v=0.29.0" />
   </head>
   <body>
     <header class="topbar">
@@ -47,7 +47,6 @@
         <div class="today-actions">
           <button id="today-activity" class="btn subtle" type="button" aria-pressed="false">项目动态</button>
           <button id="today-new-item" class="btn" type="button">新增工作项</button>
-          <button id="wb-open-plan" class="btn" type="button">查看排期</button>
         </div>
       </div>
       <div id="today-workspace" class="today-workspace">
@@ -56,7 +55,7 @@
           <div id="today-items" class="todo-scroll today-content"></div>
         </section>
         <section class="today-pane">
-          <header class="todo-pane-head"><h2>时间块与收件箱</h2></header>
+          <header class="todo-pane-head"><h2>需要处理</h2></header>
           <div id="today-context" class="todo-scroll today-content"></div>
         </section>
       </div>
@@ -87,10 +86,12 @@
       <div class="todo-command">
         <nav class="seg" aria-label="待办视图">
           <button type="button" class="seg-btn active" data-feedback-tab="items" aria-pressed="true">工作项</button>
-          <button type="button" class="seg-btn" data-feedback-tab="schedule" aria-pressed="false">排期</button>
           <button type="button" class="seg-btn" data-feedback-tab="pending" aria-pressed="false">收件箱</button>
         </nav>
-        <button type="button" class="btn primary" id="plan-add-item">新增工作项</button>
+        <div class="today-actions">
+          <button type="button" class="btn subtle" id="plan-open-schedule">时间安排</button>
+          <button type="button" class="btn primary" id="plan-add-item">新增工作项</button>
+        </div>
       </div>
       <div class="todo-workspace" id="todo-plan" data-section="items">
         <aside class="todo-list" id="todo-list" aria-labelledby="todo-list-title">
@@ -108,7 +109,7 @@
         <section id="feedback-panel" class="feedback-panel todo-panel" aria-label="工作项详情"></section>
         <section class="todo-panel todo-schedule" id="todo-schedule" aria-label="排期" hidden>
           <header class="todo-pane-head schedule-head">
-            <h2>时间块</h2>
+            <h2>时间安排</h2>
             <div class="plan-actions">
               <button type="button" class="btn" id="plan-auto">智能排期</button>
               <button type="button" class="btn primary" id="plan-add-block">添加时间块</button>
@@ -445,10 +446,10 @@
       </section>
     </div>
 
-    <script src="dingtalk-picker.js?v=0.28.1"></script>
-    <script src="response-rules.js?v=0.28.1"></script>
-    <script src="live-inbox.js?v=0.28.1"></script>
-    <script src="feedback.js?v=0.28.1"></script>
-    <script src="app.js?v=0.28.1"></script>
+    <script src="dingtalk-picker.js?v=0.29.0"></script>
+    <script src="response-rules.js?v=0.29.0"></script>
+    <script src="live-inbox.js?v=0.29.0"></script>
+    <script src="feedback.js?v=0.29.0"></script>
+    <script src="app.js?v=0.29.0"></script>
   </body>
 </html>
