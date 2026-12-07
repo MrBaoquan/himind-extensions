@@ -1,18 +1,27 @@
 (function () {
   'use strict';
 
-  window.mountWorkLogFeedback = ({ invoke, escapeHTML: esc, today, editItem, scheduleItem, openLog, refreshPlan }) => {
+  const needsReview = row => !row.work_item_id && (row.mode !== 'support' || row.kind === 'bug' || row.reply?.promoted);
+  const needsReply = row => row.mode === 'support' && row.reply_state !== 'quoted_reply' &&
+    !['sent', 'no_reply'].includes(row.reply?.state);
+  window.workLogInboxNeedsReview = needsReview;
+  window.workLogInboxNeedsReply = needsReply;
+
+  window.mountWorkLogFeedback = ({ invoke, escapeHTML: esc, today, editItem, scheduleItem, openLog, refreshPlan, itemSearch, revealWorkItem }) => {
     const panel = document.getElementById('feedback-panel');
     const nav = [...document.querySelectorAll('[data-feedback-tab]')];
     const plan = document.getElementById('todo-plan');
     const list = document.getElementById('todo-list');
     const schedule = document.getElementById('todo-schedule');
     const call = (action, input = {}) => invoke('work-log.feedback.' + action, input);
-    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null, proposal: null };
+    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null, proposal: null, logs: null, inboxQuery: '' };
+    const inboxTabs = ['pending', 'replies', 'live', 'history'];
+    const settingsTabs = ['sources', 'settings-live'];
     const picker = window.buildWorkLogDingTalkPicker({ invoke, esc });
     const live = window.buildWorkLogLiveInbox({ invoke, esc, picker, action: (...args) => action(...args),
       projects: () => state.projects, sourceName: id => state.data?.sources?.[id]?.label,
-      sourceFor: id => state.data?.sources?.[id] });
+      sourceFor: id => state.data?.sources?.[id],
+      feedbackFor: requestId => state.data?.feedback?.find(row => row.stream_origin?.request_id === requestId) });
     const kinds = { follow_up: '项目跟进', bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待办', in_progress: '进行中', waiting: '等待他人', blocked: '受阻', done: '已完成', cancelled: '已取消' };
     const missionStatuses = {
@@ -36,7 +45,11 @@
     const groupActions = source => source.actions || {
       product_answer: source.mode === 'support', small_talk: false, follow_up: source.mode !== 'support', feedback: true,
     };
-    const productScope = source => [source.product, source.product_version].filter(Boolean).join(' · ');
+    const productScope = source => [source?.product, source?.product_version].filter(Boolean).join(' · ');
+    const matchesInbox = (...values) => {
+      const query = state.inboxQuery.trim().toLowerCase();
+      return !query || values.some(value => String(value || '').toLowerCase().includes(query));
+    };
     const message = (data, open = false) => '<details' + (open === true ? ' open' : '') + '><summary>' +
       (data.private_material ? (data.stream_origin?.organized ? '私聊来源' : '已选择的私聊摘录') : '原文与来源') + '</summary><p class="feedback-text">' +
       esc(data.text || (data.private_material ? '原文可在个人收件箱查看' : '原消息没有文本')) + '</p><p class="meta">' +
@@ -108,7 +121,8 @@
 
     function renderPending() {
       const sources = Object.values(state.data.sources || {}).filter(group => group.mode !== 'support');
-      const candidates = (state.data.feedback || []).filter(row => !row.work_item_id && (row.mode !== 'support' || row.kind === 'bug' || row.reply?.promoted));
+      const candidates = (state.data.feedback || []).filter(row => needsReview(row) &&
+        matchesInbox(row.title, row.text, row.sender, row.conversation));
       const selected = candidates.filter(row => state.selected.has(row.id));
       const first = selected[0];
       const selectedProjects = new Set(selected.map(row => state.data.sources?.[row.conversation_id]?.project_id || ''));
@@ -149,7 +163,8 @@
 
     function renderReplies() {
       const sources = Object.values(state.data.sources || {}).filter(group => group.mode === 'support');
-      const rows = (state.data.feedback || []).filter(row => row.mode === 'support');
+      const rows = (state.data.feedback || []).filter(row => needsReply(row) &&
+        matchesInbox(row.title, row.text, row.sender, row.conversation));
       const current = rows.find(row => row.id === state.question) || rows[0];
       const replyStatus = row => ({ sent: '已发送', unknown: '待核对发送结果', draft: '草稿', manual_review: '待人工处理', no_reply: '已收集建议' })[row.reply?.state] ||
         (row.reply_state === 'quoted_reply' ? '钉钉已回复' : '待回复');
@@ -168,8 +183,8 @@
         (canAnalyze ? action('generate', current.reply?.state === 'manual_review' ? '重新分析' : '分析并拟稿', current.id, 'primary') : '') +
         (editable ? '<button class="btn" type="submit" form="feedback-reply-form">保存草稿</button>' : '') +
         (canPromote ? action('promote', '转待确认', current.id) :
-          (current.reply?.promoted && !current.work_item_id ? action('review-pending', '查看待确认', current.id) :
-            (current.work_item_id ? action('linked-item', '查看工作项', current.work_item_id) : ''))) +
+          (current.reply?.promoted && !current.work_item_id ? action('review-pending', '查看待确认', current.id) : '')) +
+        (current.work_item_id ? action('linked-item', '查看工作项', current.work_item_id) : '') +
         '</header><div class="todo-scroll feedback-pane-body"><h3>' + esc(current.title) + '</h3>' +
         '<p class="meta">' + esc(productScope(state.data.sources[current.conversation_id])) + '</p>' +
         message(current, true) +
@@ -191,10 +206,29 @@
         '</div>') + '</section></div>';
     }
 
+    function renderHistory() {
+      const rows = (state.data.feedback || []).filter(row => !row.stream_origin &&
+        matchesInbox(row.title, row.text, row.sender, row.conversation));
+      const selected = rows.find(row => row.id === state.question) || rows[0];
+      return '<div class="feedback-split"><section class="feedback-pane"><header class="feedback-pane-head"><h2>历史采集</h2></header>' +
+        '<div class="todo-scroll feedback-pane-body">' + (rows.length ? '<ul class="support-questions">' +
+          rows.map(row => '<li><button class="support-question" type="button" data-feedback-action="question" data-value="' +
+            esc(row.id) + '" aria-pressed="' + String(row === selected) + '"><strong>' + esc(row.title) +
+            '</strong></button></li>').join('') + '</ul>' : '<p class="meta">暂无符合条件的历史消息。</p>') +
+        '</div></section><section class="feedback-pane">' + (selected ? '<header class="feedback-pane-head"><h2>消息详情</h2>' +
+          (selected.work_item_id ? action('linked-item', '查看工作项', selected.work_item_id) : '') +
+          (needsReply(selected) ? action('review-reply', '审阅回复', selected.id) : '') +
+          (needsReview(selected) ? action('review-pending', '查看待确认', selected.id) : '') +
+          '</header><div class="todo-scroll feedback-pane-body">' + message(selected, true) + '</div>' :
+          '<p class="todo-empty">选择一条历史消息查看详情。</p>') + '</section></div>';
+    }
+
     function renderItem(item) {
       const refs = (state.data.feedback || []).filter(row => row.work_item_id === item.id);
       const handoffs = item.feedback_handoffs || {};
-      const meta = [item.project, kinds[item.feedback_kind], statuses[item.status], item.priority, item.due_date && '截止 ' + item.due_date].filter(Boolean);
+      const meta = [item.project, kinds[item.feedback_kind], statuses[item.status], item.priority,
+        item.scheduled_for && '排期 ' + item.scheduled_for, item.due_date && '截止 ' + item.due_date,
+        item.follow_up_date && '跟进 ' + item.follow_up_date].filter(Boolean);
       const mission = state.mission?.itemId === item.id ? state.mission : null;
       const linked = Boolean(mission?.mission_id);
       const closed = ['done', 'cancelled'].includes(item.status);
@@ -204,12 +238,14 @@
           esc(missionStatuses[mission.status] || mission.status) + '</div>'
         : (mission?.unavailable ? '<p class="meta">暂时读不到 Mission 状态</p>' : '');
       const deliveries = mission?.verified_deliveries ?? [];
+      const logs = state.logs?.itemId === item.id ? state.logs : null;
       return '<article id="feedback-work-item" class="todo-detail" aria-labelledby="todo-detail-title">' +
         '<header class="todo-detail-head">' + action('back', '返回工作项', '', 'todo-back') +
         '<h2 id="todo-detail-title" tabindex="-1" title="' + esc(item.title) + '">' + esc(item.title) +
         '</h2><p class="meta">' + esc(meta.join(' · ')) + '</p>' +
         result + '<div class="todo-detail-actions">' +
-        action('record-result', closed ? '补记跟进结果' : '记录跟进结果', item.id, 'primary') +
+        (!closed ? action('complete-item', '完成工作项', item.id, 'primary') : '') +
+        action('record-result', closed ? '补记进展' : '记录进展', item.id) +
         (waiting ? action('resume-item', '恢复待办', item.id) + action('wait-item', '更新等待信息', item.id) : '') +
         (!closed && !waiting ? action('schedule-item', '排入时间块', item.id) + action('wait-item', '等待他人', item.id) : '') +
         (linked ? action('mission-open', mission.status === 'completed' ? '查看正式结果' : '打开 Mission', item.id) : '') +
@@ -231,7 +267,7 @@
         '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '"><label class="field"><span>日期</span><input name="date" type="date" value="' + today() + '" required></label>' +
         '<label class="field"><span>阶段</span><select name="stage"><option>跟进</option><option>复现</option><option>修复</option><option>验证</option><option>交付</option></select></label>' +
         '<label class="field feedback-wide"><span>实际结果或证据</span><textarea name="evidence" required rows="3"></textarea></label>' +
-        '<button class="btn primary" type="submit">保存并查看工作日志</button>' +
+        '<button class="btn primary" type="submit">保存进展</button>' +
         action('cancel-result', '取消', item.id) + '</form></section>' +
         (waiting ? '<section><h3>等待 ' + esc(item.waiting_on) + '</h3><p class="feedback-text">' + esc(item.waiting_for) + '</p>' +
           (item.follow_up_date ? '<p class="meta">跟进日期 ' + esc(item.follow_up_date) + '</p>' : '') + '</section>' : '') +
@@ -242,17 +278,36 @@
         (item.svn_diagnosis ? '<section><h3>诊断记录</h3><p class="feedback-text">' + esc(item.svn_diagnosis) + '</p></section>' : '') +
         (item.feedback_priority_reason ? '<section><h3>优先级依据</h3><p class="feedback-text">' + esc(item.feedback_priority_reason) + '</p></section>' : '') +
         (item.feedback_missing?.length ? '<p class="meta">待补 ' + esc(item.feedback_missing.join('、')) + '</p>' : '') +
-        (refs.length ? '<section class="feedback-originals"><h3>钉钉反馈</h3>' + refs.map(message).join('') + '</section>' : '') +
+        (refs.length ? '<section class="feedback-originals"><h3>消息来源</h3>' + refs.map(row => message(row)).join('') + '</section>' : '') +
+        '<section class="support-knowledge"><h3>跟进记录</h3>' + (logs?.error ? '<p class="meta">读取日志失败，请刷新重试。</p>' :
+          logs ? (logs.entries.length ? '<ul class="feedback-list">' + logs.entries.map(entry =>
+            '<li><div><strong>' + esc(entry.title) + '</strong><p class="meta">' + esc(entry.date) +
+            '</p><p class="feedback-text">' + esc(entry.summary) + '</p></div>' +
+            action('open-item-log', '查看日志', JSON.stringify([entry.date, entry.entry_id])) + '</li>').join('') +
+            '</ul>' : '<p class="meta">还没有跟进记录。</p>') : '<p class="meta">正在读取日志…</p>') + '</section>' +
         '</div></article>';
     }
 
     function render() {
       nav.forEach(button => {
-        const active = button.dataset.feedbackTab === state.tab;
+        const active = button.dataset.feedbackTab === state.tab ||
+          (button.dataset.feedbackTab === 'pending' && inboxTabs.includes(state.tab));
         button.classList.toggle('active', active);
         button.setAttribute('aria-pressed', String(active));
       });
       const workItems = state.tab === 'items';
+      const inInbox = inboxTabs.includes(state.tab);
+      document.getElementById('plan-add-item').hidden = !workItems;
+      document.getElementById('workbench-settings').setAttribute('aria-pressed', String(settingsTabs.includes(state.tab)));
+      if (!document.getElementById('plan-view').hidden) {
+        const search = document.getElementById('search');
+        const label = inInbox ? '筛选消息' : '筛选工作项';
+        search.placeholder = label + '…';
+        search.setAttribute('aria-label', label);
+        search.value = inInbox ? state.inboxQuery : itemSearch();
+        document.getElementById('search-box').title = label;
+        document.getElementById('search-box').hidden = !(workItems || inInbox);
+      }
       plan.dataset.section = state.tab;
       plan.classList.toggle('todo-detail-open', workItems && state.detailOpen);
       list.hidden = !workItems;
@@ -272,9 +327,16 @@
         panel.innerHTML = statusLine + (selectedItem ? renderItem(selectedItem) :
           '<p class="todo-empty">' + (state.items.length ? '选择一个工作项查看详情' : '新增工作项后在这里处理') + '</p>');
       } else {
+        const tabs = inInbox ? [['pending', '待确认'], ['replies', '待审阅回复'], ['live', '实时消息'], ['history', '历史采集']] :
+          settingsTabs.includes(state.tab) ? [['sources', '会话归属与资料'], ['settings-live', '接收与规则']] : [];
+        const subnav = tabs.length ? '<nav class="inbox-filters" aria-label="' + (inInbox ? '收件箱视图' : '设置') + '">' +
+          tabs.map(([key, label]) => '<button class="btn subtle" type="button" data-feedback-action="subview" data-value="' + key +
+            '" aria-pressed="' + String(key === state.tab) + '">' + label + '</button>').join('') + '</nav>' : '';
         const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() :
-          state.tab === 'pending' ? renderPending() : state.tab === 'live' ? live.render() : '';
-        panel.innerHTML = statusLine + body;
+          state.tab === 'pending' ? renderPending() : state.tab === 'history' ? renderHistory() :
+          state.tab === 'settings-live' ? live.render({ settings: true, matches: matchesInbox }) :
+          state.tab === 'live' ? live.render({ matches: matchesInbox }) : '';
+        panel.innerHTML = statusLine + subnav + body;
       }
       syncBusy();
     }
@@ -323,7 +385,7 @@
         state.detailOpen = true;
       }
       render();
-      if (tab === 'live') {
+      if (tab === 'live' || tab === 'settings-live') {
         await run(async () => { await read(); await live.refresh(); render(); });
         return;
       }
@@ -332,13 +394,29 @@
         await read();
         if (state.tab === 'items') {
           if (!state.item) state.item = state.items.find(item => !['done', 'cancelled'].includes(item.status))?.id || '';
-          if (state.item) await readMission(state.item);
+          if (state.item) {
+            render();
+            await Promise.all([readMission(state.item), readItemLog(state.item)]);
+          }
         }
         render();
-        if (id && !workItem(id)) status('关联的工作项已不存在。', true);
+        if (id) {
+          const selected = workItem(id);
+          if (selected) revealWorkItem(selected);
+          else status('关联的工作项已不存在。', true);
+        }
       });
       if (id && !state.busy && state.tab === 'items' && state.item === id) {
         document.getElementById('todo-detail-title')?.focus({ preventScroll: true });
+      }
+    }
+
+    async function readItemLog(id) {
+      try {
+        const result = await invoke('work-log.entry.list', { work_item_id: id, limit: 100 });
+        state.logs = { itemId: id, entries: result.entries || [] };
+      } catch {
+        state.logs = { itemId: id, error: true };
       }
     }
 
@@ -379,7 +457,8 @@
     nav.forEach(button => button.addEventListener('click', () => {
       const tab = button.dataset.feedbackTab;
       if (tab === 'items') state.detailOpen = false;
-      void load(tab, undefined, tab === 'items');
+      const target = tab === 'live' ? (inboxTabs.includes(state.tab) ? state.tab : 'pending') : tab;
+      void load(target);
     }));
     panel.addEventListener('change', event => {
       const input = event.target;
@@ -430,6 +509,16 @@
       const button = event.target.closest('[data-feedback-action]');
       if (!button) return;
       const { feedbackAction: name, value } = button.dataset;
+      if (name === 'subview') return void load(value);
+      if (name === 'review-reply') {
+        state.inboxQuery = '';
+        state.question = value;
+        return void load('replies');
+      }
+      if (name === 'open-item-log') return void run(async () => {
+        const [date, entryId] = JSON.parse(value);
+        await openLog(date, entryId);
+      });
       if (name === 'live-response-add' || name === 'live-response-remove') {
         const data = new FormData(button.form);
         return void run(() => {
@@ -443,6 +532,7 @@
         const origin = state.data.feedback.find(row => row.id === value)?.stream_origin;
         if (!origin) throw new Error('找不到实时收件箱来源。');
         await live.openSource(origin);
+        state.inboxQuery = '';
         state.tab = 'live';
         render();
       });
@@ -485,6 +575,7 @@
           await read();
         }
         state.tab = 'pending';
+        state.inboxQuery = '';
         state.selected = new Set([value]);
         state.proposal = null;
         render();
@@ -525,7 +616,7 @@
         refreshPlan();
         status('已恢复待办。');
       });
-      if (['record-result', 'cancel-result', 'wait-item', 'cancel-wait'].includes(name)) {
+      if (['record-result', 'complete-item', 'cancel-result', 'wait-item', 'cancel-wait'].includes(name)) {
         const waiting = name === 'wait-item' || name === 'cancel-wait';
         const editor = panel.querySelector(waiting ? '.feedback-waiting' : '.feedback-log');
         const other = panel.querySelector(waiting ? '.feedback-log' : '.feedback-waiting');
@@ -535,6 +626,12 @@
           panel.querySelector(waiting ? '[data-feedback-action="wait-item"]' : '[data-feedback-action="record-result"]').focus();
         } else {
           other.hidden = true;
+          if (!waiting) {
+            const complete = name === 'complete-item';
+            editor.querySelector('form').dataset.complete = String(complete);
+            editor.querySelector('h3').textContent = complete ? '完成工作项' : '跟进结果';
+            editor.querySelector('button[type="submit"]').textContent = complete ? '保存结果并完成' : '保存进展';
+          }
           editor.scrollIntoView({ block: 'nearest' });
           editor.querySelector(waiting ? '[name="waiting_on"]' : 'textarea').focus({ preventScroll: true });
         }
@@ -669,10 +766,14 @@
         }
         case 'log':
           void run(async () => {
-            await call('log', fields);
-            form.reset();
-            form.closest('.feedback-log').hidden = true;
-            await openLog(fields.date);
+            const complete = form.dataset.complete === 'true';
+            await call('log', { ...fields, complete });
+            await read();
+            await readItemLog(fields.work_item_id);
+            render();
+            await refreshPlan();
+            if (complete && workItem(fields.work_item_id)) revealWorkItem(workItem(fields.work_item_id));
+            status(complete ? '结果已记入工作日志，工作项已完成。' : '进展已记入工作日志。');
           });
           break;
         case 'waiting':
@@ -687,6 +788,10 @@
           break;
       }
     });
-    return { load, selectedItem: () => state.item };
+    return { load, selectedItem: () => state.item, filterInbox: query => {
+      if (!inboxTabs.includes(state.tab)) return;
+      state.inboxQuery = query;
+      if (!state.busy) render();
+    } };
   };
 })();

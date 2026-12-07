@@ -136,3 +136,70 @@ func TestFeedbackWorkItemLifecycleAndRetry(t *testing.T) {
 		t.Fatalf("work log backlink or retry failed: %+v", day.Entries)
 	}
 }
+
+func TestCompleteWorkItemRecordsResultAndKeepsExactBacklinks(t *testing.T) {
+	root := t.TempDir()
+	materialBroker(t, func(name string, _ map[string]any) (any, int) {
+		if name == "workspace.registry.project.list" {
+			return agentWorkspaceSnapshot{Revision: "fixture-v1", Projects: []agentWorkspaceProject{}, Workspaces: []agentWorkspaceBinding{}}, 200
+		}
+		t.Errorf("unexpected capability: %s", name)
+		return nil, 404
+	})
+	items := []workItem{
+		{ID: "fixture", Title: "现场调试", Status: "waiting", WaitingOn: "同事", WaitingFor: "资料", FollowUpDate: "2026-12-07", ScheduledFor: "2026-12-07", RemainingMinutes: 30},
+		{ID: "fixture-other", Title: "另一项工作", Status: "cancelled"},
+	}
+	if err := writeWorkItems(root, workItemsFile{Items: items}); err != nil {
+		t.Fatal(err)
+	}
+	log := feedbackInput{Date: "2026-12-07", WorkItemID: items[0].ID, Stage: "跟进", Evidence: "等待现场确认"}
+	if _, err := feedbackLog(root, log); err != nil {
+		t.Fatal(err)
+	}
+	file, err := readWorkItems(root)
+	if err != nil || file.Items[0].Status != "waiting" {
+		t.Fatalf("progress changed work item status: %+v, %v", file, err)
+	}
+	log.Complete, log.Stage, log.Evidence = true, "验证", "已核对实际结果"
+	if _, err := feedbackLog(root, log); err != nil {
+		t.Fatal(err)
+	}
+	file, err = readWorkItems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := file.Items[0]
+	if done.Status != "done" || done.CompletedAt == "" || done.WaitingOn != "" || done.WaitingFor != "" ||
+		done.FollowUpDate != "" || done.RemainingMinutes != 0 || done.ScheduledFor != items[0].ScheduledFor {
+		t.Fatalf("completed work item: %+v", done)
+	}
+	if _, err := feedbackLog(root, log); err != nil {
+		t.Fatal(err)
+	}
+	retried, err := readWorkItems(root)
+	if err != nil || !reflect.DeepEqual(done, retried.Items[0]) {
+		t.Fatalf("retry changed completed item: %+v, %v", retried, err)
+	}
+	log.WorkItemID = items[1].ID
+	if _, err := feedbackLog(root, log); err == nil {
+		t.Fatal("completion succeeded on a cancelled item")
+	}
+	log.Complete = false
+	if _, err := feedbackLog(root, log); err != nil {
+		t.Fatal(err)
+	}
+	result, err := listEntries(input{LogRoot: root, WorkItemID: items[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := result.(map[string]any)["entries"].([]entry)
+	if len(entries) != 2 || entries[0].EntryID == entries[1].EntryID {
+		t.Fatalf("expected two distinct linked entries: %+v", entries)
+	}
+	for _, record := range entries {
+		if !reflect.DeepEqual(record.Refs, []ref{{Type: "work_item", Value: items[0].ID}}) {
+			t.Fatalf("unexpected linked entry: %+v", record)
+		}
+	}
+}

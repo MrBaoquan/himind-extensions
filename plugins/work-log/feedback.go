@@ -62,6 +62,7 @@ type feedbackInput struct {
 	Date           string                       `json:"date"`
 	Stage          string                       `json:"stage"`
 	Evidence       string                       `json:"evidence"`
+	Complete       bool                         `json:"complete"`
 	FeedbackID     string                       `json:"feedback_id"`
 	Article        *supportArticle              `json:"article"`
 	Text           string                       `json:"text"`
@@ -607,19 +608,44 @@ func feedbackLog(root string, in feedbackInput) (any, error) {
 	if evidence == "" {
 		return nil, errors.New("请填写实际证据")
 	}
+	unlock, err := lockRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	file, err := readWorkItems(root)
 	if err != nil {
 		return nil, err
 	}
-	for _, item := range file.Items {
+	for index, item := range file.Items {
 		if item.ID != in.WorkItemID {
 			continue
 		}
-		return upsert(input{LogRoot: root, Date: in.Date, Entry: &entry{
+		if in.Complete && item.Status == "cancelled" {
+			return nil, errors.New("工作项已取消，请先恢复再完成")
+		}
+		record := entry{
 			EntryID: "feedback-log-" + shortHash(item.ID+"|"+in.Date+"|"+in.Stage+"|"+evidence),
 			Source:  "manual", ProjectID: item.ProjectID, Title: in.Stage + " · " + item.Title,
 			Summary: evidence, Refs: []ref{{Type: "work_item", Value: item.ID}},
-		}})
+		}
+		// Write the idempotent log first. A failure saving the status leaves
+		// the evidence available and the same request can finish the update.
+		result, err := upsertLocked(root, in.Date, input{}, []entry{record})
+		if err != nil {
+			return nil, err
+		}
+		if in.Complete && item.Status != "done" {
+			now := time.Now().Format(time.RFC3339)
+			item.Status, item.CompletedAt, item.UpdatedAt = "done", now, now
+			item.RemainingMinutes = 0
+			item.WaitingOn, item.WaitingFor, item.FollowUpDate = "", "", ""
+			file.Items[index] = item
+			if err := writeWorkItems(root, file); err != nil {
+				return nil, fmt.Errorf("日志已保存，工作项状态更新失败，请重试：%w", err)
+			}
+		}
+		return result, nil
 	}
 	return nil, errors.New("未找到要回链的工作项")
 }

@@ -6,7 +6,7 @@
     <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.27.0" />
+    <link rel="stylesheet" href="app.css?v=0.28.0" />
   </head>
   <body>
     <header class="topbar">
@@ -28,6 +28,7 @@
         </label>
         <button id="record" class="btn primary" type="button">记录一条</button>
         <button id="refresh" class="btn" type="button">刷新</button>
+        <button id="workbench-settings" class="btn" type="button">设置</button>
         <button id="maintain" class="btn" type="button">维护</button>
       </div>
     </header>
@@ -41,13 +42,31 @@
     </nav>
 
     <div id="workbench-view" role="tabpanel" aria-labelledby="view-workbench" hidden>
-      <section class="detail workbench-plane">
+      <div class="todo-command today-command">
+        <div><h1 id="today-heading">今天</h1><span class="meta" id="today-date"></span></div>
+        <div class="today-actions">
+          <button id="today-activity" class="btn subtle" type="button" aria-pressed="false">项目动态</button>
+          <button id="today-new-item" class="btn" type="button">新增工作项</button>
+          <button id="wb-open-plan" class="btn" type="button">查看排期</button>
+        </div>
+      </div>
+      <div id="today-workspace" class="today-workspace">
+        <section class="today-pane">
+          <header class="todo-pane-head"><h2>今日待办</h2></header>
+          <div id="today-items" class="todo-scroll today-content"></div>
+        </section>
+        <section class="today-pane">
+          <header class="todo-pane-head"><h2>时间块与收件箱</h2></header>
+          <div id="today-context" class="todo-scroll today-content"></div>
+        </section>
+      </div>
+      <section id="today-project-activity" class="detail workbench-plane todo-scroll" hidden>
         <div class="detail-head">
           <div>
-            <h1>今天</h1>
+            <h2>项目动态</h2>
             <p id="wb-subtitle">只显示最近 14 天有推进的项目。</p>
           </div>
-          <div class="detail-tools"><span id="wb-summary" class="wb-summary-line"></span><button id="wb-open-plan" class="btn subtle" type="button">今日计划</button></div>
+          <div class="detail-tools"><span id="wb-summary" class="wb-summary-line"></span><button id="wb-all-projects" class="btn subtle" type="button">查看全部项目</button></div>
         </div>
         <div id="wb-attention" class="wb-attention" aria-live="polite"></div>
         <div class="wb-section-head wb-mode-head">
@@ -62,7 +81,6 @@
           <summary>最近完成 <span id="wb-done-count"></span></summary>
           <div id="wb-done" class="wb-simple-list"></div>
         </details>
-        <div class="wb-footer"><button id="wb-all-projects" class="btn subtle" type="button">查看全部项目</button></div>
       </section>
     </div>
     <div id="plan-view" role="tabpanel" aria-labelledby="view-plan" hidden>
@@ -70,10 +88,7 @@
         <nav class="seg" aria-label="待办视图">
           <button type="button" class="seg-btn active" data-feedback-tab="items" aria-pressed="true">工作项</button>
           <button type="button" class="seg-btn" data-feedback-tab="schedule" aria-pressed="false">排期</button>
-          <button type="button" class="seg-btn" data-feedback-tab="pending" aria-pressed="false">待确认</button>
-          <button type="button" class="seg-btn" data-feedback-tab="replies" aria-pressed="false">待回复</button>
-          <button type="button" class="seg-btn" data-feedback-tab="live" aria-pressed="false">实时收件箱</button>
-          <button type="button" class="seg-btn" data-feedback-tab="sources" aria-pressed="false">待办来源</button>
+          <button type="button" class="seg-btn" data-feedback-tab="pending" aria-pressed="false">收件箱</button>
         </nav>
         <button type="button" class="btn primary" id="plan-add-item">新增工作项</button>
       </div>
@@ -82,8 +97,8 @@
           <header class="todo-pane-head">
             <div><h2 id="todo-list-title">工作项</h2><span class="meta" id="plan-backlog-count"></span></div>
             <select id="plan-item-filter" aria-label="筛选工作项状态">
-              <option value="open">未完成</option>
-              <option value="waiting">等待他人</option>
+              <option value="open">我来做</option>
+              <option value="waiting">等他人</option>
               <option value="closed">已结束</option>
               <option value="all">全部</option>
             </select>
@@ -430,10 +445,10 @@
       </section>
     </div>
 
-    <script src="dingtalk-picker.js?v=0.27.0"></script>
-    <script src="response-rules.js?v=0.27.0"></script>
-    <script src="live-inbox.js?v=0.27.0"></script>
-    <script src="feedback.js?v=0.27.0"></script>
-    <script src="app.js?v=0.27.0"></script>
+    <script src="dingtalk-picker.js?v=0.28.0"></script>
+    <script src="response-rules.js?v=0.28.0"></script>
+    <script src="live-inbox.js?v=0.28.0"></script>
+    <script src="feedback.js?v=0.28.0"></script>
+    <script src="app.js?v=0.28.0"></script>
   </body>
 </html>

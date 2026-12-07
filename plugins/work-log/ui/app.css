@@ -3508,7 +3508,8 @@ body.modal-open {
 }
 
 /* 待办窗口。分栏内部滚动，窗口命令和工作项操作保留在视口内。 */
-body.plan-active {
+body.plan-active,
+body.today-active {
   height: 100dvh;
   padding: 0;
   display: flex;
@@ -3516,7 +3517,8 @@ body.plan-active {
   overflow: hidden;
 }
 
-.plan-active .topbar {
+.plan-active .topbar,
+.today-active .topbar {
   width: 100%;
   max-width: none;
   margin: 0;
@@ -3527,7 +3529,8 @@ body.plan-active {
   background: var(--panel);
 }
 
-.plan-active #plan-view {
+.plan-active #plan-view,
+.today-active #workbench-view {
   display: flex;
   flex: 1;
   min-height: 0;
@@ -3549,6 +3552,35 @@ body.plan-active {
   max-width: 100%;
   flex-wrap: wrap;
 }
+
+.today-command h1 { margin: 0; font-size: 20px; line-height: 1.35; }
+.today-actions, .today-inbox-links, .inbox-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.today-actions .btn, .inbox-filters .btn { min-height: 32px; }
+
+.today-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr);
+  flex: 1;
+  min-height: 0;
+  background: var(--panel);
+}
+.today-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.today-pane + .today-pane { border-inline-start: 1px solid var(--line); }
+.today-content > section + section { border-top: 1px solid var(--line); }
+.today-content h3 { margin: 0; padding: 12px 16px 4px; font-size: 13px; color: var(--meta); }
+.today-content .todo-empty { padding-block: 10px 16px; }
+.today-content .todo-row:last-child { border-bottom: 0; }
+.today-status { color: var(--meta); font-size: 12px; }
+.today-inbox-links { padding: 6px 16px 16px; }
+#today-project-activity { width: 100%; }
+
+.inbox-filters { flex: 0 0 auto; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.inbox-filters [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
 .todo-workspace {
   display: grid;
@@ -3708,6 +3740,9 @@ body.plan-active {
 .todo-workspace .todo-back { display: none; }
 
 @media (max-width: 640px) {
+  .today-workspace { display: block; overflow: auto; }
+  .today-pane + .today-pane { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .today-pane .todo-scroll { overflow: visible; }
   .todo-workspace[data-section] { grid-template-columns: minmax(0, 1fr); }
   .todo-workspace[data-section="items"]:not(.todo-detail-open) #feedback-panel,
   .todo-workspace.todo-detail-open #todo-list { display: none; }

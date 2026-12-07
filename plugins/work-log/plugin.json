@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "按钉钉账号实时接收群 @ 和私聊，在后台整理本人的待办。",
-  "version": "0.27.0",
+  "release_notes": "今天显示当日工作与待处理消息，统一收件箱，并在工作项中查看和记录跟进结果。",
+  "version": "0.28.0",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -903,6 +903,9 @@
           },
           "evidence": {
             "type": "string"
+          },
+          "complete": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1526,6 +1529,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "work_item_id": {
+            "type": "string",
+            "description": "只返回引用该工作项的日志"
+          },
           "log_root": {
             "type": "string"
           },

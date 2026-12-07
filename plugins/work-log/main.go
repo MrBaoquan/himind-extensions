@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -542,6 +543,10 @@ func upsert(in input) (any, error) {
 		return nil, err
 	}
 	defer unlock()
+	return upsertLocked(root, date, in, incoming)
+}
+
+func upsertLocked(root, date string, in input, incoming []entry) (any, error) {
 	{
 		snapshot, err := loadAgentWorkspace(context.Background())
 		if err != nil {
@@ -816,6 +821,9 @@ func listEntries(in input) (any, error) {
 	}
 	filtered := make([]entry, 0, len(all))
 	for i, item := range all {
+		if in.WorkItemID != "" && !slices.Contains(item.Refs, ref{Type: "work_item", Value: in.WorkItemID}) {
+			continue
+		}
 		if scope != nil && !scope[firstNonEmpty(view[i].ProjectID, view[i].ProjectID)] {
 			continue
 		}
