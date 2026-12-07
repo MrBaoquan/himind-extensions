@@ -39,6 +39,7 @@ type streamFeedbackMaterial struct {
 		SenderID       string `json:"sender_id"`
 		MessageID      string `json:"message_id"`
 		OccurredAtMS   int64  `json:"occurred_at_ms"`
+		ReceivedAt     int64  `json:"received_at"`
 		Text           string `json:"text"`
 	} `json:"message"`
 }
@@ -47,6 +48,7 @@ type streamFeedbackOrigin struct {
 	SubscriptionID string `json:"subscription_id"`
 	RequestID      string `json:"request_id"`
 	Private        bool   `json:"private,omitempty"`
+	Organized      bool   `json:"organized,omitempty"`
 }
 
 func stageStreamFeedback(root string, material *streamFeedbackMaterial) (any, error) {
@@ -94,6 +96,9 @@ func stageStreamFeedback(root string, material *streamFeedbackMaterial) (any, er
 		}
 	}
 	if previous, ok := file.Feedback.Origins[id]; ok {
+		if !private && previous.Organized && file.Feedback.Messages[id].AccountID == material.AccountID {
+			return map[string]any{"feedback_id": id, "can_analyze": false}, nil
+		}
 		if previous != origin || (private && file.Feedback.Messages[id].Text != text) {
 			return nil, errors.New("已登记的来源或私聊摘录发生变化，请在待确认中审阅原记录")
 		}

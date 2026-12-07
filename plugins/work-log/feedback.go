@@ -84,6 +84,10 @@ type feedbackHandoff struct {
 }
 
 func handleFeedback(request jsonrpc.Request) (any, *jsonrpc.Error) {
+	if request.Method == backgroundOrganizeCapability &&
+		os.Getenv("HIMIND_CHANNEL_ORGANIZER") != backgroundOrganizeCapability {
+		return rpcResult(nil, errors.New("此操作仅由已获批的 Agent 收件箱执行"))
+	}
 	if request.Method == "work-log.feedback.directory" {
 		var input map[string]any
 		if rpcError := jsonrpc.DecodeParams(request, &input); rpcError != nil {
@@ -114,6 +118,8 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return collectFeedback(root, in.ConversationID, in.Days)
 	case "work-log.feedback.stream.stage":
 		return stageStreamFeedback(root, in.Material)
+	case backgroundOrganizeCapability:
+		return organizeChannelMessage(root, in.Material)
 	case "work-log.feedback.confirm":
 		return confirmFeedback(root, in)
 	case "work-log.feedback.requirement.propose":
@@ -180,7 +186,9 @@ func listFeedback(root string) (any, error) {
 	for id, message := range file.Feedback.Messages {
 		origin := file.Feedback.Origins[id]
 		mode := file.Feedback.Sources[message.ConversationID].Mode
-		if !origin.Private && origin.RequestID != "" {
+		if origin.Organized {
+			mode = "project"
+		} else if !origin.Private && origin.RequestID != "" {
 			mode = "support"
 		}
 		entry := row{Message: message, ID: id, WorkItemID: linked[id], Mode: mode,
@@ -567,7 +575,7 @@ func buildFeedbackHandoff(inbox feedbackInbox, item workItem, in feedbackInput, 
 			ref = fmt.Sprintf("dingtalk:%s/%s/%s", message.OrganizationID, message.ConversationID, message.MessageID)
 		}
 		refs = append(refs, ref)
-		if len(draft) < 14 {
+		if len(draft) < 14 && (!inbox.Origins[id].Private || !inbox.Origins[id].Organized) {
 			draft = append(draft, ref+"\n> "+strings.ReplaceAll(clipFeedbackText(message.Text, 600), "\n", "\n> "))
 		}
 	}

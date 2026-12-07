@@ -41,6 +41,13 @@ func lookupDirectory(in directoryRequest) (any, error) {
 		"account_id": identity.UserID, "account": identity.Name,
 	}
 	if in.Kind == "account" {
+		// The account-wide private event is absent in older CLI releases.
+		// Discover the actual command surface rather than inferring it from login.
+		var schema map[string]any
+		if output, err := runDwsContext(ctx, "event", "schema", dwsAllDirectEvent); err == nil {
+			schema = output
+		}
+		result["account_direct_available"] = asString(schema, "event_key") == dwsAllDirectEvent
 		return result, nil
 	}
 	run := func(args ...string) (map[string]any, error) {

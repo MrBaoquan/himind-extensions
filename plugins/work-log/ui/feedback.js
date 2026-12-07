@@ -38,8 +38,8 @@
     };
     const productScope = source => [source.product, source.product_version].filter(Boolean).join(' · ');
     const message = (data, open = false) => '<details' + (open === true ? ' open' : '') + '><summary>' +
-      (data.private_material ? '已选择的私聊摘录' : '原文与来源') + '</summary><p class="feedback-text">' +
-      esc(data.text || '原消息没有文本') + '</p><p class="meta">' +
+      (data.private_material ? (data.stream_origin?.organized ? '私聊来源' : '已选择的私聊摘录') : '原文与来源') + '</summary><p class="feedback-text">' +
+      esc(data.text || (data.private_material ? '原文可在个人收件箱查看' : '原消息没有文本')) + '</p><p class="meta">' +
       esc([data.organization || data.organization_id, data.account || data.account_id, data.conversation || data.conversation_id, data.sender, data.occurred_at].filter(Boolean).join(' · ')) +
       '</p>' + (data.private_material ? '' : '<p class="meta">会话 ' + esc(data.conversation_id) + ' · 消息 ' + esc(data.message_id) + '</p>') +
       (data.original_url ? action('original', '打开钉钉原文', data.original_url) : '') +

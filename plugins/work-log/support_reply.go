@@ -160,7 +160,7 @@ func matchingSupportArticles(source feedbackSource, question string, articles []
 func supportRecord(file *workItemsFile, id string) (productfeedback.Message, supportReply, error) {
 	message, found := file.Feedback.Messages[id]
 	origin := file.Feedback.Origins[id]
-	if !found || origin.Private || (file.Feedback.Sources[message.ConversationID].Mode != "support" && origin.RequestID == "") {
+	if !found || origin.Private || origin.Organized || (file.Feedback.Sources[message.ConversationID].Mode != "support" && origin.RequestID == "") {
 		return message, supportReply{}, errors.New("没有找到该产品群的原消息")
 	}
 	return message, file.Feedback.Replies[id], nil

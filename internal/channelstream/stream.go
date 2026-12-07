@@ -18,12 +18,14 @@ const (
 )
 
 type Scope struct {
-	Version        int     `json:"version"`
-	Kind           string  `json:"kind"`
-	OrganizationID string  `json:"organization_id"`
-	AccountID      string  `json:"account_id"`
-	PeerID         string  `json:"peer_id,omitempty"`
-	Routes         []Route `json:"routes"`
+	Version         int     `json:"version"`
+	Kind            string  `json:"kind"`
+	OrganizationID  string  `json:"organization_id"`
+	AccountID       string  `json:"account_id"`
+	PeerID          string  `json:"peer_id,omitempty"`
+	AccountMentions bool    `json:"account_mentions,omitempty"`
+	AccountDirect   bool    `json:"account_direct,omitempty"`
+	Routes          []Route `json:"routes"`
 }
 
 type Route struct {
@@ -60,6 +62,14 @@ func (s Scope) Validate() error {
 	if s.Version != Version || !ValidIdentifier(s.OrganizationID) || !ValidIdentifier(s.AccountID) {
 		return errors.New("channel stream organization or account is invalid")
 	}
+	if s.AccountMentions || s.AccountDirect {
+		validKind := (s.Kind == Group && s.AccountMentions && !s.AccountDirect) ||
+			(s.Kind == Direct && s.AccountDirect && !s.AccountMentions)
+		if !validKind || s.PeerID != "" || len(s.Routes) != 0 {
+			return errors.New("account stream scope cannot include conversation routes")
+		}
+		return nil
+	}
 	if (s.Kind != Group && s.Kind != Direct) || len(s.Routes) == 0 || len(s.Routes) > 64 {
 		return errors.New("channel stream requires scoped conversation routes")
 	}
@@ -83,7 +93,7 @@ func (s Scope) Validate() error {
 }
 
 func (s Scope) Allows(conversationID, senderID string) bool {
-	return slices.ContainsFunc(s.Routes, func(route Route) bool {
+	return s.AccountMentions || s.AccountDirect || slices.ContainsFunc(s.Routes, func(route Route) bool {
 		return route.ConversationID == conversationID && slices.Contains(route.SenderIDs, senderID)
 	})
 }

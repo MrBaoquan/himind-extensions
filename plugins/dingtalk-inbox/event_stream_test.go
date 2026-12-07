@@ -92,6 +92,47 @@ func TestDwsDirectStreamKeepsOnlySelectedPeerAndOriginalTime(t *testing.T) {
 	}
 }
 
+func TestDwsAccountMentionScopeReceivesUnregisteredGroupOnly(t *testing.T) {
+	scope := fixtureStreamScope(channelstream.Group)
+	scope.Routes = nil
+	scope.AccountMentions = true
+	if err := scope.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		key                    string
+		direct, self, expected bool
+	}{
+		{dwsMentionEvent, false, false, true},
+		{dwsMentionEvent, true, false, false},
+		{dwsMentionEvent, false, true, false},
+		{dwsDirectEvent, false, false, false},
+	} {
+		raw := fixtureDwsEvent(t, test.key, "cid-unregistered", "unknown-sender", "m1", "今天可以调试演示展项吗", test.self, test.direct, 1796604827000)
+		item, err := normalizeStreamEvent(raw, scope)
+		if err != nil || (item != nil) != test.expected {
+			t.Fatalf("%+v: item=%+v err=%v", test, item, err)
+		}
+	}
+}
+
+func TestDwsAccountDirectReceivesUnregisteredPeer(t *testing.T) {
+	scope := fixtureStreamScope(channelstream.Direct)
+	scope.AccountDirect, scope.PeerID, scope.Routes = true, "", nil
+	if err := scope.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	raw := fixtureDwsEvent(t, dwsAllDirectEvent, "cid-unregistered", "unknown-sender", "m1", "请核对材料", false, true, 1796604827000)
+	event, err := normalizeStreamEvent(raw, scope)
+	if err != nil || event == nil || event.Kind != channelstream.Direct || event.SenderID != "unknown-sender" {
+		t.Fatalf("unregistered peer: %+v %v", event, err)
+	}
+	raw = fixtureDwsEvent(t, dwsAllDirectEvent, "cid-unregistered", "unknown-sender", "m1", "请核对材料", true, true, 1796604827000)
+	if event, err := normalizeStreamEvent(raw, scope); err != nil || event != nil {
+		t.Fatalf("self-loop escaped: %+v %v", event, err)
+	}
+}
+
 func TestDwsStreamSubprocessLiteralScopeAndGracefulStop(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

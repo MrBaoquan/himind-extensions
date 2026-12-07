@@ -3,7 +3,7 @@
 
   window.buildWorkLogLiveInbox = ({ invoke, esc, action, projects, picker, sourceName, sourceFor }) => {
     const call = (operation, fields = {}) => invoke('host.channel.stream.v1', { operation, ...fields });
-    const state = { subscriptions: [], inbox: [], id: '', message: '', previous: null, config: false, draft: null, rules: [], ruleForm: false, runs: [] };
+    const state = { subscriptions: [], inbox: [], id: '', message: '', previous: null, config: false, draft: null, rules: [], ruleForm: false, runs: [], accountSettings: false, accountMentionsSupported: false, accountDirectSupported: false, configKind: '' };
     const connector = 'com.himind.dingtalk-inbox';
     const venueUploadWorkflow = 'com.himind.workflow.wx-venue-upload';
     const kinds = { group: '群内 @我', direct: '指定私聊' };
@@ -13,6 +13,11 @@
       '<label class="field"><span>' + label + '</span><input name="' + key + '" value="' + esc(input) + '" maxlength="512"' +
         (required ? ' required' : '') + '></label>';
     const current = () => state.subscriptions.find(row => row.id === state.id);
+    const sameAccount = (scope, account) => scope.account_id === account.account_id &&
+      scope.organization_id === account.organization_id;
+    const accountMention = subscription => Boolean(subscription?.scopes[0]?.account_mentions);
+    const accountDirect = subscription => Boolean(subscription?.scopes[0]?.account_direct);
+    const accountWide = subscription => accountMention(subscription) || accountDirect(subscription);
     const groupName = (id, account = current()?.scopes[0]?.account_id) =>
       sourceName(id) || picker.label('group', account, id, '已登记群聊');
     const personName = (id, index, account = current()?.scopes[0]?.account_id) =>
@@ -26,6 +31,8 @@
       state.message = request_id;
       state.previous = { ...source.message, kind: source.kind };
       state.config = false;
+      state.accountSettings = false;
+      state.ruleForm = false;
       await refresh();
     }
 
@@ -60,6 +67,8 @@
 
     async function refresh() {
       const response = await call('list');
+      state.accountMentionsSupported = response.account_mentions_supported === true;
+      state.accountDirectSupported = response.account_direct_supported === true;
       state.subscriptions = (response.subscriptions || []).filter(row => row.connector_id === connector);
       state.id = current()?.id || state.subscriptions[0]?.id || '';
       if (!state.id && state.subscriptions.length === 0) state.config = true;
@@ -106,8 +115,7 @@
         version: 1, kind, organization_id, account_id, routes: [{ conversation_id, sender_ids }],
       };
       if (kind === 'direct') pending.peer_id = peer_id;
-      const prior = state.subscriptions.find(row => row.scopes[0]?.account_id === pending.account_id &&
-        row.scopes[0]?.organization_id === pending.organization_id);
+      const prior = state.subscriptions.find(row => !accountWide(row) && sameAccount(row.scopes[0], pending));
       const scopes = (prior?.scopes || []).filter(scope => scope.kind !== pending.kind || pending.kind === 'group' ||
         scope.peer_id !== pending.peer_id);
       if (pending.kind === 'group') {
@@ -124,7 +132,53 @@
 
     async function act(name, value) {
       if (response) response.state.open = false;
+      if (name === 'live-account-settings' || name === 'live-account-close') {
+        state.accountSettings = name === 'live-account-settings';
+        return '';
+      }
+      if (name === 'live-account-mentions-on' || name === 'live-account-direct-on') {
+        const direct = name === 'live-account-direct-on';
+        const account = await picker.lookup({ kind: 'account' });
+        const selected = value && state.subscriptions.find(row => row.id === value)?.scopes[0];
+        if (!account) throw new Error('请重新选择钉钉账号。');
+        if (selected && !sameAccount(selected, account)) throw new Error('请先登录该钉钉账号。');
+        if (direct && account.account_direct_available !== true) {
+          throw new Error('当前钉钉 CLI 未提供全部私聊事件。请更新到 1.0.71 或更新版本。');
+        }
+        const existing = state.subscriptions.find(row => (direct ? accountDirect(row) : accountMention(row)) && sameAccount(row.scopes[0], account));
+        if (existing?.approval === 'approved') {
+          await call('enable', { id: existing.id });
+        } else {
+          const configured = await call('configure', { connector_id: connector, organizer: 'work-log.feedback.stream.organize',
+            scopes: [{ version: 1, kind: direct ? 'direct' : 'group',
+              [direct ? 'account_direct' : 'account_mentions']: true, organization_id: account.organization_id,
+              account_id: account.account_id, routes: [] }] });
+          state.id = configured.id;
+          state.config = false;
+          await refresh();
+          return '已提交接收及本地整理审批，批准后在此启用。';
+        }
+        state.id = existing.id;
+        await refresh();
+        return '已启用实时接收和后台整理。';
+      }
+      if (name === 'live-account-mentions-off' || name === 'live-account-direct-off') {
+        await call('disable', { id: value });
+        await refresh();
+        return '已停用该类消息的接收与整理。';
+      }
+      if (name !== 'live-refresh' && name !== 'live-account') state.accountSettings = false;
       switch (name) {
+        case 'live-private-config': {
+          const reference = current()?.scopes[0];
+          const scoped = reference && state.subscriptions.find(row =>
+            !accountWide(row) && sameAccount(row.scopes[0], reference));
+          state.draft = scoped?.scopes.find(scope => scope.kind === 'direct') || null;
+          state.config = true;
+          state.configKind = 'direct';
+          state.ruleForm = false;
+          return '';
+        }
         case 'live-response':
           await response.open(selectedMessage(rows()));
           return '';
@@ -134,11 +188,13 @@
           state.config = true;
           state.ruleForm = false;
           state.draft = null;
+          state.configKind = '';
           return '';
         case 'live-edit':
           state.config = true;
           state.ruleForm = false;
           state.draft = current()?.scopes.find(scope => scope.kind === 'group') || current()?.scopes[0] || null;
+          state.configKind = '';
           return '';
         case 'live-message':
           state.message = value;
@@ -254,7 +310,7 @@
     function renderConfig() {
       const draft = state.draft;
       const route = draft?.routes[0];
-      const group = draft?.kind !== 'direct';
+      const group = (draft?.kind || state.configKind) !== 'direct';
       const account = draft ? picker.label('account', draft.account_id, draft.account_id, '已登记钉钉账号') : '';
       const groupChoices = group && draft ? draft.routes.map(entry => ({
         id: entry.conversation_id, name: groupName(entry.conversation_id, draft.account_id),
@@ -263,7 +319,7 @@
         '<button class="btn primary" type="submit" form="feedback-live-config">申请接收审批</button></header>' +
         '<div class="todo-scroll feedback-pane-body"><form id="feedback-live-config" class="feedback-form" data-feedback-form="live-config">' +
         '<label class="field"><span>来源类型</span><select name="kind"><option value="group">群内 @我</option>' +
-        '<option value="direct"' + (draft?.kind === 'direct' ? ' selected' : '') + '>指定私聊</option></select></label>' +
+        '<option value="direct"' + (group ? '' : ' selected') + '>指定私聊</option></select></label>' +
         '<p class="meta feedback-wide" data-picker-account>' + esc(account || '使用当前登录的钉钉账号') + '</p>' +
         '<div class="feedback-wide" data-live-group' + (group ? '' : ' hidden') + '>' + picker.render('group', groupChoices, group) + '</div>' +
         (route ? '<p class="meta feedback-wide">当前范围人员 · ' +
@@ -272,23 +328,49 @@
         '</form><p class="meta">配置变更后需重新批准接收范围。私聊仅在此处供本人审阅。</p></div>';
     }
 
+    function renderAccountSettings() {
+      const connection = current();
+      const scope = connection?.scopes[0];
+      const mentions = scope && state.subscriptions.find(row => accountMention(row) && sameAccount(row.scopes[0], scope));
+      const direct = scope && state.subscriptions.find(row => accountDirect(row) && sameAccount(row.scopes[0], scope));
+      const contacts = scope && state.subscriptions.find(row => !accountWide(row) && sameAccount(row.scopes[0], scope))
+        ?.scopes.filter(entry => entry.kind === 'direct');
+      const label = scope ? picker.label('account', scope.account_id, scope.account_id, '已登记钉钉账号') : '当前登录的钉钉账号';
+      const control = (record, type, title, supported) => !supported ? '<p class="meta">需要支持账号接收的 Agent。</p>' :
+        record?.enabled ? action('live-account-' + type + '-off', '停用' + title, record.id) :
+        record?.approval === 'pending' ? '<p class="meta">请在 Agent 待处理中批准，然后刷新此处。</p>' :
+        action('live-account-' + type + '-on', (record?.approval === 'approved' ? '启用' : '申请开启') + title, connection?.id || '', 'primary');
+      const subscriptionStatus = record => record?.enabled ? statuses[record.status] || '已启用' : approvals[record?.approval] || '已停用';
+      return '<header class="feedback-pane-head"><h2>钉钉账号接收</h2>' + action('live-account-close', '返回') +
+        '</header><div class="todo-scroll feedback-pane-body"><p class="meta">' + esc(label) +
+        '</p><section class="support-knowledge"><h3>群内 @我</h3><p class="meta">' +
+        esc(subscriptionStatus(mentions)) +
+        '</p><p>Agent 后台接收此账号在群里收到的个人 @，将明确的本人行动加入待办，其余放入待确认。</p>' +
+        control(mentions, 'mentions', '群 @', state.accountMentionsSupported) +
+        '</section><section class="support-knowledge"><h3>全部私聊</h3><p class="meta">' + esc(subscriptionStatus(direct)) +
+        '</p><p>需要钉钉 CLI 1.0.71 或更新版本。原文留在个人收件箱。</p>' +
+        control(direct, 'direct', '私聊', state.accountDirectSupported) +
+        (contacts?.length ? '<p class="meta">已登记 ' + contacts.length + ' 位联系人。</p>' : '') +
+        action('live-private-config', '设置指定私聊') + '</section></div>';
+    }
+
     function render() {
       const connection = current();
       const messages = rows();
       if (state.previous && !messages.some(row => row.request_id === state.previous.request_id)) messages.push(state.previous);
       messages.sort((a, b) => b.received_at - a.received_at);
       const selected = selectedMessage(messages);
-      const command = connection?.enabled ? action('live-disable', '撤销接收') :
-        connection?.approval === 'approved' ? action('live-enable', '启用接收', '', 'primary') : '';
+      const command = !accountWide(connection) && (connection?.enabled ? action('live-disable', '撤销接收') :
+        connection?.approval === 'approved' ? action('live-enable', '启用接收', '', 'primary') : '');
       const inbox = messages.length ? '<ul class="support-questions">' + messages.map(row =>
         '<li><button type="button" class="support-question" data-feedback-action="live-message" data-value="' +
         esc(row.request_id) + '" aria-pressed="' + String(row === selected) + '"><strong>' +
         esc(row.text.split('\n')[0].slice(0, 60)) + '</strong><small>' + esc(kinds[row.kind]) +
         '</small></button></li>').join('') + '</ul>' : '<p class="meta">暂无实时消息。</p>';
-      const details = '<header class="feedback-pane-head"><h2>消息与接收状态</h2>' + command +
-        (connection ? action('live-edit', '编辑接收范围') : '') +
-        (connection?.enabled && connection.scopes.some(scope => scope.kind === 'group') ? action('live-rule', '设置展馆小程序上传规则') : '') +
-        (selected?.kind === 'group' ? action('stream-stage', '整理这条消息', selected.request_id, 'primary') : '') +
+      const details = '<header class="feedback-pane-head"><h2>消息与接收状态</h2>' + (command || '') +
+        (connection && !accountWide(connection) ? action('live-edit', '编辑接收范围') : '') +
+        (connection?.enabled && groupRoutes().length ? action('live-rule', '设置展馆小程序上传规则') : '') +
+        (selected?.kind === 'group' && !accountMention(connection) ? action('stream-stage', '整理这条消息', selected.request_id, 'primary') : '') +
         '</header><div class="todo-scroll feedback-pane-body">' +
         (connection ? '<p class="meta">' + esc(connection.enabled ? statuses[connection.status] || '已启用' :
           approvals[connection.approval] || '已停用') + '</p>' : '') +
@@ -304,13 +386,15 @@
             '<button class="btn" type="submit">将选中摘录转待确认</button></form>') : '') + renderRules() + '</div>';
       const accounts = state.subscriptions.length > 1 ? '<ul class="feedback-list">' + state.subscriptions.map(row =>
         '<li>' + action('live-account', esc(picker.label('account', row.scopes[0].account_id, row.scopes[0].account_id,
-          '钉钉账号 ' + (state.subscriptions.indexOf(row) + 1))), row.id) + '</li>').join('') + '</ul>' : '';
+          '钉钉账号')) + (accountMention(row) ? ' · 群 @' : accountDirect(row) ? ' · 全部私聊' : ' · 指定会话'), row.id) + '</li>').join('') + '</ul>' : '';
       return '<div class="feedback-split"><section class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>实时收件箱</h2>' +
         action('live-refresh', '刷新') + action('live-add', '添加接收来源') +
+        action('live-account-settings', '账号接收') +
         (response && !response.state.open ? action('live-response', '会话应答规则') : '') +
         '</header><div class="todo-scroll feedback-pane-body">' +
         accounts + inbox + '</div></section><section class="feedback-pane">' +
-        (response?.state.open ? response.render() : state.config ? renderConfig() : state.ruleForm ? renderWorkflowForm(selected) : details) + '</section></div>';
+        (state.accountSettings ? renderAccountSettings() : response?.state.open ? response.render() :
+          state.config ? renderConfig() : state.ruleForm ? renderWorkflowForm(selected) : details) + '</section></div>';
     }
 
     return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions, senderOptions, response };

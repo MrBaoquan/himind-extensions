@@ -17,6 +17,7 @@ import (
 const (
 	dwsMentionEvent   = "user_im_message_receive_at"
 	dwsDirectEvent    = "user_im_message_receive_o2o"
+	dwsAllDirectEvent = "user_im_message_receive_o2o_all"
 	streamRecordLimit = 256 * 1024
 )
 
@@ -24,6 +25,7 @@ type dwsEventEnvelope struct {
 	Type      string `json:"type"`
 	EventType string `json:"event_type"`
 	Data      string `json:"data"`
+	CorpID    string `json:"event_corp_id"`
 }
 
 type dwsIMEvent struct {
@@ -44,6 +46,9 @@ type dwsIMEvent struct {
 }
 
 func streamEventKey(scope channelstream.Scope) string {
+	if scope.AccountDirect {
+		return dwsAllDirectEvent
+	}
 	if scope.Kind == channelstream.Direct {
 		return dwsDirectEvent
 	}
@@ -58,6 +63,9 @@ func normalizeStreamEvent(line []byte, scope channelstream.Scope) (*channelstrea
 	if envelope.Type != "event" || envelope.EventType != streamEventKey(scope) {
 		return nil, nil
 	}
+	if envelope.CorpID != "" && envelope.CorpID != scope.OrganizationID {
+		return nil, nil
+	}
 	var incoming dwsIMEvent
 	if err := json.Unmarshal([]byte(envelope.Data), &incoming); err != nil {
 		return nil, errors.New("钉钉消息事件内容格式无效")
@@ -65,6 +73,7 @@ func normalizeStreamEvent(line []byte, scope channelstream.Scope) (*channelstrea
 	body := incoming.Payload.Body
 	direct := scope.Kind == channelstream.Direct
 	if incoming.Subject.SelfLoop ||
+		(scope.AccountMentions && body.SingleChat == nil) ||
 		(body.SingleChat != nil && *body.SingleChat != direct) ||
 		!scope.Allows(body.ConversationID, body.SenderID) ||
 		!channelstream.ValidIdentifier(body.ConversationID) ||
@@ -136,6 +145,12 @@ func runChannelStream(input io.Reader, output io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if scope.AccountDirect {
+		schema, err := runDwsWithPrefix(ctx, prefix, "event", "schema", dwsAllDirectEvent)
+		if err != nil || asString(schema, "event_key") != dwsAllDirectEvent {
+			return errors.New("DINGTALK_ACCOUNT_DIRECT_REQUIRES_DWS_1_0_71")
+		}
+	}
 	return consumeDwsStream(ctx, prefix, scope, output)
 }
 
@@ -143,7 +158,7 @@ func consumeDwsStream(ctx context.Context, prefix []string, scope channelstream.
 	eventKey := streamEventKey(scope)
 	args := append([]string{}, prefix[1:]...)
 	args = append(args, "event", "consume", eventKey, "--profile", scope.OrganizationID, "--format", "ndjson")
-	if scope.Kind == channelstream.Direct {
+	if scope.Kind == channelstream.Direct && !scope.AccountDirect {
 		args = append(args, "--user", scope.PeerID)
 	}
 	cmd := exec.Command(prefix[0], args...)
