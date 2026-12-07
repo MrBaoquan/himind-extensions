@@ -3946,6 +3946,20 @@ body.today-active {
 .todo-attention > *, .todo-handoff > h3 { margin: 0; }
 .todo-attention > * + * { margin-top: 4px; }
 .todo-attention ul { padding-inline-start: 20px; }
+.work-project-picker { min-width: min(188px, 100%); max-width: 100%; }
+.work-project-picker > details { margin-top: 4px; }
+.work-project-picker summary, .todo-add-directory summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+.work-project-picker details .field { margin-block: 6px; }
+.work-project-picker [data-project-error]:empty { display: none; }
+.todo-add-directory { flex-basis: 100%; }
+.todo-add-directory .field { display: inline-grid; margin-inline-end: 8px; }
+.todo-deliverables ul { list-style: none; padding: 0; margin: 4px 0; }
+.todo-deliverables li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.todo-deliverables .btn { white-space: normal; overflow-wrap: anywhere; }
 .item-timeline > details > summary {
   width: fit-content;
   margin-top: 6px;

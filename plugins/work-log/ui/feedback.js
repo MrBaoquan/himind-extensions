@@ -9,7 +9,7 @@
 
   window.mountWorkLogFeedback = ({
     invoke, escapeHTML: esc, today, editItem, scheduleItem, openLog,
-    refreshPlan, itemSearch, revealWorkItem, readItems, cachedItems, showSchedule, onFeedbackRead,
+    refreshPlan, itemSearch, revealWorkItem, readItems, cachedItems, showSchedule, onFeedbackRead, projectPicker,
   }) => {
     const panel = document.getElementById('feedback-panel');
     const nav = [...document.querySelectorAll('[data-feedback-tab]')];
@@ -22,7 +22,6 @@
     let detailTimer;
     let draftForm;
     let feedbackRead;
-    let projectRead;
     const items = () => cachedItems() || state.data?.items || [];
     const editing = () => draftForm?.isConnected && !draftForm.closest('[hidden]');
     const inboxTabs = ['queue', 'pending', 'replies', 'live'];
@@ -121,11 +120,10 @@
 
     function readProjects(refresh = false) {
       if (!refresh && state.projects) return Promise.resolve(state.projects);
-      projectRead ??= invoke('work-log.project.list', { include_stats: false }).then(result => {
-        state.projects = (result.projects || []).filter(project => project.status !== 'archived');
+      return projectPicker.refresh().then(projects => {
+        state.projects = projects;
         return state.projects;
-      }).finally(() => { projectRead = null; });
-      return projectRead;
+      });
     }
 
     async function read(updateItems = false) {
@@ -239,7 +237,7 @@
           items().map(item => option(item.id, (item.project ? item.project + ' · ' : '') + item.title, '')).join('') +
           '</select></label><div class="feedback-form" data-new-work-item>' +
           '<label class="field feedback-wide"><span>标题</span><input name="title" value="' + esc(proposal?.title || first.title) + '" required></label>' +
-          '<label class="field"><span>项目</span><select name="project_id">' + projectOptions(projectId, '交接时选择项目') + '</select></label>' +
+          projectPicker.markup(projectId) +
           '<label class="field"><span>类型</span><select name="kind">' + Object.keys(kinds).map(kind =>
             option(kind, kinds[kind], !proposal && first.reply?.follow_up ? 'follow_up' : proposal ? 'requirement' : first.kind)).join('') + '</select></label>' +
           '<label class="field"><span>优先级</span><select name="priority">' +
@@ -329,7 +327,7 @@
       const refs = (state.data?.feedback || []).filter(row => row.work_item_id === item.id);
       const firstSource = sourceTimes(refs)[0];
       const handoffs = item.feedback_handoffs || {};
-      const meta = [item.project, kinds[item.feedback_kind], item.priority,
+      const meta = [projectPicker.label(item.project_id) || item.project, kinds[item.feedback_kind], item.priority,
         item.scheduled_for && '计划处理 ' + item.scheduled_for, item.due_date && '截止 ' + item.due_date,
       ].filter(Boolean);
       const mission = state.mission?.itemId === item.id ? state.mission : null;
@@ -369,9 +367,11 @@
         (item.status === 'in_progress' ? action('record-result', '记录进展', item.id, 'primary') +
           action('complete-item', '完成工作', item.id) : '') +
         '</div><div class="todo-work-actions" role="group" aria-label="工作项操作">' +
-        action('conversation', handoffs.conversation ? '打开项目对话' : '在项目对话中处理', item.id) +
+        action('conversation', item.conversation_url || handoffs.conversation ? '继续对话' : '在对话中处理', item.id) +
         '<details class="todo-work-more"><summary class="btn subtle" aria-label="更多工作项操作">更多</summary><div class="todo-work-menu">' +
         action('edit', '编辑工作项', item.id) +
+        action('choose-conversation', '对话关联', item.id) +
+        action('add-work-result', '关联成果', item.id) +
         (item.status !== 'in_progress' ? action('record-result', closed ? '补记进展' : '记录进展', item.id) +
           (!closed ? action('complete-item', '完成工作', item.id) : '') : '') +
         (!closed ? action('wait-item', blocked ? '更新受阻信息' : '标记受阻', item.id) +
@@ -406,6 +406,10 @@
         blocker + missing +
         (item.status === 'cancelled' && recentStatus?.reason ? '<section><h3>无需处理原因</h3><p class="feedback-text">' + esc(recentStatus.reason) + '</p></section>' : '') +
         (item.notes ? '<section><h3>任务说明</h3><p class="feedback-text">' + esc(item.notes) + '</p></section>' : '') +
+        (item.result_paths?.length ? '<section class="todo-deliverables"><h3>成果文件</h3><ul>' +
+          item.result_paths.map(path => '<li>' +
+            action('open-work-result', esc(path.split(/[\\/]/).at(-1)), path) +
+            action('remove-work-result', '移除关联', path, 'subtle') + '</li>').join('') + '</ul></section>' : '') +
         '<div data-item-background="mission-status">' + result + '</div>' +
         '<section class="todo-result" data-item-background="deliveries"' + (deliveries.length ? '' : ' hidden') +
         '><h3>验收结果</h3><ul>' + deliveries.map(delivery =>
@@ -664,16 +668,11 @@
     function loadConfirmationChoices() {
       if (!state.selected.size) return;
       const request = navigation;
-      void Promise.all([readProjects(), readItems()]).then(() => {
+      void Promise.all([readProjects(true), readItems()]).then(() => {
         if (request !== navigation || state.composer !== 'work') return;
         const form = panel.querySelector('#feedback-confirm-form');
         if (!form) return;
-        const project = form.elements.project_id;
         const linked = form.elements.work_item_id;
-        const projectIDs = new Set(state.data.feedback.filter(row => state.selected.has(row.id))
-          .map(row => state.data.sources?.[row.conversation_id]?.project_id || ''));
-        const projectID = project.value || (projectIDs.size === 1 ? [...projectIDs][0] : '');
-        project.innerHTML = projectOptions(projectID, '交接时选择项目');
         const linkedID = linked.value;
         linked.innerHTML = option('', '新建工作项', linkedID) + items()
           .map(item => option(item.id, (item.project ? item.project + ' · ' : '') + item.title, linkedID)).join('');
@@ -704,6 +703,30 @@
       if (current()) state.mission = mission;
     }
 
+    function showWorkItemForm(item, kind) {
+      const container = panel.querySelector('[data-feedback-handoff]');
+      const conversation = kind === 'associate';
+      container.innerHTML = '<section class="todo-handoff"><h3>' + (conversation ? '在对话中处理' : '关联成果文件') +
+        '</h3><form class="feedback-form" data-feedback-form="' + kind + '">' +
+        '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '">' +
+        (conversation
+          ? '<label class="field feedback-wide"><span>已有 Codex 对话链接</span><input name="conversation_url" placeholder="粘贴 Codex 的对话链接" value="' + esc(item.conversation_url || '') + '"></label>' +
+            '<button class="btn" type="submit">' + (item.conversation_url ? '保存关联' : '关联并打开') + '</button>' +
+            action('copy-work-brief', '复制任务说明', item.id) +
+            action('project-conversation', item.feedback_handoffs?.conversation ? '打开项目对话' : '新建项目对话', item.id)
+          : '<label class="field feedback-wide"><span>成果文件路径</span><input name="result_path" required placeholder="粘贴 Word、视频等成果的完整路径"></label>' +
+            '<button class="btn primary" type="submit">关联文件</button>') +
+        action('cancel-handoff', '取消', item.id) + '</form></section>';
+      container.scrollIntoView({ block: 'nearest' });
+      container.querySelector('input:not([type=hidden])').focus({preventScroll: true});
+    }
+
+    function openRelatedConversation(item) {
+      if (item.conversation_url) return invoke('work-log.link.open', {url: item.conversation_url});
+      if (item.feedback_handoffs?.conversation) return handoff(item, 'conversation');
+      showWorkItemForm(item, 'associate');
+    }
+
     async function handoff(item, route, values = {}) {
       const request = { work_item_id: item.id, route, ...values };
       const data = await call('handoff', request);
@@ -717,15 +740,17 @@
       }
       const container = panel.querySelector('[data-feedback-handoff]');
       if (!container) return;
-      await readProjects();
+      await readProjects(true);
       container.innerHTML = '<section class="todo-handoff"><h3>' + (route === 'mission' ? '创建 Mission 草稿' : '在项目对话中处理') +
         '</h3><form class="feedback-form" data-feedback-form="handoff"><input type="hidden" name="work_item_id" value="' +
         esc(item.id) + '"><input type="hidden" name="route" value="' + esc(route) + '">' +
-        '<label class="field"><span>项目</span><select name="project_id" required>' +
-        projectOptions(values.project_id || item.project_id, '选择项目') + '</select></label>' +
+        projectPicker.markup(values.project_id || item.project_id, '选择项目', item.project) +
         '<label class="field"><span>登记目录</span><select name="workspace_id" required>' + option('', '选择目录', data.suggested || '') +
         (data.workspaces || []).map(workspace => option(workspace.id, workspace.path, data.suggested)).join('') + '</select></label>' +
         (route === 'mission' ? '<label class="field"><span>权限意图</span><select name="permission" required><option value="">选择权限</option><option value="workspace_write">工作区开发</option><option value="full_access">完全访问</option></select></label>' : '') +
+        ((values.project_id || item.project_id) ? '<details class="todo-add-directory"><summary>添加目录</summary>' +
+          '<label class="field"><span>本机目录路径</span><input data-project-directory></label>' +
+          action('register-directory', '登记目录', item.id) + '</details>' : '') +
         '<button class="btn primary" type="submit">' + (route === 'mission' ? '创建待指派草稿' : '打开待发送草稿') + '</button>' +
         action('cancel-handoff', '取消', item.id) + '</form></section>';
       container.scrollIntoView({ block: 'nearest' });
@@ -932,6 +957,36 @@
       });
       const item = workItem(value);
       if (name === 'edit' && item) return editItem(item);
+      if (name === 'conversation' && item) return void run(() => openRelatedConversation(item));
+      if (name === 'choose-conversation' && item) return showWorkItemForm(item, 'associate');
+      if (name === 'add-work-result' && item) return showWorkItemForm(item, 'deliverable');
+      if (name === 'project-conversation' && item) return void run(() => handoff(item, 'conversation'));
+      if (name === 'copy-work-brief' && item) return void run(async () => {
+        const refs = (state.data?.feedback || []).filter(row => row.work_item_id === item.id && !row.private_material);
+        const links = refs.map(row => row.original_url).filter(Boolean);
+        await navigator.clipboard.writeText([
+          '请协助处理「' + item.title + '」。', item.notes,
+          ...links,
+        ].filter(Boolean).join('\n\n'));
+        status('任务说明已复制。');
+      });
+      if (name === 'open-work-result') return void run(() => invoke('work-log.item.result.open', {work_item_id: state.item, result_path: value}));
+      if (name === 'remove-work-result') return void run(async () => {
+        await invoke('work-log.item.references', {work_item_id: state.item, remove_path: value});
+        await readItems(true, true);
+        render();
+      });
+      if (name === 'register-directory' && item) {
+        const form = button.closest('form');
+        const projectId = form.elements.project_id.value;
+        const path = form.querySelector('[data-project-directory]').value.trim();
+        if (!path) return status('请输入本机目录路径。', true);
+        return void run(async () => {
+          await invoke('work-log.project.register', {project_id: projectId, path});
+          await projectPicker.refresh();
+          await handoff(item, form.elements.route.value, {project_id: projectId, permission: form.elements.permission?.value || ''});
+        });
+      }
       if (name === 'cancel-handoff') {
         const container = panel.querySelector('[data-feedback-handoff]');
         const route = container.querySelector('[name="route"]')?.value;
@@ -979,7 +1034,7 @@
       if (name === 'original' && /^https:\/\//i.test(value)) {
         return void run(() => invoke('work-log.link.open', { url: value }));
       }
-      if (item && ['conversation', 'mission'].includes(name)) return void run(() => handoff(item, name));
+      if (item && name === 'mission') return void run(() => handoff(item, name));
     });
     document.addEventListener('click', event => {
       const menu = panel.querySelector('.todo-work-more[open]');
@@ -1004,6 +1059,19 @@
       const data = new FormData(form);
       const fields = Object.fromEntries(data);
       switch (form.dataset.feedbackForm) {
+        case 'associate':
+        case 'deliverable': {
+          const association = form.dataset.feedbackForm === 'associate';
+          const item = workItem(fields.work_item_id);
+          void run(async () => {
+            const saved = await invoke('work-log.item.references', fields);
+            await readItems(true, true);
+            render();
+            if (association && !item?.conversation_url && saved.conversation_url) await openRelatedConversation(saved);
+            status(association ? '对话关联已保存。' : '成果已关联到工作项。');
+          });
+          break;
+        }
         case 'live-response':
           void run(async () => {
             const message = await live.response.submit(data, event.submitter?.dataset.responseAction);
@@ -1096,14 +1164,19 @@
         case 'confirm':
           void run(async () => {
             const { feedback_id, ...work } = fields;
-            await call('confirm', { ...work, feedback_ids: data.getAll('feedback_id'),
+            const item = await call('confirm', { ...work, unassigned: !work.project_id, feedback_ids: data.getAll('feedback_id'),
               missing: fields.missing.split(/[、,，]/).map(value => value.trim()).filter(Boolean) });
             state.selected.clear();
             state.proposal = null;
             state.composer = '';
-            state.tab = 'live';
+            state.tab = work.work_item_id ? 'live' : 'items';
             state.inboxQuery = '';
             await read(true);
+            if (!work.work_item_id && item.id) {
+              state.item = item.id;
+              state.detailOpen = true;
+              if (workItem(item.id)) revealWorkItem(workItem(item.id));
+            }
             render();
             refreshPlan();
             status(work.work_item_id ? '消息已关联到工作项。' : '已创建工作项。');

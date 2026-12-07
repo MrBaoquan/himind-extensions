@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "今天显示当日工作与待处理消息，统一收件箱，并在工作项中查看和记录跟进结果。",
-  "version": "0.31.1",
+  "release_notes": "转待办时可搜索或新建项目，工作项可关联已有 Codex 对话和交付文件。",
+  "version": "0.32.0",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -817,6 +817,7 @@
           "project_id": {
             "type": "string"
           },
+          "unassigned": {"type": "boolean"},
           "title": {
             "type": "string"
           },
@@ -1734,6 +1735,55 @@
         "additionalProperties": false
       },
       "risk_level": "read_only"
+    },
+    {
+      "id": "work-log.project.register",
+      "description": "在 Agent 中新建项目，或为现有项目添加本机目录",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project_name": {"type": "string", "maxLength": 120},
+          "project_id": {"type": "string", "maxLength": 256},
+          "path": {"type": "string", "maxLength": 4096}
+        },
+        "oneOf": [{"required": ["project_name"]}, {"required": ["project_id", "path"]}],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.item.references",
+      "description": "把用户选定的对话和成果关联到原工作项",
+      "availability": "local",
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "work_item_id": {"type": "string"},
+          "conversation_url": {"type": "string", "maxLength": 180},
+          "result_path": {"type": "string", "maxLength": 4096},
+          "remove_path": {"type": "string", "maxLength": 4096}
+        },
+        "required": ["work_item_id"],
+        "oneOf": [{"required": ["conversation_url"]}, {"required": ["result_path"]}, {"required": ["remove_path"]}],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.item.result.open",
+      "description": "打开工作项已关联的成果文件",
+      "availability": "local",
+      "risk_level": "local_action",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "work_item_id": {"type": "string"},
+          "result_path": {"type": "string", "maxLength": 4096}
+        },
+        "required": ["work_item_id", "result_path"],
+        "additionalProperties": false
+      }
     },
     {
       "id": "work-log.project.board",
@@ -2675,6 +2725,7 @@
     "workspace.session.source.get",
     "workspace.session.source.configure",
     "workspace.registry.project.list",
+    "workspace.registry.project.upsert",
     "workspace.registry.context.get"
   ]
 }

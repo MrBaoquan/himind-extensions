@@ -50,6 +50,8 @@ type workItem struct {
 	FeedbackMissing        []string                   `json:"feedback_missing,omitempty"`
 	FeedbackIDs            []string                   `json:"feedback_ids,omitempty"`
 	FeedbackHandoffs       map[string]feedbackHandoff `json:"feedback_handoffs,omitempty"`
+	ConversationURL        string                     `json:"conversation_url,omitempty"`
+	ResultPaths            []string                   `json:"result_paths,omitempty"`
 }
 
 type workItemStatusChange struct {
@@ -514,12 +516,14 @@ func workItemUpdateCap(in input) (any, error) {
 	item := file.Items[at]
 	now := time.Now().Format(time.RFC3339)
 	var statusReason string
+	var selectedProjectID *string
 	for key, raw := range in.Patch {
 		switch strings.ToLower(strings.TrimSpace(key)) {
 		case "title":
 			item.Title = asText(raw)
 		case "project_id":
-			item.ProjectID = asText(raw)
+			value := asText(raw)
+			selectedProjectID = &value
 		case "project":
 			item.Project = asText(raw)
 			item.ProjectID = ""
@@ -566,6 +570,10 @@ func workItemUpdateCap(in input) (any, error) {
 		default:
 			return nil, errors.New("不支持的字段：" + key)
 		}
+	}
+	if selectedProjectID != nil {
+		item.ProjectID = *selectedProjectID
+		item.Project = ""
 	}
 	normalized, err := normalizeWorkItem(root, &pf, item, now)
 	if err != nil {

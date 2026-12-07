@@ -6,7 +6,7 @@
     <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.31.1" />
+    <link rel="stylesheet" href="app.css?v=0.32.0" />
   </head>
   <body>
     <header class="topbar">
@@ -399,7 +399,7 @@
         <form id="item-form">
           <input type="hidden" id="i-id" />
           <div class="manual-grid">
-            <label class="field"><span>项目</span><select id="i-project"></select></label>
+            <div id="i-project"></div>
             <label class="field"><span>标题</span><input id="i-title" type="text" placeholder="动词开头，例如：实现计划保存" /></label>
             <label class="field"><span>功能 / 模块</span><input id="i-feature" type="text" /></label>
             <label class="field"><span>优先级</span><select id="i-priority">
@@ -460,7 +460,8 @@
     <script src="dingtalk-picker.js?v=0.31.1"></script>
     <script src="response-rules.js?v=0.31.1"></script>
     <script src="live-inbox.js?v=0.31.1"></script>
-    <script src="feedback.js?v=0.31.1"></script>
-    <script src="app.js?v=0.31.1"></script>
+    <script src="project-picker.js?v=0.32.0"></script>
+    <script src="feedback.js?v=0.32.0"></script>
+    <script src="app.js?v=0.32.0"></script>
   </body>
 </html>

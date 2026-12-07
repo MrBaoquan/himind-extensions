@@ -50,6 +50,7 @@ type feedbackInput struct {
 	FeedbackIDs    []string                     `json:"feedback_ids"`
 	WorkItemID     string                       `json:"work_item_id"`
 	ProjectID      string                       `json:"project_id"`
+	Unassigned     bool                         `json:"unassigned"`
 	WorkspaceID    string                       `json:"workspace_id"`
 	Title          string                       `json:"title"`
 	Notes          string                       `json:"notes"`
@@ -415,7 +416,9 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 		return nil, errors.New("请选择项目跟进、Bug 或需求")
 	}
 	projectID := strings.TrimSpace(in.ProjectID)
-	if projectID == "" {
+	if in.Unassigned {
+		projectID = ""
+	} else if projectID == "" {
 		group := file.Feedback.Messages[ids[0]].ConversationID
 		source := file.Feedback.Sources[group]
 		canRemainUnassigned := in.Kind == "follow_up" || (source.Mode == "support" && in.Kind == "requirement")

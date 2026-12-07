@@ -3071,13 +3071,9 @@
   }
 
   function openItemModal(item) {
-    const list = state.projects && state.projects.length ? state.projects : boardProjects();
-    const select = el('i-project');
-    if (select) {
-      select.innerHTML = '<option value="">不绑定项目</option>' + list
-        .map((p) => '<option value="' + escapeHTML(p.name) + '">' + escapeHTML(p.name) + '</option>')
-        .join('');
-    }
+    const pickerArea = el('i-project');
+    const registered = state.projects.find(project => project.name === item?.project);
+    pickerArea.innerHTML = projectPicker.markup(item?.project_id || registered?.id, undefined, item?.project);
     state.workItemEditing = item || null;
     el('i-id').value = item ? text(item.id) : '';
     el('i-title').value = item ? text(item.title) : '';
@@ -3095,19 +3091,9 @@
     el('i-notes').value = item ? text(item.notes) : '';
     el('i-missing-field').hidden = !item;
     el('i-missing').value = (item?.feedback_missing || []).join('\n');
-    if (select && item && text(item.project)) select.value = text(item.project);
-    if (select && item?.project && select.value !== item.project) {
-      select.add(new Option(item.project, item.project, true, true));
-    }
     el('item-title').textContent = item ? '编辑工作项' : '新增工作项';
     el('item-backdrop').hidden = false;
-    if (!state.projectsData) void loadProjects().then(() => {
-      if (el('item-backdrop').hidden || state.workItemEditing !== (item || null) || !select) return;
-      const choices = new Set(Array.from(select.options, option => option.value));
-      for (const project of state.projects) {
-        if (!choices.has(project.name)) select.add(new Option(project.name, project.name));
-      }
-    });
+    void projectPicker.load(pickerArea.firstElementChild);
     el('i-title').focus();
   }
 
@@ -3118,9 +3104,9 @@
 
   async function submitItemForm(event) {
     event.preventDefault();
-    const project = el('i-project').value;
+    const project = el('i-project').querySelector('select').value;
     const payload = {
-      project: project,
+      project_id: project,
       title: el('i-title').value,
       feature: el('i-feature').value,
       priority: el('i-priority').value,
@@ -4571,8 +4557,10 @@
     }
   }
 
+  const projectPicker = window.createWorkLogProjectPicker(bridgeInvoke, escapeHTML);
   const feedback = window.mountWorkLogFeedback({
     invoke: bridgeInvoke, escapeHTML, today, editItem: openItemModal,
+    projectPicker,
     itemSearch: () => state.itemQuery, revealWorkItem, readItems, showSchedule,
     cachedItems: () => state.workItemCache,
     onFeedbackRead: () => {

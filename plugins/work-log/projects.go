@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/MrBaoquan/himind-extensions/sdk/capability"
 )
 
 const projectsSchemaVersion = "work-log-project-view.v1"
@@ -69,6 +73,20 @@ func normalizeProjectKey(name string) string {
 // projectIndexByName 按规范名（忽略大小写）找项目下标，找不到返回 -1。
 
 func projectListCap(in input) (any, error) {
+	if in.IncludeStats != nil && !*in.IncludeStats {
+		snapshot, err := loadAgentWorkspace(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		projects := projectViewFromAgent(snapshot, workspaceBusiness{}).Projects
+		out := make([]project, 0, len(projects))
+		for _, project := range projects {
+			if in.Status == "" || strings.EqualFold(project.Status, in.Status) {
+				out = append(out, project)
+			}
+		}
+		return map[string]any{"revision": snapshot.Revision, "projects": out, "total": len(out)}, nil
+	}
 	root, err := logRoot(in.LogRoot)
 	if err != nil {
 		return nil, err
@@ -125,6 +143,41 @@ func projectListCap(in input) (any, error) {
 		"unmatched":     unmatchedList(stats.Unmatched),
 		"pending_paths": collectPendingPaths(stats.Pending),
 	}, nil
+}
+
+func registerProject(in input) (any, error) {
+	ctx := context.Background()
+	snapshot, err := loadAgentWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	request := map[string]any{"expected_revision": snapshot.Revision}
+	if in.ProjectID == "" {
+		name := strings.TrimSpace(in.ProjectName)
+		if name == "" || len([]rune(name)) > 120 {
+			return nil, errors.New("请输入 1 至 120 字的项目名称")
+		}
+		request["name"] = name
+		request["create_only"] = true
+	} else {
+		project, err := feedbackProject(snapshot, in.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		path := strings.TrimSpace(in.Path)
+		if path == "" {
+			return nil, errors.New("请选择或输入项目目录")
+		}
+		if info, err := os.Stat(path); err != nil || !info.IsDir() {
+			return nil, errors.New("找不到本机目录，请核对后重试")
+		}
+		request["id"] = project.ID
+		request["name"] = project.Name
+		request["add_paths"] = []map[string]string{{"path": path, "role": "root", "source": "manual", "confidence": "exact"}}
+	}
+	var result map[string]any
+	err = capability.Invoke(ctx, "workspace.registry.project.upsert", request, &result)
+	return result, err
 }
 
 func mapStr(m map[string]any, key string) string {
