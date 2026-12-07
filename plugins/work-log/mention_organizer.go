@@ -104,7 +104,7 @@ func organizeChannelMessage(root string, material *streamFeedbackMaterial) (any,
 	id := message.Key()
 	if private {
 		id = shortHash("private-organized|" + material.AccountID + "|" + id)
-		message = productfeedback.Message{Title: "私聊待确认", Kind: "follow_up"}
+		message = productfeedback.Message{Title: "私聊待确认", Kind: "follow_up", OccurredAt: message.OccurredAt}
 		if decision.reviewReason == "" {
 			decision.title = "私聊跟进 · " + decision.action
 			message.Title = decision.title

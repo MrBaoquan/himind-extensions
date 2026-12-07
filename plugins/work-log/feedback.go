@@ -637,9 +637,13 @@ func feedbackLog(root string, in feedbackInput) (any, error) {
 		}
 		if in.Complete && item.Status != "done" {
 			now := time.Now().Format(time.RFC3339)
+			previous := item
 			item.Status, item.CompletedAt, item.UpdatedAt = "done", now, now
 			item.RemainingMinutes = 0
 			item.WaitingOn, item.WaitingFor, item.FollowUpDate = "", "", ""
+			item.ResumeCondition = ""
+			recordWorkItemStatus(&item, previous, "", now)
+			item.StatusHistory[len(item.StatusHistory)-1].EntryID = record.EntryID
 			file.Items[index] = item
 			if err := writeWorkItems(root, file); err != nil {
 				return nil, fmt.Errorf("日志已保存，工作项状态更新失败，请重试：%w", err)

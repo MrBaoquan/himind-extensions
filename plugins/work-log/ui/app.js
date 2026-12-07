@@ -37,12 +37,12 @@
   const WORK_STATE_ORDER = ['in_progress', 'blocked', 'review', 'planned', 'paused', 'dormant', 'done'];
   const PRIORITY_LABELS = { P0: 'P0 · 最高', P1: 'P1 · 高', P2: 'P2 · 中', P3: 'P3 · 低' };
   const WORK_ITEM_STATUS_LABELS = {
-    todo: '待办',
+    todo: '待开始',
     in_progress: '进行中',
-    waiting: '等待他人',
+    waiting: '受阻',
     blocked: '受阻',
     done: '已完成',
-    cancelled: '取消',
+    cancelled: '无需处理',
   };
   const PLAN_BLOCK_KIND_LABELS = {
     focus: '专注',
@@ -2282,15 +2282,15 @@
     const due = candidate => candidate && candidate <= date;
     const open = (items || []).filter(item => !['done', 'cancelled'].includes(item.status));
     const visible = item => !query || [item.title, item.project, item.waiting_on].some(value => text(value).toLowerCase().includes(query));
-    const mine = open.filter(item => item.status !== 'waiting' && visible(item) &&
+    const mine = open.filter(item => itemStatusFilter(item) === 'open' && visible(item) &&
       (due(item.scheduled_for) || due(item.due_date) || timed.has(item.id)));
-    const waiting = open.filter(item => item.status === 'waiting' && due(item.follow_up_date) && visible(item));
+    const waiting = open.filter(item => itemStatusFilter(item) === 'waiting' && due(item.follow_up_date) && visible(item));
     const row = item => {
       const when = [];
       if (item.scheduled_for) when.push('计划处理 ' + item.scheduled_for);
       if (item.due_date) when.push('截止 ' + item.due_date);
       if (item.follow_up_date) when.push('跟进 ' + item.follow_up_date);
-      const meta = [item.project, item.waiting_on && '等 ' + item.waiting_on, ...when, timed.has(item.id) ? '已安排时段' : ''].filter(Boolean);
+      const meta = [item.project, item.waiting_for, ...when, timed.has(item.id) ? '已安排时段' : ''].filter(Boolean);
       return '<button class="todo-row" type="button" data-today-item="' + escapeHTML(item.id) +
         '"><span class="todo-row-text"><strong>' + escapeHTML(item.title) + '</strong><small>' +
         escapeHTML(meta.join(' · ')) + '</small></span><span class="today-status">' +
@@ -2929,7 +2929,7 @@
 
   function itemStatusFilter(item) {
     if (['done', 'cancelled'].includes(item.status)) return 'closed';
-    return item.status === 'waiting' ? 'waiting' : 'open';
+    return ['waiting', 'blocked'].includes(item.status) ? 'waiting' : 'open';
   }
 
   function itemMatchesSearch(item, query) {
@@ -2961,9 +2961,9 @@
     list.innerHTML = items.length
       ? items.map(item => {
           const priority = item.priority || 'P2';
-          const waiting = item.status === 'waiting';
+          const waiting = itemStatusFilter(item) === 'waiting';
           const date = waiting ? item.follow_up_date && '跟进 ' + item.follow_up_date : item.due_date && '截止 ' + item.due_date;
-          const meta = [item.project, waiting && '等 ' + item.waiting_on,
+          const meta = [item.project, waiting && item.waiting_for,
             item.scheduled_for && '计划处理 ' + item.scheduled_for, date].filter(Boolean).join(' · ');
           return '<button class="todo-row" type="button" data-plan-item-details="' + escapeHTML(item.id) +
             '" aria-controls="feedback-panel" aria-current="' + String(feedback.selectedItem() === item.id) + '">' +
@@ -2972,7 +2972,7 @@
             '</span><span class="priority-pill p-' + escapeHTML(priority) + '">' + escapeHTML(priority) + '</span></button>';
         }).join('')
       : '<p class="todo-empty">' + (state.planLoading ? '正在读取工作项…' : query ? '没有匹配的工作项' :
-        filter === 'waiting' ? '暂无等待他人的工作项' : filter === 'closed' ? '暂无已结束的工作项' : '暂无工作项') + '</p>';
+        filter === 'waiting' ? '暂无受阻的工作项' : filter === 'closed' ? '暂无已结束的工作项' : '暂无工作项') + '</p>';
     list.scrollTop = previousScroll;
   }
 
@@ -3030,10 +3030,9 @@
   }
 
   function syncItemWaitingFields() {
-    const waiting = el('i-status').value === 'waiting';
+    const waiting = el('i-status').value === 'blocked';
     el('i-waiting').hidden = !waiting;
     el('i-waiting').disabled = !waiting;
-    el('i-waiting-on').required = waiting;
     el('i-waiting-for').required = waiting;
   }
 
@@ -3050,10 +3049,11 @@
     el('i-title').value = item ? text(item.title) : '';
     el('i-feature').value = item ? text(item.feature) : '';
     el('i-priority').value = item ? text(item.priority, 'P2') : 'P2';
-    el('i-status').value = text(item?.status, 'todo');
+    el('i-status').value = item?.status === 'waiting' ? 'blocked' : text(item?.status, 'todo');
     el('i-waiting-on').value = text(item?.waiting_on);
     el('i-waiting-for').value = text(item?.waiting_for);
     el('i-follow-up-date').value = text(item?.follow_up_date);
+    el('i-resume-condition').value = text(item?.resume_condition);
     syncItemWaitingFields();
     el('i-estimate').value = item ? Number(item.estimate_minutes) || 0 : 60;
     el('i-remaining').value = item ? Number(item.remaining_minutes) || 0 : 60;
@@ -3094,10 +3094,11 @@
       due_date: el('i-due').value,
       notes: el('i-notes').value,
     };
-    if (payload.status === 'waiting') {
+    if (payload.status === 'blocked') {
       payload.waiting_on = el('i-waiting-on').value;
       payload.waiting_for = el('i-waiting-for').value;
       payload.follow_up_date = el('i-follow-up-date').value;
+      payload.resume_condition = el('i-resume-condition').value;
     }
     try {
       if (state.workItemEditing) {

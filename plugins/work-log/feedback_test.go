@@ -174,6 +174,10 @@ func TestCompleteWorkItemRecordsResultAndKeepsExactBacklinks(t *testing.T) {
 		done.FollowUpDate != "" || done.RemainingMinutes != 0 || done.ScheduledFor != items[0].ScheduledFor {
 		t.Fatalf("completed work item: %+v", done)
 	}
+	if len(done.StatusHistory) != 2 || done.StatusHistory[0].Reason != "资料" ||
+		done.StatusHistory[1].Status != "done" || done.StatusHistory[1].EntryID == "" {
+		t.Fatalf("completion history lost the blocker or log link: %+v", done.StatusHistory)
+	}
 	if _, err := feedbackLog(root, log); err != nil {
 		t.Fatal(err)
 	}

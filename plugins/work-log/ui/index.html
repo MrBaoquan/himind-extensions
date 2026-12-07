@@ -6,7 +6,7 @@
     <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.29.0" />
+    <link rel="stylesheet" href="app.css?v=0.30.0" />
   </head>
   <body>
     <header class="topbar">
@@ -86,7 +86,7 @@
       <div class="todo-command">
         <nav class="seg" aria-label="待办视图">
           <button type="button" class="seg-btn active" data-feedback-tab="items" aria-pressed="true">工作项</button>
-          <button type="button" class="seg-btn" data-feedback-tab="pending" aria-pressed="false">收件箱</button>
+          <button type="button" class="seg-btn" data-feedback-tab="queue" aria-pressed="false">收件箱</button>
         </nav>
         <div class="today-actions">
           <button type="button" class="btn subtle" id="plan-open-schedule">时间安排</button>
@@ -99,7 +99,7 @@
             <div><h2 id="todo-list-title">工作项</h2><span class="meta" id="plan-backlog-count"></span></div>
             <select id="plan-item-filter" aria-label="筛选工作项状态">
               <option value="open">我来做</option>
-              <option value="waiting">等他人</option>
+              <option value="waiting">受阻</option>
               <option value="closed">已结束</option>
               <option value="all">全部</option>
             </select>
@@ -397,17 +397,18 @@
               <option value="P0">P0</option><option value="P1">P1</option><option value="P2" selected>P2</option><option value="P3">P3</option>
             </select></label>
             <label class="field"><span>状态</span><select id="i-status">
-              <option value="todo">待办</option><option value="in_progress">进行中</option><option value="waiting">等待他人</option><option value="blocked">受阻</option><option value="done">已完成</option><option value="cancelled">取消</option>
+              <option value="todo">待开始</option><option value="in_progress">进行中</option><option value="blocked">受阻</option><option value="done">已完成</option><option value="cancelled">无需处理</option>
             </select></label>
             <label class="field"><span>预计耗时（分钟）</span><input id="i-estimate" type="number" min="0" step="15" /></label>
             <label class="field"><span>剩余耗时（分钟）</span><input id="i-remaining" type="number" min="0" step="15" /></label>
             <label class="field"><span>截止日期</span><input id="i-due" type="date" /></label>
             <fieldset class="item-waiting wide" id="i-waiting" hidden>
-              <legend>等待他人</legend>
+              <legend>受阻信息</legend>
               <div class="manual-grid">
-                <label class="field"><span>等谁</span><input id="i-waiting-on" type="text" maxlength="120" /></label>
+                <label class="field"><span>关联人（选填）</span><input id="i-waiting-on" type="text" maxlength="120" /></label>
                 <label class="field"><span>跟进日期（选填）</span><input id="i-follow-up-date" type="date" /></label>
-                <label class="field wide"><span>等什么</span><textarea id="i-waiting-for" rows="2" maxlength="600"></textarea></label>
+                <label class="field wide"><span>受阻原因</span><textarea id="i-waiting-for" rows="2" maxlength="600"></textarea></label>
+                <label class="field wide"><span>恢复条件（选填）</span><input id="i-resume-condition" type="text" maxlength="600" /></label>
               </div>
             </fieldset>
             <label class="field wide"><span>备注</span><textarea id="i-notes" rows="3"></textarea></label>
@@ -446,10 +447,10 @@
       </section>
     </div>
 
-    <script src="dingtalk-picker.js?v=0.29.0"></script>
-    <script src="response-rules.js?v=0.29.0"></script>
-    <script src="live-inbox.js?v=0.29.0"></script>
-    <script src="feedback.js?v=0.29.0"></script>
-    <script src="app.js?v=0.29.0"></script>
+    <script src="dingtalk-picker.js?v=0.30.0"></script>
+    <script src="response-rules.js?v=0.30.0"></script>
+    <script src="live-inbox.js?v=0.30.0"></script>
+    <script src="feedback.js?v=0.30.0"></script>
+    <script src="app.js?v=0.30.0"></script>
   </body>
 </html>

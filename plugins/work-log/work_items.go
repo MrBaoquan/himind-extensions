@@ -40,6 +40,8 @@ type workItem struct {
 	WaitingOn              string                     `json:"waiting_on,omitempty"`
 	WaitingFor             string                     `json:"waiting_for,omitempty"`
 	FollowUpDate           string                     `json:"follow_up_date,omitempty"`
+	ResumeCondition        string                     `json:"resume_condition,omitempty"`
+	StatusHistory          []workItemStatusChange     `json:"status_history,omitempty"`
 	CreatedAt              string                     `json:"created_at"`
 	UpdatedAt              string                     `json:"updated_at"`
 	CompletedAt            string                     `json:"completed_at,omitempty"`
@@ -48,6 +50,44 @@ type workItem struct {
 	FeedbackMissing        []string                   `json:"feedback_missing,omitempty"`
 	FeedbackIDs            []string                   `json:"feedback_ids,omitempty"`
 	FeedbackHandoffs       map[string]feedbackHandoff `json:"feedback_handoffs,omitempty"`
+}
+
+type workItemStatusChange struct {
+	Status          string `json:"status"`
+	PreviousStatus  string `json:"previous_status,omitempty"`
+	At              string `json:"at"`
+	Reason          string `json:"reason,omitempty"`
+	RelatedPerson   string `json:"related_person,omitempty"`
+	ResumeCondition string `json:"resume_condition,omitempty"`
+	FollowUpDate    string `json:"follow_up_date,omitempty"`
+	EntryID         string `json:"entry_id,omitempty"`
+}
+
+func workItemBlocked(status string) bool {
+	return status == "blocked" || status == "waiting"
+}
+
+func recordWorkItemStatus(item *workItem, previous workItem, reason, now string) {
+	change := workItemStatusChange{Status: item.Status, PreviousStatus: previous.Status, At: now, Reason: reason}
+	if workItemBlocked(item.Status) {
+		change.Reason, change.RelatedPerson = item.WaitingFor, item.WaitingOn
+		change.ResumeCondition, change.FollowUpDate = item.ResumeCondition, item.FollowUpDate
+	}
+	history := previous.StatusHistory
+	if item.Status == previous.Status {
+		if !workItemBlocked(item.Status) || (item.WaitingFor == previous.WaitingFor &&
+			item.WaitingOn == previous.WaitingOn && item.ResumeCondition == previous.ResumeCondition &&
+			item.FollowUpDate == previous.FollowUpDate) {
+			return
+		}
+	}
+	if workItemBlocked(previous.Status) && (len(history) == 0 || history[len(history)-1].Status != previous.Status) {
+		history = append(history, workItemStatusChange{
+			Status: previous.Status, At: previous.UpdatedAt, Reason: previous.WaitingFor,
+			RelatedPerson: previous.WaitingOn, ResumeCondition: previous.ResumeCondition, FollowUpDate: previous.FollowUpDate,
+		})
+	}
+	item.StatusHistory = append(history, change)
 }
 
 type workItemsFile struct {
@@ -201,10 +241,11 @@ func normalizeWorkItem(root string, pf *projectsFile, item workItem, now string)
 	if !validWorkItemStatus(item.Status) {
 		return item, errors.New("无效的工作项状态：" + item.Status)
 	}
-	if item.Status == "waiting" {
+	if workItemBlocked(item.Status) {
 		item.WaitingOn = strings.TrimSpace(item.WaitingOn)
 		item.WaitingFor = strings.TrimSpace(item.WaitingFor)
 		item.FollowUpDate = strings.TrimSpace(item.FollowUpDate)
+		item.ResumeCondition = strings.TrimSpace(item.ResumeCondition)
 		if item.WaitingOn == "" || item.WaitingFor == "" {
 			return item, errors.New("请填写等待对象和等待事项")
 		}
@@ -213,6 +254,7 @@ func normalizeWorkItem(root string, pf *projectsFile, item workItem, now string)
 		}
 	} else {
 		item.WaitingOn, item.WaitingFor, item.FollowUpDate = "", "", ""
+		item.ResumeCondition = ""
 	}
 	item.Priority = normalizePriority(item.Priority)
 	if item.EstimateMinutes < 0 {
@@ -379,6 +421,7 @@ func workItemUpsertCap(in input) (any, error) {
 	now := time.Now().Format(time.RFC3339)
 	item := *in.WorkItem
 	item.SVNDiagnosis = ""
+	item.StatusHistory = nil
 	item.FeedbackKind, item.FeedbackPriorityReason, item.FeedbackMissing, item.FeedbackIDs, item.FeedbackHandoffs = "", "", nil, nil, nil
 	existing := -1
 	for i, old := range file.Items {
@@ -419,6 +462,8 @@ func workItemUpsertCap(in input) (any, error) {
 	if created {
 		file.Items = append(file.Items, item)
 	} else {
+		item.StatusHistory = file.Items[existing].StatusHistory
+		recordWorkItemStatus(&item, file.Items[existing], "", now)
 		file.Items[existing] = item
 	}
 	if err := writeWorkItems(root, file); err != nil {
@@ -468,6 +513,7 @@ func workItemUpdateCap(in input) (any, error) {
 	}
 	item := file.Items[at]
 	now := time.Now().Format(time.RFC3339)
+	var statusReason string
 	for key, raw := range in.Patch {
 		switch strings.ToLower(strings.TrimSpace(key)) {
 		case "title":
@@ -511,6 +557,10 @@ func workItemUpdateCap(in input) (any, error) {
 			item.WaitingFor = asText(raw)
 		case "follow_up_date":
 			item.FollowUpDate = asText(raw)
+		case "resume_condition":
+			item.ResumeCondition = asText(raw)
+		case "status_reason":
+			statusReason = strings.TrimSpace(asText(raw))
 		case "feedback_missing":
 			item.FeedbackMissing = trimList(asTextList(raw))
 		default:
@@ -523,6 +573,7 @@ func workItemUpdateCap(in input) (any, error) {
 	}
 	normalized.ID = id
 	normalized.CreatedAt = item.CreatedAt
+	recordWorkItemStatus(&normalized, file.Items[at], statusReason, now)
 	if normalized.Priority != file.Items[at].Priority {
 		normalized.FeedbackPriorityReason = ""
 	}

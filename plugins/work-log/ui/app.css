@@ -3670,6 +3670,44 @@ body.today-active {
   .source-fields { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 
+.im-inbox .message-row[aria-current="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+.im-thread-head h2 { overflow-wrap: anywhere; }
+.im-timeline { padding: 8px 20px 24px; }
+.im-day { display: flex; align-items: center; gap: 12px; color: var(--meta); font-size: 12px; margin: 12px 0; }
+.im-day::before, .im-day::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.im-message { margin-bottom: 16px; max-width: 760px; min-width: 0; scroll-margin-block: 12px; }
+.im-message:last-child { margin-bottom: 0; }
+.im-message-meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
+.im-message-meta strong { font-size: 13px; overflow-wrap: anywhere; }
+.im-bubble {
+  display: table;
+  max-width: min(100%, 620px);
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 2px 8px 8px;
+  padding: 8px 12px;
+}
+.im-message[data-inbox-target] .im-bubble { border-color: var(--accent); }
+.im-message-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; }
+.im-message-actions > .btn { min-height: 32px; }
+.im-sent { max-width: min(100%, 560px); margin: 8px 0 0 auto; padding: 8px 12px; background: var(--accent-soft); border-radius: 8px; }
+.message-composer { margin-top: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.message-composer .feedback-pane-head > h3 { margin-inline-end: auto; }
+.merge-messages { margin-bottom: 10px; }
+.merge-messages summary { cursor: pointer; }
+.merge-messages label { display: block; padding-block: 4px; }
+.item-source-time { margin-top: 2px; }
+.item-timeline ol { list-style: none; padding: 0; margin: 6px 0 0; }
+.item-timeline li { display: grid; grid-template-columns: minmax(116px, auto) minmax(0, 1fr); gap: 4px 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.item-timeline li:first-child { border-top: 0; }
+.item-timeline li p { margin: 2px 0; }
+
+@media (max-width: 640px) {
+  .im-timeline { padding-inline: 12px; }
+  .item-timeline li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
 .todo-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

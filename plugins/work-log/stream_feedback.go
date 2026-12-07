@@ -113,7 +113,6 @@ func stageStreamFeedback(root string, material *streamFeedbackMaterial) (any, er
 			message.OrganizationID, message.AccountID = "", ""
 			message.ConversationID, message.MessageID = "", ""
 			message.Title = "私聊摘录"
-			message.OccurredAt = ""
 		}
 		if file.Feedback.Messages == nil {
 			file.Feedback.Messages = map[string]productfeedback.Message{}

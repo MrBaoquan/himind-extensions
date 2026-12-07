@@ -3,11 +3,13 @@
 
   window.buildWorkLogLiveInbox = ({
     invoke, esc, action, projects, picker, sourceName, sourceFor, feedbackFor = () => null,
-    storedMessages = () => [], message, messageRow, messageTime,
+    storedMessages = () => [], messageRow, messageTime, renderComposer = () => '',
   }) => {
     const call = (operation, fields = {}) => invoke('host.channel.stream.v1', { operation, ...fields });
     const state = { subscriptions: [], inbox: [], failedInboxCount: 0, id: '', message: '', previous: null, config: false, draft: null, rules: [], ruleForm: false, receipt: null, accountSettings: false, accountMentionsSupported: false, accountDirectSupported: false, configKind: '' };
     let inboxLoaded = false;
+    let inboxRead;
+    let conversationID = '';
     let receiptRequest = 0;
     const connector = 'com.himind.dingtalk-inbox';
     const venueUploadWorkflow = 'com.himind.workflow.wx-venue-upload';
@@ -37,7 +39,10 @@
       const source = await call('read_message', { id: subscription_id, request_id });
       state.id = subscription_id;
       state.message = request_id;
-      state.previous = { ...source.message, kind: source.kind, subscription_id };
+      conversationID = '';
+      const scope = state.subscriptions.find(row => row.id === subscription_id)?.scopes[0];
+      state.previous = { ...source.message, kind: source.kind, subscription_id,
+        account_id: scope?.account_id, organization_id: scope?.organization_id };
       state.config = false;
       state.accountSettings = false;
       state.ruleForm = false;
@@ -81,12 +86,14 @@
       for (const row of storedMessages()) {
         if (linked.has(row.id)) continue;
         merged.push({ request_id: 'stored:' + row.id, kind: row.private_material ? 'direct' : 'group',
+          organization_id: row.organization_id, account_id: row.account_id, conversation_id: row.conversation_id, sender_id: row.sender_id,
           feedback: row, text: row.text || '', sender: row.sender, occurred_at_ms: Date.parse(row.occurred_at) || 0 });
       }
       return merged.sort((a, b) => (b.occurred_at_ms || b.received_at * 1000 || 0) - (a.occurred_at_ms || a.received_at * 1000 || 0));
     }
     const titleFor = row => row.feedback?.title || (row.text || '').split('\n')[0].slice(0, 60) || '无文本消息';
-    const sourceForRow = row => row.kind === 'direct' ? '钉钉私聊' :
+    const sourceForRow = row => row.kind === 'direct' ?
+      (row.sender || row.feedback?.sender || (row.sender_id && picker.label('person', row.account_id, row.sender_id, '')) || '钉钉私聊') :
       (row.feedback?.conversation || groupName(row.feedback?.conversation_id || row.conversation_id, row.account_id));
     const workStatus = feedback => {
       const result = [];
@@ -96,8 +103,90 @@
       if (feedback && window.workLogInboxNeedsReply?.(feedback)) result.push('待审阅回复');
       return result.length ? result : [feedback ? '已整理' : '已接收'];
     };
-    const visibleRecords = matches => records().filter(row =>
-      matches(titleFor(row), row.text, row.sender, kinds[row.kind], sourceForRow(row), ...workStatus(row.feedback)));
+    const recordMatches = (row, matches) =>
+      matches(titleFor(row), row.text, row.sender, kinds[row.kind], sourceForRow(row), ...workStatus(row.feedback));
+    const threadKey = row => JSON.stringify([row.organization_id || '', row.account_id || '', row.kind,
+      row.conversation_id || (row.kind === 'direct' && row.sender_id) || row.request_id]);
+    const rowTime = row => row.occurred_at_ms || row.received_at * 1000 || 0;
+    const needsAction = row => row.feedback &&
+      (window.workLogInboxNeedsReview(row.feedback) || window.workLogInboxNeedsReply(row.feedback));
+
+    function renderConversation(matches, queue, filter) {
+      const groups = new Map();
+      for (const row of records()) {
+        const id = threadKey(row);
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(row);
+      }
+      const actionable = row => filter === 'pending' ? row.feedback && window.workLogInboxNeedsReview(row.feedback) :
+        filter === 'replies' ? row.feedback && window.workLogInboxNeedsReply(row.feedback) : needsAction(row);
+      const threads = [...groups].filter(([, rows]) => rows.some(row => recordMatches(row, matches)) &&
+        (!queue || rows.some(actionable)));
+      const selected = threads.find(([id]) => id === conversationID) ||
+        threads.find(([, rows]) => rows.some(row => row.request_id === state.message)) || threads[0];
+      const activeRows = selected?.[1] || [];
+      const latest = activeRows[0];
+      const target = activeRows.find(row => row.request_id === state.message) ||
+        activeRows.find(row => (!queue || actionable(row)) && recordMatches(row, matches)) ||
+        (queue ? activeRows.find(actionable) : latest);
+      const unavailable = state.failedInboxCount ? '<p class="todo-empty">部分接收范围读取失败，请刷新重试。</p>' : '';
+      const list = threads.length ? '<ul class="support-questions">' + threads.map(([id, rows]) => {
+        const recent = rows[0];
+        const count = rows.filter(needsAction).length;
+        return '<li><button type="button" class="support-question message-row" data-feedback-action="inbox-conversation" data-value="' +
+          esc(id) + '" aria-current="' + String(id === selected[0]) + '">' +
+          messageRow(sourceForRow(recent), recent.kind === 'direct' ? '私聊' : '群聊',
+            messageTime(rowTime(recent)), titleFor(recent), count ? [count + ' 待处理'] : []) +
+          '</button></li>';
+      }).join('') + '</ul>' : '<p class="todo-empty">' +
+        (queue ? '没有待处理的会话。' : inboxLoaded ? '没有符合条件的消息。' : '正在读取消息记录…') + '</p>';
+      const timeline = '<div class="todo-scroll im-timeline" aria-label="消息时间线">' +
+        (latest ? renderMessages(activeRows, target) : '<p class="todo-empty">选择一个会话查看消息。</p>') + '</div>';
+      return '<div class="feedback-split im-inbox"><section class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>会话</h2></header>' +
+        '<div class="todo-scroll message-list-pane">' + unavailable + list + '</div></section><section class="feedback-pane">' +
+        '<header class="feedback-pane-head im-thread-head"><h2>' + esc(latest ? sourceForRow(latest) : '消息时间线') + '</h2>' +
+        (latest ? '<span class="meta">' + (latest.kind === 'direct' ? '私聊' : '群内 @我 · 已接收消息') + '</span>' : '') +
+        '</header>' + timeline + '</section></div>';
+    }
+
+    function renderMessages(rows, target) {
+      let previousDay;
+      return rows.slice().reverse().map(row => {
+        const time = rowTime(row);
+        const day = time ? new Date(time).toLocaleDateString('sv-SE') : '时间未知';
+        const separator = day !== previousDay ? '<div class="im-day"><span>' + esc(day) + '</span></div>' : '';
+        previousDay = day;
+        const feedback = row.feedback;
+        const subscription = state.subscriptions.find(item => item.id === row.subscription_id);
+        const content = row.subscription_id ? row.text : feedback?.text;
+        const person = row.sender || feedback?.sender || (row.kind === 'direct' ? sourceForRow(row) : '钉钉群消息');
+        const actions = (feedback?.work_item_id ? action('linked-item', '查看工作项', feedback.work_item_id, 'subtle') : '') +
+          (feedback && window.workLogInboxNeedsReview(feedback) ? action('review-pending', '转为待办', feedback.id, 'subtle') : '') +
+          (feedback && window.workLogInboxNeedsReply(feedback) ? action('review-reply', '审阅回复', feedback.id, 'subtle') : '') +
+          (row.kind === 'group' && row.subscription_id && !feedback && !accountMention(subscription) && sourceFor?.(row.conversation_id) ?
+            action('stream-stage', '整理这条消息', row.request_id, 'subtle') : '') +
+          (row.kind === 'group' && row.subscription_id ? action('live-message', '执行回执', row.request_id, 'subtle') : '') +
+          (feedback?.original_url ? action('original', '打开钉钉原文', feedback.original_url, 'subtle') : '') +
+          (!row.subscription_id && feedback?.stream_origin ? action('stream-source', '查看接收原文', feedback.id, 'subtle') : '');
+        const privateForm = row.kind === 'direct' && row.subscription_id && !feedback?.work_item_id ?
+          '<details class="message-private"><summary>提取到待办</summary><form class="feedback-form" data-feedback-form="private-material">' +
+          '<label class="field feedback-wide"><span>仅复制项目所需的原文摘录</span><textarea name="excerpt" rows="3" maxlength="600" required></textarea></label>' +
+          '<input type="hidden" name="request_id" value="' + esc(row.request_id) + '">' +
+          '<button class="btn" type="submit">用这段摘录创建待办草稿</button></form></details>' : '';
+        const reply = feedback?.reply?.state === 'sent' && feedback.reply.text ?
+          '<div class="im-sent"><span class="meta">已发送的引用回复</span><p class="feedback-text">' + esc(feedback.reply.text) + '</p></div>' :
+          (feedback?.reply_excerpt && feedback.reply_state === 'quoted_reply' ?
+            '<blockquote class="message-quote">' + esc(feedback.reply_excerpt) + '</blockquote>' : '');
+        return separator + '<article class="im-message" data-thread-message="' + esc(row.request_id) + '"' +
+          (target === row ? ' data-inbox-target' : '') + '><div class="im-message-meta"><strong>' + esc(person) +
+          '</strong><span class="meta">' + esc(time ? messageTime(time) : '') + '</span></div>' +
+          '<p class="im-bubble feedback-text">' + esc(content || (feedback?.private_material ? '私聊原文保存在会话中。' : '无文本消息')) + '</p>' +
+          '<div class="im-message-actions"><span class="message-row-states">' + workStatus(feedback).map(label => '<span>' + esc(label) + '</span>').join('') +
+          '</span>' + actions + '</div>' + privateForm + reply +
+          (state.message === row.request_id && row.kind === 'group' && row.subscription_id ?
+            '<section data-live-receipt>' + renderRuns(row) + '</section>' : '') + renderComposer(feedback) + '</article>';
+      }).join('');
+    }
     const response = window.buildWorkLogResponseRules?.({ invoke, esc, action, routeOptions: () =>
       (current()?.scopes || []).flatMap(scope => scope.routes.map((route, index) => {
         const conversation = scope.kind === 'group' ? groupName(route.conversation_id, scope.account_id) :
@@ -129,7 +218,13 @@
       }
     }
 
-    async function refresh({ settings = false } = {}) {
+    function refresh({ settings = false } = {}) {
+      if (settings) return readSubscriptions(true);
+      inboxRead ??= readSubscriptions(false).finally(() => { inboxRead = null; });
+      return inboxRead;
+    }
+
+    async function readSubscriptions(settings) {
       const response = await call('list');
       state.accountMentionsSupported = response.account_mentions_supported === true;
       state.accountDirectSupported = response.account_direct_supported === true;
@@ -154,8 +249,20 @@
 
     function selectMessage(value) {
       state.message = value;
-      state.previous = null;
       return readRuns();
+    }
+
+    function selectConversation(id) {
+      conversationID = id;
+      state.message = '';
+    }
+
+    function focusFeedback(id) {
+      const row = records().find(row => row.feedback?.id === id);
+      if (row) {
+        conversationID = threadKey(row);
+        state.message = row.request_id;
+      }
     }
 
     async function configure(form) {
@@ -427,48 +534,15 @@
         action('live-private-config', '设置指定私聊') + '</section></div>';
     }
 
-    function render({ settings = false, matches = () => true } = {}) {
+    function render({ settings = false, matches = () => true, queue = false, filter = '' } = {}) {
+      if (!settings) return renderConversation(matches, queue, filter);
       const connection = current();
-      const messages = settings ? rows() : visibleRecords(matches);
-      const selected = selectedMessage(messages);
-      const selectedConnection = state.subscriptions.find(row => row.id === selected?.subscription_id);
-      const organized = selected?.feedback;
+      const selected = selectedMessage(rows());
       const command = !accountWide(connection) && (connection?.enabled ? action('live-disable', '撤销接收') :
         connection?.approval === 'approved' ? action('live-enable', '启用接收', '', 'primary') : '');
-      const inbox = messages.length ? '<ul class="support-questions">' + messages.map(row =>
-        '<li><button type="button" class="support-question message-row" data-feedback-action="live-message" data-value="' +
-        esc(row.request_id) + '" aria-pressed="' + String(row === selected) + '">' +
-        messageRow(titleFor(row), [sourceForRow(row), row.sender].filter(Boolean).join(' · '),
-          messageTime(row.occurred_at_ms || row.feedback?.occurred_at), row.text, workStatus(row.feedback)) +
-        '</button></li>').join('') + '</ul>' : '<p class="todo-empty">' +
-        (inboxLoaded ? '没有符合条件的消息。' : '正在读取消息记录…') + '</p>';
-      const details = '<header class="feedback-pane-head"><h2>消息详情</h2>' +
-        (organized?.work_item_id ? action('linked-item', '查看工作项', organized.work_item_id) : '') +
-        (organized && window.workLogInboxNeedsReply?.(organized) ? action('review-reply', '审阅回复', organized.id, 'primary') : '') +
-        (organized && window.workLogInboxNeedsReview?.(organized) ? action('review-pending', '转为待办', organized.id, organized.mode === 'support' ? '' : 'primary') : '') +
-        (selected?.kind === 'group' && selected.subscription_id && !organized && !accountMention(selectedConnection) ? action('stream-stage', '整理这条消息', selected.request_id, 'primary') : '') +
-        '</header><div class="todo-scroll feedback-pane-body">' +
-        (selected ? '<h3 class="message-detail-title">' + esc(titleFor(selected)) + '</h3><p class="message-row-states">' +
-          workStatus(organized).map(label => '<span>' + esc(label) + '</span>').join('') + '</p>' +
-          (selected.subscription_id ? message({ ...organized, ...selected, conversation: sourceForRow(selected),
-            private_material: selected.kind === 'direct', stream_origin: null, occurred_at: selected.occurred_at_ms || organized?.occurred_at,
-            text: selected.text || organized?.text }, true, true) : message(organized, true)) +
-          (organized?.reply?.state === 'sent' && organized.reply.text ? '<section class="message-quote"><h3>已发送的回复</h3><p class="feedback-text">' + esc(organized.reply.text) + '</p></section>' : '') +
-          (selected.kind === 'group' && selected.subscription_id ? '<section data-live-receipt>' + renderRuns(selected) + '</section>' : '') +
-          (selected.kind === 'direct' && selected.subscription_id ? '<details class="message-private"><summary>提取到待办</summary>' +
-            '<form class="feedback-form" data-feedback-form="private-material"><label class="field feedback-wide">' +
-            '<span>仅复制项目所需的原文摘录</span><textarea name="excerpt" rows="3" maxlength="600" required></textarea></label>' +
-            '<input type="hidden" name="request_id" value="' + esc(selected.request_id) + '">' +
-            '<button class="btn" type="submit">用这段摘录创建待办草稿</button></form></details>' : '') : '') + '</div>';
       const accounts = state.subscriptions.length > 1 ? '<ul class="feedback-list">' + state.subscriptions.map(row =>
         '<li>' + action('live-account', esc(picker.label('account', row.scopes[0].account_id, row.scopes[0].account_id,
           '钉钉账号')) + (accountMention(row) ? ' · 群 @' : accountDirect(row) ? ' · 全部私聊' : ' · 指定会话'), row.id) + '</li>').join('') + '</ul>' : '';
-      if (!settings) {
-        const failed = state.failedInboxCount ? '<p class="meta">有 ' + state.failedInboxCount + ' 个接收范围读取失败，请刷新重试。</p>' : '';
-        return '<div class="feedback-split"><section class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>消息记录</h2></header>' +
-          '<div class="todo-scroll message-list-pane">' + failed + inbox + '</div></section><section class="feedback-pane">' +
-          details + '</section></div>';
-      }
       return '<div class="feedback-split"><section class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>接收与规则</h2>' +
         action('live-add', '添加接收来源') +
         action('live-account-settings', '账号接收') +
@@ -487,8 +561,8 @@
     }
 
     return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions, senderOptions, response,
-      selectMessage, readRuns, selectedReceipt: matches => {
-        const selected = selectedMessage(visibleRecords(matches));
+      selectMessage, selectConversation, focusFeedback, selectedReceipt: id => {
+        const selected = records().find(row => row.request_id === id);
         return selected?.kind === 'group' ? renderRuns(selected) : '';
       } };
   };
