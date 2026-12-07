@@ -2,16 +2,11 @@ package main
 
 import (
 	"errors"
-	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 )
-
-var codexThreadLink = regexp.MustCompile(`^codex://threads/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
-var codexSharedThreadLink = regexp.MustCompile(`^thread://([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})(?:\?hostId=local)?$`)
 
 func resultFile(path string) (string, error) {
 	path = strings.TrimSpace(path)
@@ -51,15 +46,6 @@ func saveWorkItemReferences(in input) (any, error) {
 			continue
 		}
 		switch {
-		case in.ConversationURL != nil:
-			link := strings.TrimSpace(*in.ConversationURL)
-			if match := codexSharedThreadLink.FindStringSubmatch(link); match != nil {
-				link = "codex://threads/" + match[1]
-			}
-			if link != "" && !codexThreadLink.MatchString(link) {
-				return nil, errors.New("请粘贴 Codex 对话链接")
-			}
-			item.ConversationURL = link
 		case in.ResultPath != "":
 			path, err := resultFile(in.ResultPath)
 			if err != nil {
@@ -75,7 +61,7 @@ func saveWorkItemReferences(in input) (any, error) {
 		case in.RemovePath != "":
 			item.ResultPaths = slices.DeleteFunc(item.ResultPaths, func(path string) bool { return path == in.RemovePath })
 		default:
-			return nil, errors.New("请选择要关联的对话或成果")
+			return nil, errors.New("请选择要关联的成果文件")
 		}
 		return *item, writeWorkItems(root, file)
 	}
@@ -97,15 +83,10 @@ func openWorkItemResult(in input) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			target := filepath.ToSlash(path)
-			link := url.URL{Scheme: "file", Path: target}
-			if strings.HasPrefix(target, "//") {
-				link.Host, link.Path, _ = strings.Cut(strings.TrimPrefix(target, "//"), "/")
-				link.Path = "/" + link.Path
-			} else if !strings.HasPrefix(target, "/") {
-				link.Path = "/" + target
+			if err := openResultFile(path); err != nil {
+				return nil, err
 			}
-			return openLink(input{URL: link.String()})
+			return map[string]any{"opened": true}, nil
 		}
 	}
 	return nil, errors.New("此文件未关联到当前工作项")

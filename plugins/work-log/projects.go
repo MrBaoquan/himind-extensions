@@ -95,10 +95,6 @@ func projectListCap(in input) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	includeStats := true
-	if in.IncludeStats != nil {
-		includeStats = *in.IncludeStats
-	}
 	statusFilter := strings.TrimSpace(in.Status)
 
 	recentDays := recentDaysFor(in)
@@ -117,15 +113,6 @@ func projectListCap(in input) (any, error) {
 		work := projectWorkFor(p, stat, now, recentDays)
 		item := projectBoardItem(p, work, stat, now, recentDays)
 		item["aliases"] = nonNilStrings(p.Aliases)
-		if !includeStats {
-			for _, key := range []string{
-				"entry_count", "active_days", "first_date", "last_date", "last_title",
-				"minutes_7d", "minutes_30d", "days_since_activity", "stale", "overdue",
-				"plan_completion", "has_plan",
-			} {
-				delete(item, key)
-			}
-		}
 		out = append(out, item)
 	}
 	sort.SliceStable(out, func(i, j int) bool {

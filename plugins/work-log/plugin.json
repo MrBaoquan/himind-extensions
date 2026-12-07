@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "转待办时可搜索或新建项目，工作项可关联已有 Codex 对话和交付文件。",
-  "version": "0.32.0",
+  "release_notes": "转待办时可搜索或新建项目，工作项可在 HiMind 对话中处理并关联成果文件。",
+  "version": "0.32.2",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -1754,19 +1754,18 @@
     },
     {
       "id": "work-log.item.references",
-      "description": "把用户选定的对话和成果关联到原工作项",
+      "description": "把用户选定的成果文件关联到原工作项",
       "availability": "local",
       "risk_level": "local_write",
       "input_schema": {
         "type": "object",
         "properties": {
           "work_item_id": {"type": "string"},
-          "conversation_url": {"type": "string", "maxLength": 180},
           "result_path": {"type": "string", "maxLength": 4096},
           "remove_path": {"type": "string", "maxLength": 4096}
         },
         "required": ["work_item_id"],
-        "oneOf": [{"required": ["conversation_url"]}, {"required": ["result_path"]}, {"required": ["remove_path"]}],
+        "oneOf": [{"required": ["result_path"]}, {"required": ["remove_path"]}],
         "additionalProperties": false
       }
     },

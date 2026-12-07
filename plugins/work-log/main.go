@@ -81,10 +81,9 @@ type input struct {
 	// URL 用于 work-log.link.open。
 	URL string `json:"url"`
 	// Path 用于 work-log.link.reveal：在系统文件管理器中定位一个目录或文件。
-	Path            string  `json:"path"`
-	ConversationURL *string `json:"conversation_url"`
-	ResultPath      string  `json:"result_path"`
-	RemovePath      string  `json:"remove_path"`
+	Path       string `json:"path"`
+	ResultPath string `json:"result_path"`
+	RemovePath string `json:"remove_path"`
 	// WorkflowContext 是工作流注入的上下文：上游步骤输出在 workflow_context.steps 里。
 	// 具体步骤 id 由工作流在 step.input 里声明，插件不猜工作流结构。
 	WorkflowContext map[string]any `json:"workflow_context"`

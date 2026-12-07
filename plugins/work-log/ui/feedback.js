@@ -367,10 +367,9 @@
         (item.status === 'in_progress' ? action('record-result', '记录进展', item.id, 'primary') +
           action('complete-item', '完成工作', item.id) : '') +
         '</div><div class="todo-work-actions" role="group" aria-label="工作项操作">' +
-        action('conversation', item.conversation_url || handoffs.conversation ? '继续对话' : '在对话中处理', item.id) +
+        action('conversation', handoffs.conversation ? '继续对话' : '在对话中处理', item.id) +
         '<details class="todo-work-more"><summary class="btn subtle" aria-label="更多工作项操作">更多</summary><div class="todo-work-menu">' +
         action('edit', '编辑工作项', item.id) +
-        action('choose-conversation', '对话关联', item.id) +
         action('add-work-result', '关联成果', item.id) +
         (item.status !== 'in_progress' ? action('record-result', closed ? '补记进展' : '记录进展', item.id) +
           (!closed ? action('complete-item', '完成工作', item.id) : '') : '') +
@@ -703,28 +702,16 @@
       if (current()) state.mission = mission;
     }
 
-    function showWorkItemForm(item, kind) {
+    function showResultForm(item) {
       const container = panel.querySelector('[data-feedback-handoff]');
-      const conversation = kind === 'associate';
-      container.innerHTML = '<section class="todo-handoff"><h3>' + (conversation ? '在对话中处理' : '关联成果文件') +
-        '</h3><form class="feedback-form" data-feedback-form="' + kind + '">' +
+      container.innerHTML = '<section class="todo-handoff"><h3>关联成果文件</h3>' +
+        '<form class="feedback-form" data-feedback-form="deliverable">' +
         '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '">' +
-        (conversation
-          ? '<label class="field feedback-wide"><span>已有 Codex 对话链接</span><input name="conversation_url" placeholder="粘贴 Codex 的对话链接" value="' + esc(item.conversation_url || '') + '"></label>' +
-            '<button class="btn" type="submit">' + (item.conversation_url ? '保存关联' : '关联并打开') + '</button>' +
-            action('copy-work-brief', '复制任务说明', item.id) +
-            action('project-conversation', item.feedback_handoffs?.conversation ? '打开项目对话' : '新建项目对话', item.id)
-          : '<label class="field feedback-wide"><span>成果文件路径</span><input name="result_path" required placeholder="粘贴 Word、视频等成果的完整路径"></label>' +
-            '<button class="btn primary" type="submit">关联文件</button>') +
+        '<label class="field feedback-wide"><span>成果文件路径</span><input name="result_path" required placeholder="粘贴 Word、视频等成果的完整路径"></label>' +
+        '<button class="btn primary" type="submit">关联文件</button>' +
         action('cancel-handoff', '取消', item.id) + '</form></section>';
       container.scrollIntoView({ block: 'nearest' });
       container.querySelector('input:not([type=hidden])').focus({preventScroll: true});
-    }
-
-    function openRelatedConversation(item) {
-      if (item.conversation_url) return invoke('work-log.link.open', {url: item.conversation_url});
-      if (item.feedback_handoffs?.conversation) return handoff(item, 'conversation');
-      showWorkItemForm(item, 'associate');
     }
 
     async function handoff(item, route, values = {}) {
@@ -735,13 +722,13 @@
         await read(true);
         if (route === 'mission') await readMission(item.id);
         render();
-        status(result.mission_id ? '已打开关联的 Mission。' : result.session_id ? '已打开关联的项目对话。' : '请在 Agent 主对话中审阅草稿。');
+        status(result.mission_id ? '已打开关联的 Mission。' : result.session_id ? '已打开 HiMind 对话。' : '请在 HiMind 对话中审阅草稿。');
         return;
       }
       const container = panel.querySelector('[data-feedback-handoff]');
       if (!container) return;
       await readProjects(true);
-      container.innerHTML = '<section class="todo-handoff"><h3>' + (route === 'mission' ? '创建 Mission 草稿' : '在项目对话中处理') +
+      container.innerHTML = '<section class="todo-handoff"><h3>' + (route === 'mission' ? '创建 Mission 草稿' : '在 HiMind 对话中处理') +
         '</h3><form class="feedback-form" data-feedback-form="handoff"><input type="hidden" name="work_item_id" value="' +
         esc(item.id) + '"><input type="hidden" name="route" value="' + esc(route) + '">' +
         projectPicker.markup(values.project_id || item.project_id, '选择项目', item.project) +
@@ -957,19 +944,7 @@
       });
       const item = workItem(value);
       if (name === 'edit' && item) return editItem(item);
-      if (name === 'conversation' && item) return void run(() => openRelatedConversation(item));
-      if (name === 'choose-conversation' && item) return showWorkItemForm(item, 'associate');
-      if (name === 'add-work-result' && item) return showWorkItemForm(item, 'deliverable');
-      if (name === 'project-conversation' && item) return void run(() => handoff(item, 'conversation'));
-      if (name === 'copy-work-brief' && item) return void run(async () => {
-        const refs = (state.data?.feedback || []).filter(row => row.work_item_id === item.id && !row.private_material);
-        const links = refs.map(row => row.original_url).filter(Boolean);
-        await navigator.clipboard.writeText([
-          '请协助处理「' + item.title + '」。', item.notes,
-          ...links,
-        ].filter(Boolean).join('\n\n'));
-        status('任务说明已复制。');
-      });
+      if (name === 'add-work-result' && item) return showResultForm(item);
       if (name === 'open-work-result') return void run(() => invoke('work-log.item.result.open', {work_item_id: state.item, result_path: value}));
       if (name === 'remove-work-result') return void run(async () => {
         await invoke('work-log.item.references', {work_item_id: state.item, remove_path: value});
@@ -1034,7 +1009,7 @@
       if (name === 'original' && /^https:\/\//i.test(value)) {
         return void run(() => invoke('work-log.link.open', { url: value }));
       }
-      if (item && name === 'mission') return void run(() => handoff(item, name));
+      if (item && ['conversation', 'mission'].includes(name)) return void run(() => handoff(item, name));
     });
     document.addEventListener('click', event => {
       const menu = panel.querySelector('.todo-work-more[open]');
@@ -1059,19 +1034,14 @@
       const data = new FormData(form);
       const fields = Object.fromEntries(data);
       switch (form.dataset.feedbackForm) {
-        case 'associate':
-        case 'deliverable': {
-          const association = form.dataset.feedbackForm === 'associate';
-          const item = workItem(fields.work_item_id);
+        case 'deliverable':
           void run(async () => {
-            const saved = await invoke('work-log.item.references', fields);
+            await invoke('work-log.item.references', fields);
             await readItems(true, true);
             render();
-            if (association && !item?.conversation_url && saved.conversation_url) await openRelatedConversation(saved);
-            status(association ? '对话关联已保存。' : '成果已关联到工作项。');
+            status('成果已关联到工作项。');
           });
           break;
-        }
         case 'live-response':
           void run(async () => {
             const message = await live.response.submit(data, event.submitter?.dataset.responseAction);
