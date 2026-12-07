@@ -6,7 +6,7 @@
     <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.30.0" />
+    <link rel="stylesheet" href="app.css?v=0.30.1" />
   </head>
   <body>
     <header class="topbar">
@@ -104,6 +104,15 @@
               <option value="all">全部</option>
             </select>
           </header>
+          <div class="work-item-sort">
+            <label for="plan-item-sort">排序</label>
+            <select id="plan-item-sort" aria-label="工作项排序">
+              <option value="source-desc">来源时间 · 最新</option>
+              <option value="source-asc">来源时间 · 最早</option>
+              <option value="updated">最近更新</option>
+              <option value="due">截止日期</option>
+            </select>
+          </div>
           <div id="plan-backlog-list" class="todo-scroll" aria-label="工作项列表"></div>
         </aside>
         <section id="feedback-panel" class="feedback-panel todo-panel" aria-label="工作项详情"></section>
@@ -447,10 +456,10 @@
       </section>
     </div>
 
-    <script src="dingtalk-picker.js?v=0.30.0"></script>
-    <script src="response-rules.js?v=0.30.0"></script>
-    <script src="live-inbox.js?v=0.30.0"></script>
-    <script src="feedback.js?v=0.30.0"></script>
-    <script src="app.js?v=0.30.0"></script>
+    <script src="dingtalk-picker.js?v=0.30.1"></script>
+    <script src="response-rules.js?v=0.30.1"></script>
+    <script src="live-inbox.js?v=0.30.1"></script>
+    <script src="feedback.js?v=0.30.1"></script>
+    <script src="app.js?v=0.30.1"></script>
   </body>
 </html>

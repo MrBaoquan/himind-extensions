@@ -9,7 +9,7 @@
 
   window.mountWorkLogFeedback = ({
     invoke, escapeHTML: esc, today, editItem, scheduleItem, openLog,
-    refreshPlan, itemSearch, revealWorkItem, readItems, cachedItems, showSchedule,
+    refreshPlan, itemSearch, revealWorkItem, readItems, cachedItems, showSchedule, onFeedbackRead,
   }) => {
     const panel = document.getElementById('feedback-panel');
     const nav = [...document.querySelectorAll('[data-feedback-tab]')];
@@ -33,7 +33,7 @@
       sourceFor: id => state.data?.sources?.[id],
       feedbackFor: requestId => state.data?.feedback?.find(row => row.stream_origin?.request_id === requestId),
       storedMessages: () => state.data?.feedback || [], renderComposer,
-      messageRow: (...args) => messageRow(...args), messageTime: value => messageTime(value) });
+      messageTime: value => messageTime(value) });
     const kinds = { follow_up: '项目跟进', bug: 'Bug', requirement: '需求' };
     const statuses = { todo: '待开始', in_progress: '进行中', waiting: '受阻', blocked: '受阻', done: '已完成', cancelled: '无需处理' };
     const missionStatuses = {
@@ -110,6 +110,7 @@
       const request = call('list').then(data => {
         if (feedbackRead !== request) return feedbackRead || state.data;
         state.data = data;
+        onFeedbackRead?.();
         return data;
       }).finally(() => {
         if (feedbackRead === request) feedbackRead = null;
@@ -816,6 +817,14 @@
         panel.querySelector('[data-feedback-action="inbox-conversation"][aria-current="true"]')?.focus({ preventScroll: true });
         return;
       }
+      if (name === 'inbox-message') {
+        state.composer = '';
+        live.focusMessage(value);
+        render();
+        [...panel.querySelectorAll('[data-feedback-action="inbox-message"]')]
+          .find(row => row.dataset.value === value)?.focus({ preventScroll: true });
+        return;
+      }
       if (name === 'close-composer') {
         const article = button.closest('[data-thread-message]')?.dataset.threadMessage;
         const mode = state.composer;
@@ -1088,7 +1097,9 @@
           break;
       }
     });
-    return { load, readFeedback, selectedItem: () => state.item, filterInbox: query => {
+    return { load, readFeedback, selectedItem: () => state.item,
+      sourceTime: id => sourceTimes((state.data?.feedback || []).filter(row => row.work_item_id === id))[0]?.occurred_at,
+      filterInbox: query => {
       if (!inboxTabs.includes(state.tab)) return;
       state.inboxQuery = query;
       state.proposal = null;

@@ -2282,9 +2282,9 @@
     const due = candidate => candidate && candidate <= date;
     const open = (items || []).filter(item => !['done', 'cancelled'].includes(item.status));
     const visible = item => !query || [item.title, item.project, item.waiting_on].some(value => text(value).toLowerCase().includes(query));
-    const mine = open.filter(item => itemStatusFilter(item) === 'open' && visible(item) &&
-      (due(item.scheduled_for) || due(item.due_date) || timed.has(item.id)));
-    const waiting = open.filter(item => itemStatusFilter(item) === 'waiting' && due(item.follow_up_date) && visible(item));
+    const mine = sortWorkItems(open.filter(item => itemStatusFilter(item) === 'open' && visible(item) &&
+      (due(item.scheduled_for) || due(item.due_date) || timed.has(item.id))), 'source-desc');
+    const waiting = sortWorkItems(open.filter(item => itemStatusFilter(item) === 'waiting' && due(item.follow_up_date) && visible(item)), 'source-desc');
     const row = item => {
       const when = [];
       if (item.scheduled_for) when.push('计划处理 ' + item.scheduled_for);
@@ -2293,7 +2293,7 @@
       const meta = [item.project, item.waiting_for, ...when, timed.has(item.id) ? '已安排时段' : ''].filter(Boolean);
       return '<button class="todo-row" type="button" data-today-item="' + escapeHTML(item.id) +
         '"><span class="todo-row-text"><strong>' + escapeHTML(item.title) + '</strong><small>' +
-        escapeHTML(meta.join(' · ')) + '</small></span><span class="today-status">' +
+        escapeHTML(meta.join(' · ')) + '</small>' + itemTimeMarkup(item) + '</span><span class="today-status">' +
         escapeHTML(WORK_ITEM_STATUS_LABELS[item.status] || item.status) + '</span></button>';
     };
     itemPanel.innerHTML = items === null ? '<p class="todo-empty">工作项读取失败，请刷新重试。</p>' :
@@ -2937,6 +2937,36 @@
       .some(value => text(value).toLowerCase().includes(query));
   }
 
+  function itemTime(item) {
+    const original = feedback.sourceTime(item.id);
+    if (original) return { value: original, label: '来源' };
+    return { value: item.created_at, label: '创建' };
+  }
+
+  function itemTimeMarkup(item, label, value) {
+    if (!label) ({value, label} = itemTime(item));
+    const date = new Date(value);
+    if (!value || !Number.isFinite(date.getTime())) return '';
+    const display = date.toLocaleDateString('sv-SE') + ' ' +
+      date.toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit', hour12: false});
+    return '<small class="item-row-time"><span>' + label + '</span> <time datetime="' +
+      escapeHTML(value) + '">' + escapeHTML(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : display) + '</time></small>';
+  }
+
+  function sortWorkItems(items, order) {
+    const ranked = items.map(item => {
+      const value = order === 'updated' ? item.updated_at : order === 'due'
+        ? item.due_date : itemTime(item).value;
+      return { item, stamp: Date.parse(value) };
+    });
+    const ascending = order === 'source-asc' || order === 'due';
+    return ranked.sort((left, right) => {
+      if (!Number.isFinite(left.stamp)) return Number.isFinite(right.stamp) ? 1 : 0;
+      if (!Number.isFinite(right.stamp)) return -1;
+      return ascending ? left.stamp - right.stamp : right.stamp - left.stamp;
+    }).map(row => row.item);
+  }
+
   function revealWorkItem(item) {
     const filter = el('plan-item-filter');
     if (filter.value !== 'all') filter.value = itemStatusFilter(item);
@@ -2953,8 +2983,9 @@
   function renderPlanItems() {
     const query = text(state.itemQuery).toLowerCase();
     const filter = el('plan-item-filter').value;
-    const items = (state.workItemCache || []).filter(item =>
-      (filter === 'all' || filter === itemStatusFilter(item)) && itemMatchesSearch(item, query));
+    const order = el('plan-item-sort').value;
+    const items = sortWorkItems((state.workItemCache || []).filter(item =>
+      (filter === 'all' || filter === itemStatusFilter(item)) && itemMatchesSearch(item, query)), order);
     const list = el('plan-backlog-list');
     const previousScroll = list.scrollTop;
     el('plan-backlog-count').textContent = items.length ? items.length + ' 项' : '';
@@ -2964,12 +2995,15 @@
           const waiting = itemStatusFilter(item) === 'waiting';
           const date = waiting ? item.follow_up_date && '跟进 ' + item.follow_up_date : item.due_date && '截止 ' + item.due_date;
           const meta = [item.project, waiting && item.waiting_for,
-            item.scheduled_for && '计划处理 ' + item.scheduled_for, date].filter(Boolean).join(' · ');
-          return '<button class="todo-row" type="button" data-plan-item-details="' + escapeHTML(item.id) +
+            item.scheduled_for && '计划处理 ' + item.scheduled_for, order !== 'due' && date].filter(Boolean).join(' · ');
+          return '<button class="todo-row work-item-row" type="button" data-plan-item-details="' + escapeHTML(item.id) +
             '" aria-controls="feedback-panel" aria-current="' + String(feedback.selectedItem() === item.id) + '">' +
             '<span class="todo-row-text"><strong>' + escapeHTML(item.title) + '</strong>' +
-            (meta ? '<small>' + escapeHTML(meta) + '</small>' : '') +
-            '</span><span class="priority-pill p-' + escapeHTML(priority) + '">' + escapeHTML(priority) + '</span></button>';
+            (meta ? '<small class="item-row-context">' + escapeHTML(meta) + '</small>' : '') +
+            itemTimeMarkup(item) + (order === 'updated' ? itemTimeMarkup(item, '更新', item.updated_at) :
+              order === 'due' ? (itemTimeMarkup(item, '截止', item.due_date) || '<small class="item-row-time">未设置截止日期</small>') : '') +
+            '</span><span class="work-item-row-status"><span class="priority-pill p-' + escapeHTML(priority) + '">' +
+            escapeHTML(priority) + '</span><small>' + escapeHTML(WORK_ITEM_STATUS_LABELS[item.status] || item.status) + '</small></span></button>';
         }).join('')
       : '<p class="todo-empty">' + (state.planLoading ? '正在读取工作项…' : query ? '没有匹配的工作项' :
         filter === 'waiting' ? '暂无受阻的工作项' : filter === 'closed' ? '暂无已结束的工作项' : '暂无工作项') + '</p>';
@@ -4262,6 +4296,10 @@
     el('plan-auto').addEventListener('click', autoPlanNow);
     el('plan-add-item').addEventListener('click', () => openItemModal(null));
     el('plan-item-filter').addEventListener('change', renderPlanItems);
+    el('plan-item-sort').addEventListener('change', () => {
+      el('plan-backlog-list').scrollTop = 0;
+      renderPlanItems();
+    });
     el('plan-backlog-list').addEventListener('click', event => {
       const row = event.target.closest('[data-plan-item-details]');
       if (row) void feedback.load('items', row.dataset.planItemDetails);
@@ -4530,6 +4568,9 @@
     invoke: bridgeInvoke, escapeHTML, today, editItem: openItemModal,
     itemSearch: () => state.itemQuery, revealWorkItem, readItems, showSchedule,
     cachedItems: () => state.workItemCache,
+    onFeedbackRead: () => {
+      if (state.view === 'plan') renderPlanItems();
+    },
     scheduleItem: item => openBlockModal(null, item),
     refreshPlan: () => {
       state.planReview = null;
