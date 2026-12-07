@@ -9,7 +9,7 @@
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
   "release_notes": "在实时收件箱按会话设置产品应答和闲聊，支持带依据的规则试跑。",
-  "version": "0.26.8",
+  "version": "0.26.9",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",

@@ -287,7 +287,6 @@
         '</small></button></li>').join('') + '</ul>' : '<p class="meta">暂无实时消息。</p>';
       const details = '<header class="feedback-pane-head"><h2>消息与接收状态</h2>' + command +
         (connection ? action('live-edit', '编辑接收范围') : '') +
-        (response ? action('live-response', '会话应答规则') : '') +
         (connection?.enabled && connection.scopes.some(scope => scope.kind === 'group') ? action('live-rule', '设置展馆小程序上传规则') : '') +
         (selected?.kind === 'group' ? action('stream-stage', '整理这条消息', selected.request_id, 'primary') : '') +
         '</header><div class="todo-scroll feedback-pane-body">' +
@@ -307,7 +306,9 @@
         '<li>' + action('live-account', esc(picker.label('account', row.scopes[0].account_id, row.scopes[0].account_id,
           '钉钉账号 ' + (state.subscriptions.indexOf(row) + 1))), row.id) + '</li>').join('') + '</ul>' : '';
       return '<div class="feedback-split"><section class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>实时收件箱</h2>' +
-        action('live-refresh', '刷新') + action('live-add', '添加接收来源') + '</header><div class="todo-scroll feedback-pane-body">' +
+        action('live-refresh', '刷新') + action('live-add', '添加接收来源') +
+        (response && !response.state.open ? action('live-response', '会话应答规则') : '') +
+        '</header><div class="todo-scroll feedback-pane-body">' +
         accounts + inbox + '</div></section><section class="feedback-pane">' +
         (response?.state.open ? response.render() : state.config ? renderConfig() : state.ruleForm ? renderWorkflowForm(selected) : details) + '</section></div>';
     }
