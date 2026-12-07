@@ -223,7 +223,10 @@
           renderComposer(feedback) + '</div></article>';
       }).join('');
     }
-    const response = window.buildWorkLogResponseRules?.({ invoke, esc, action, routeOptions: () =>
+    const response = window.buildWorkLogResponseRules?.({ invoke, esc, action,
+      replay: (replay_id, step) => call('draft_replay', {replay_id, step}),
+      canReplay: () => state.draftReplaySupported,
+      routeOptions: () =>
       (current()?.scopes || []).flatMap(scope => scope.routes.map((route, index) => {
         const conversation = scope.kind === 'group' ? groupName(route.conversation_id, scope.account_id) :
           personName(route.sender_ids[0], index, scope.account_id);
@@ -264,6 +267,7 @@
     async function readSubscriptions(settings) {
       const response = await call('list');
       state.replyDraftsSupported = response.reply_drafts_supported === true;
+      state.draftReplaySupported = response.draft_replay_supported === true;
       state.accountMentionsSupported = response.account_mentions_supported === true;
       state.accountDirectSupported = response.account_direct_supported === true;
       state.subscriptions = (response.subscriptions || []).filter(row => row.connector_id === connector);

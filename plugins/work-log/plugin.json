@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "指定钉钉会话可生成可审阅的多轮回复草稿，并显示实际使用的上下文。",
-  "version": "0.33.0",
+  "release_notes": "在会话应答规则中试跑脱敏的多轮私聊和群内提及，并审阅 Agent 生成的草稿。",
+  "version": "0.33.1",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",

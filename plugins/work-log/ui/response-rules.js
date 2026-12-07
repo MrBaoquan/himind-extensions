@@ -1,9 +1,15 @@
 (function () {
   'use strict';
 
-  window.buildWorkLogResponseRules = ({ invoke, esc, action, routeOptions }) => {
+  window.buildWorkLogResponseRules = ({ invoke, esc, action, routeOptions, replay, canReplay }) => {
     const blank = () => ({ revision: 0, product: '', version: '', product_answer: false, small_talk: false, rules: [] });
     const state = { open: false, scopes: [], route: '', policy: blank(), text: '', result: null };
+    const steps = [
+      { id: 'direct_first', label: '试跑私聊第一轮' },
+      { id: 'direct_second', label: '试跑私聊第二轮' },
+      { id: 'group_mention', label: '试跑群内 @' },
+    ];
+    const replayState = { id: '', rows: [], cursor: 0 };
     const call = (operation, fields) => invoke('work-log.feedback.response.' + operation, fields);
     const route = () => state.scopes.find(entry => entry.key === state.route);
     const input = (label, name, value, limit) => '<label class="field"><span>' + label + '</span><input name="' +
@@ -62,6 +68,21 @@
 
     async function submit(values, mode) {
       readForm(values);
+      if (mode === 'replay') {
+        const step = steps[replayState.cursor];
+        if (!step || !canReplay()) throw new Error('当前无法试跑拟稿。');
+        replayState.id ||= crypto.randomUUID().replaceAll('-', '');
+        const result = await replay(replayState.id, step.id);
+        if (result?.simulated !== true) throw new Error('试跑结果无法核对。');
+        replayState.rows[replayState.cursor] = result;
+        if (result.response_draft?.state === 'draft') replayState.cursor += 1;
+        if (result.response_draft?.state === 'draft') return '试跑草稿已生成。';
+        return result.finished ? '试跑需要人工核对。' : '正在拟稿，稍后可查看结果。';
+      }
+      if (mode === 'reset-replay') {
+        Object.assign(replayState, { id: '', rows: [], cursor: 0 });
+        return '已开启新的脱敏试跑。';
+      }
       if (mode === 'save') {
         const entry = route();
         if (!entry) throw new Error('请选择已登记的会话。');
@@ -96,6 +117,33 @@
         '</section>';
     }
 
+    function renderReplay() {
+      if (route() || !canReplay()) return '';
+      const step = steps[replayState.cursor];
+      const current = replayState.rows[replayState.cursor];
+      const labels = { draft: '闲聊回复草稿', generating: '正在拟稿',
+        needs_reconciliation: '拟稿结果待核对', manual_review: '待人工处理' };
+      return '<section class="support-knowledge feedback-wide"><h3>脱敏拟稿试跑</h3>' +
+        '<p class="meta">使用内置示例，由 HiMind Agent 生成草稿。钉钉发送关闭。</p>' +
+        replayState.rows.map((row, index) => {
+          const draft = row.response_draft;
+          const quote = draft?.quote_used ? row.message.quote : null;
+          const context = [quote && '引用消息', draft?.context_count && draft.context_count + ' 条同会话前文'].filter(Boolean);
+          return '<article class="im-message-main" aria-label="' + esc(steps[index].label) + '">' +
+            '<strong>' + esc(row.message.sender) + '</strong><p class="feedback-text">' + esc(row.message.text) + '</p>' +
+            (quote ? '<blockquote class="message-quote">' + esc(quote.text) + '</blockquote>' : '') +
+            '<p>' + esc(labels[draft?.state] || '无草稿') + '</p>' +
+            (draft?.text ? '<p class="feedback-text">' + esc(draft.text) + '</p>' : '') +
+            (draft?.reason ? '<p class="meta">' + esc(draft.reason) + '</p>' : '') +
+            '<p class="meta">上下文 · ' + esc(context.join('、') || '仅当前消息') +
+            (draft?.context_unavailable ? ' · 前文读取失败' : '') + '</p></article>';
+        }).join('') +
+        (step && !current?.finished ? '<button class="btn" type="submit" data-response-action="replay">' +
+          esc(current ? '查看试跑结果' : step.label) + '</button>' : '') +
+        (replayState.rows.length ? '<button class="btn subtle" type="submit" data-response-action="reset-replay">重新试跑</button>' : '') +
+        '</section>';
+    }
+
     function render() {
       const { policy } = state;
       const options = [{ key: '', label: '示例会话' }, ...state.scopes];
@@ -115,6 +163,7 @@
         '<label class="field feedback-wide"><span>试跑消息</span><textarea name="message" rows="3" maxlength="1500" ' +
         'placeholder="输入一句模拟消息">' + esc(state.text) + '</textarea></label>' +
         (state.result ? '<div class="feedback-wide">' + renderResult() + '</div>' : '') +
+        renderReplay() +
         '<section class="support-knowledge feedback-wide"><h3>会话专用规则</h3><div class="feedback-form">' +
         policy.rules.map(renderRule).join('') + '<div>' + action('live-response-add', '添加规则') + '</div></div></section>' +
         '</form></div>';
