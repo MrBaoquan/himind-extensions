@@ -743,11 +743,12 @@
       }, '正在整理消息…');
       if (name === 'live-message') {
         const revision = ++navigation;
-        const request = live.selectMessage(value);
-        render();
-        [...panel.querySelectorAll('[data-feedback-action="live-message"]')]
-          .find(row => row.dataset.value === value)?.focus({ preventScroll: true });
-        refreshReceipt(request, () => revision === navigation && state.tab === 'live');
+        void live.selectMessage(value).then(() => {
+          if (revision !== navigation || state.tab !== 'live') return;
+          render();
+          [...panel.querySelectorAll('[data-feedback-action="live-message"]')]
+            .find(row => row.dataset.value === value)?.focus({ preventScroll: true });
+        }).catch(error => status(String(error?.message || error), true));
         return;
       }
       if (name.startsWith('live-')) return void run(async () => {
@@ -1010,7 +1011,46 @@
           break;
       }
     });
-    return { load, readFeedback, selectedItem: () => state.item, filterInbox: query => {
+    async function openLocation(location) {
+      if (state.busy || editing()) throw new Error('请先完成当前操作，再从收件箱重新打开。');
+      const revision = ++navigation;
+      state.inboxQuery = '';
+      if (location.destination === 'message') {
+        await live.openSource(location);
+        if (revision !== navigation) return;
+        state.tab = 'live';
+        render();
+        void readFeedback(true).then(() => {
+          if (revision === navigation && state.tab === 'live' && !editing()) render();
+        }).catch(() => {});
+        return;
+      }
+      if (location.destination === 'work_item') {
+        await load('items', location.reference, true);
+        return;
+      }
+      await readFeedback(true);
+      if (revision !== navigation) return;
+      const row = state.data?.feedback?.find(item => item.id === location.reference &&
+        item.stream_origin?.request_id === location.request_id &&
+        item.stream_origin?.subscription_id === location.subscription_id);
+      if (!row) throw new Error('关联的消息处理记录已不存在。');
+      if (location.destination === 'pending' && needsReview(row)) {
+        state.selected = new Set([row.id]);
+        state.proposal = null;
+        state.tab = 'pending';
+        render();
+        loadConfirmationChoices();
+      } else if (location.destination === 'reply' && needsReply(row)) {
+        state.question = row.id;
+        state.tab = 'replies';
+        render();
+      } else {
+        throw new Error('消息的处理状态已更新。');
+      }
+    }
+
+    return { load, readFeedback, openLocation, selectedItem: () => state.item, filterInbox: query => {
       if (!inboxTabs.includes(state.tab)) return;
       state.inboxQuery = query;
       state.proposal = null;

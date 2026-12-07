@@ -51,6 +51,58 @@ type streamFeedbackOrigin struct {
 	Organized      bool   `json:"organized,omitempty"`
 }
 
+const desktopStreamStatusCapability = backgroundOrganizeCapability + ".status"
+
+type desktopStreamStatus struct {
+	SubscriptionID string `json:"subscription_id"`
+	RequestID      string `json:"request_id"`
+	FeedbackID     string `json:"feedback_id"`
+	WorkItemID     string `json:"work_item_id,omitempty"`
+	Pending        bool   `json:"pending"`
+	Reply          bool   `json:"reply"`
+}
+
+// Project stored references only. No text, excerpts, reply body, or external IDs
+// cross into Agent's desktop notification surface.
+func desktopStreamStatuses(root string, subscriptions []string) ([]desktopStreamStatus, error) {
+	allowed := make(map[string]bool, len(subscriptions))
+	for _, id := range subscriptions {
+		allowed[id] = true
+	}
+	file, err := readWorkItems(root)
+	if err != nil {
+		return nil, err
+	}
+	linked := make(map[string]string)
+	for _, item := range file.Items {
+		for _, id := range item.FeedbackIDs {
+			linked[id] = item.ID
+		}
+	}
+	rows := make([]desktopStreamStatus, 0)
+	for id, origin := range file.Feedback.Origins {
+		if !allowed[origin.SubscriptionID] || origin.RequestID == "" {
+			continue
+		}
+		message, exists := file.Feedback.Messages[id]
+		if !exists {
+			continue
+		}
+		reply := file.Feedback.Replies[id]
+		support := !origin.Organized && !origin.Private
+		workItemID := linked[id]
+		rows = append(rows, desktopStreamStatus{
+			SubscriptionID: origin.SubscriptionID, RequestID: origin.RequestID,
+			FeedbackID: id, WorkItemID: workItemID,
+			Pending: workItemID == "" && (!support || message.Kind == "bug" || reply.Promoted),
+			Reply: support && message.ReplyState != "quoted_reply" &&
+				reply.State != "sent" && reply.State != "no_reply" &&
+				(reply.State != "" || reply.ChatDraft != ""),
+		})
+	}
+	return rows, nil
+}
+
 func stageStreamFeedback(root string, material *streamFeedbackMaterial) (any, error) {
 	if material == nil || material.SubscriptionID == "" ||
 		(material.Kind != "group" && material.Kind != "direct") {

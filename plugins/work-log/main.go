@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -203,9 +205,24 @@ type dayFile struct {
 }
 
 func main() {
-	if err := jsonrpc.Serve(os.Stdin, os.Stdout, handle); err != nil {
+	if err := serveWorkLog(); err != nil {
 		fmt.Fprintln(os.Stderr, "工作日志插件已停止:", err)
 	}
+}
+
+func serveWorkLog() error {
+	operation := os.Getenv("HIMIND_CHANNEL_ORGANIZER")
+	if operation == backgroundOrganizeCapability || operation == desktopStreamStatusCapability {
+		// The host dispatches exactly one background request per process.
+		// Complete after the reply even if another Windows child inherited the pipe.
+		request := bufio.NewScanner(os.Stdin)
+		request.Buffer(make([]byte, 4096), jsonrpc.MaxRequestBytes+1)
+		if !request.Scan() {
+			return request.Err()
+		}
+		return jsonrpc.Serve(bytes.NewReader(request.Bytes()), os.Stdout, handle)
+	}
+	return jsonrpc.Serve(os.Stdin, os.Stdout, handle)
 }
 
 func handle(request jsonrpc.Request) (any, *jsonrpc.Error) { return handleCore(request) }

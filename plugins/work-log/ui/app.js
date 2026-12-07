@@ -4113,7 +4113,7 @@
 
   // ---------- 视图切换 ----------
 
-  function switchView(view, feedbackItem, todoSection, loadCalendarOnOpen = true) {
+  function switchView(view, feedbackItem, todoSection, loadCalendarOnOpen = true, loadPlanOnOpen = true) {
     state.view = VIEWS.indexOf(view) >= 0 ? view : 'workbench';
     document.body.classList.toggle('plan-active', state.view === 'plan');
     document.body.classList.toggle('today-active', state.view === 'workbench');
@@ -4161,7 +4161,7 @@
       if (state.showProjectActivity) return loadBoard({ silent: Boolean(state.board) });
       if (state.todayData?.date !== today()) return loadToday();
       renderToday();
-    } else if (state.view === 'plan') {
+    } else if (state.view === 'plan' && loadPlanOnOpen) {
       const section = todoSection || (el('todo-plan').dataset.section === 'schedule' ? 'items' : undefined);
       return feedback.load(feedbackItem ? 'items' : section, feedbackItem);
     } else if (state.view === 'calendar') {
@@ -4552,8 +4552,24 @@
     },
   });
   bind();
+  async function openInboxLocation() {
+    const invoke = window.__TAURI_INTERNALS__?.invoke;
+    if (!invoke) return false;
+    const location = await invoke('take_desktop_im_location');
+    if (!location) return false;
+    switchView('plan', undefined, undefined, false, false);
+    await feedback.openLocation(location);
+    return true;
+  }
+  window.addEventListener('himind:inbox-location', () => {
+    void openInboxLocation().catch(error => notify(String(error?.message || error), 'error'));
+  });
   window.HiMindView?.begin('正在读取今天的工作…');
-  Promise.resolve(switchView('workbench')).then(() => window.HiMindView?.ready())
+  const initialView = switchView('workbench');
+  void openInboxLocation().catch(error => {
+    if (!String(error).includes('not found')) notify(String(error?.message || error), 'error');
+  });
+  Promise.resolve(initialView).then(() => window.HiMindView?.ready())
     .catch(error => window.HiMindView?.fail(error));
   window.__WORK_LOG_VIEW__ = { PLUGIN_ID: PLUGIN_ID, refresh: refresh };
 })();

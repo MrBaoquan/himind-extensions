@@ -125,6 +125,18 @@ func organizeChannelMessage(root string, material *streamFeedbackMaterial) (any,
 	}
 	for _, item := range file.Items {
 		if containsFeedbackID(item.FeedbackIDs, id) {
+			origin := file.Feedback.Origins[id]
+			if existed && origin.RequestID == "" {
+				if file.Feedback.Origins == nil {
+					file.Feedback.Origins = map[string]streamFeedbackOrigin{}
+				}
+				file.Feedback.Origins[id] = streamFeedbackOrigin{
+					SubscriptionID: material.SubscriptionID, RequestID: msg.RequestID, Private: private,
+				}
+				if err := writeWorkItems(root, file); err != nil {
+					return nil, err
+				}
+			}
 			return map[string]any{"state": "existing", "work_item_id": item.ID}, nil
 		}
 	}

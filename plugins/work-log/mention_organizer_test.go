@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,6 +99,30 @@ func TestAccountMentionPersistsWorkAndPreservesExistingItem(t *testing.T) {
 	if _, rpcErr := handleFeedback(jsonrpc.Request{Method: backgroundOrganizeCapability}); rpcErr == nil {
 		t.Fatal("unfenced capability call accepted")
 	}
+	if _, rpcErr := handleFeedback(jsonrpc.Request{Method: desktopStreamStatusCapability}); rpcErr == nil {
+		t.Fatal("unfenced status call accepted")
+	}
+	rows, err := desktopStreamStatuses(root, []string{"stream-account"})
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("expected three stored source outcomes: %+v %v", rows, err)
+	}
+	byRequest := map[string]desktopStreamStatus{}
+	for _, row := range rows {
+		byRequest[row.RequestID] = row
+	}
+	if byRequest["fixture-request"].WorkItemID != file.Items[0].ID ||
+		!byRequest["different-request"].Pending ||
+		byRequest["private-request"].WorkItemID != privateItem.ID {
+		t.Fatalf("wrong destination references: %+v", rows)
+	}
+	data, err := json.Marshal(rows)
+	if err != nil || strings.Contains(string(data), "私聊中的演示资料") || strings.Contains(string(data), "fixture-sender") {
+		t.Fatalf("status leaked original message: %s %v", data, err)
+	}
+	empty, err := desktopStreamStatuses(root, []string{"other-account"})
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("other account received outcomes: %+v %v", empty, err)
+	}
 }
 
 func TestAccountMentionReusesPreviouslyConfirmedFeedback(t *testing.T) {
@@ -130,6 +156,10 @@ func TestAccountMentionReusesPreviouslyConfirmedFeedback(t *testing.T) {
 	res, err := organizeChannelMessage(root, material)
 	if err != nil || res.(map[string]any)["work_item_id"] != item.ID {
 		t.Fatalf("manual item was not reused: %v, %v", res, err)
+	}
+	rows, err := desktopStreamStatuses(root, []string{"stream"})
+	if err != nil || len(rows) != 1 || rows[0].WorkItemID != item.ID || rows[0].RequestID != "request" {
+		t.Fatalf("existing work item has no stream destination: %+v %v", rows, err)
 	}
 	const date = "2026-12-07"
 	const evidence = "模拟证据：已现场核对展项运行"

@@ -32,9 +32,16 @@
       return call('material', { id, request_id, excerpt }).then(result => ({ ...result, subscription_id: id }));
     };
 
-    async function openSource({ subscription_id, request_id }) {
-      ++receiptRequest;
-      const source = await call('read_message', { id: subscription_id, request_id });
+    async function openSource({ subscription_id, request_id }, mark_read = true) {
+      const request = ++receiptRequest;
+      const source = await call('read_message', { id: subscription_id, request_id, mark_read }).catch(error => {
+        // Installed hosts before the desktop inbox reject the new optional field.
+        if (String(error).includes('unknown field `mark_read`')) {
+          return call('read_message', { id: subscription_id, request_id });
+        }
+        throw error;
+      });
+      if (request !== receiptRequest) return;
       state.id = subscription_id;
       state.message = request_id;
       state.previous = { ...source.message, kind: source.kind, subscription_id };
@@ -153,6 +160,8 @@
     }
 
     function selectMessage(value) {
+      const selected = records().find(row => row.request_id === value);
+      if (selected?.subscription_id) return openSource(selected);
       state.message = value;
       state.previous = null;
       return readRuns();

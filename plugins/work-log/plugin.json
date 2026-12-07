@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "今天显示当日工作与待处理消息，统一收件箱，并在工作项中查看和记录跟进结果。",
-  "version": "0.29.0",
+  "release_notes": "支持从 Agent 收件箱定位钉钉原消息、待确认、回复草稿与关联工作项。",
+  "version": "0.29.1",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -35,6 +35,21 @@
           "material": {"type": "object"}
         },
         "required": ["material"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.stream.organize.status",
+      "description": "向 Agent 提供已存的消息处理状态及关联引用",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 5,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subscription_ids": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["subscription_ids"],
         "additionalProperties": false
       }
     },
