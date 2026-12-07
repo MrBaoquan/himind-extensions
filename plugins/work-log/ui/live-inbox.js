@@ -55,7 +55,8 @@
       conversationID = '';
       const scope = state.subscriptions.find(row => row.id === subscription_id)?.scopes[0];
       state.previous = { ...source.message, kind: source.kind, subscription_id,
-        account_id: scope?.account_id, organization_id: scope?.organization_id };
+        account_id: scope?.account_id || source.account_id,
+        organization_id: scope?.organization_id || source.organization_id };
       state.config = false;
       state.accountSettings = false;
       state.ruleForm = false;
