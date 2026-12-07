@@ -35,9 +35,20 @@
       return call('material', { id, request_id, excerpt }).then(result => ({ ...result, subscription_id: id }));
     };
 
+    function readSource(subscription_id, request_id, mark_read) {
+      return call('read_message', { id: subscription_id, request_id, mark_read }).catch(error => {
+        // Installed hosts before the desktop inbox reject the new optional field.
+        if (String(error).includes('unknown field `mark_read`')) {
+          return call('read_message', { id: subscription_id, request_id });
+        }
+        throw error;
+      });
+    }
+
     async function openSource({ subscription_id, request_id }) {
-      ++receiptRequest;
-      const source = await call('read_message', { id: subscription_id, request_id });
+      const request = ++receiptRequest;
+      const source = await readSource(subscription_id, request_id, true);
+      if (request !== receiptRequest) return;
       state.id = subscription_id;
       state.message = request_id;
       receiptOpen = '';
@@ -80,7 +91,16 @@
       ? JSON.stringify([row.organization_id, row.account_id, row.conversation_id, row.message_id]) : '';
     function records() {
       const available = rows();
-      if (state.previous && !available.some(row => row.request_id === state.previous.request_id)) available.unshift(state.previous);
+      if (state.previous) {
+        const index = available.findIndex(row => row.request_id === state.previous.request_id ||
+          (row.kind === state.previous.kind && row.organization_id === state.previous.organization_id &&
+            row.account_id === state.previous.account_id && row.conversation_id === state.previous.conversation_id &&
+            row.message_id && row.message_id === state.previous.message_id));
+        if (index < 0) available.unshift(state.previous);
+        else available[index] = { ...available[index], ...state.previous,
+          feedback: available[index].feedback,
+          response_draft: available[index].response_draft || state.previous.response_draft };
+      }
       const stored = new Map(storedMessages().filter(row => !row.private_material && groupIdentity(row))
         .map(row => [groupIdentity(row), row]));
       const linked = new Set();
@@ -251,7 +271,7 @@
       }
       const key = messageKey(selected);
       try {
-        const result = await call('read_message', { id: selected.subscription_id, request_id: selected.request_id });
+        const result = await readSource(selected.subscription_id, selected.request_id, true);
         if (request === receiptRequest) state.receipt = { key, runs: result.workflow_runs || [] };
       } catch {
         if (request === receiptRequest) state.receipt = { key, error: true };
@@ -301,6 +321,9 @@
       conversationID = threadKey(row);
       state.message = value;
       receiptOpen = '';
+      if (row.subscription_id) {
+        void readSource(row.subscription_id, row.request_id, true).catch(() => {});
+      }
     }
 
     function selectConversation(id) {

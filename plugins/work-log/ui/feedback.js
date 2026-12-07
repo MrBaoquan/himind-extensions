@@ -1190,7 +1190,43 @@
           break;
       }
     });
-    return { load, readFeedback, selectedItem: () => state.item,
+    async function openLocation(location) {
+      if (state.busy || editing()) throw new Error('请先完成当前操作，再从收件箱重新打开。');
+      const revision = ++navigation;
+      state.inboxQuery = '';
+      if (location.destination === 'message' || (location.destination === 'reply' && !location.reference)) {
+        await live.openSource(location);
+        if (revision !== navigation) return;
+        state.composer = '';
+        state.tab = 'live';
+        render();
+        void readFeedback(true).then(() => {
+          if (revision === navigation && state.tab === 'live' && !editing()) render();
+        }).catch(() => {});
+        return;
+      }
+      if (location.destination === 'work_item') {
+        await load('items', location.reference, true);
+        return;
+      }
+      await readFeedback(true);
+      if (revision !== navigation) return;
+      const row = state.data?.feedback?.find(item => item.id === location.reference &&
+        item.stream_origin?.request_id === location.request_id &&
+        item.stream_origin?.subscription_id === location.subscription_id);
+      if (!row) throw new Error('关联的消息处理记录已不存在。');
+      if (location.destination === 'pending' && needsReview(row)) {
+        state.tab = 'pending';
+        openComposer(row.id, 'work');
+      } else if (location.destination === 'reply' && needsReply(row)) {
+        state.tab = 'replies';
+        openComposer(row.id, 'reply');
+      } else {
+        throw new Error('消息的处理状态已更新。');
+      }
+    }
+
+    return { load, readFeedback, openLocation, selectedItem: () => state.item,
       sourceTime: id => sourceTimes((state.data?.feedback || []).filter(row => row.work_item_id === id))[0]?.occurred_at,
       filterInbox: query => {
       if (!inboxTabs.includes(state.tab)) return;

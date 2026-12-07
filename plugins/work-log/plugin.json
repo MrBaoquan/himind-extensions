@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "在会话应答规则中试跑脱敏的多轮私聊和群内提及，并审阅 Agent 生成的草稿。",
-  "version": "0.33.1",
+  "release_notes": "从 Agent 收件箱打开钉钉原消息、回复草稿和工作项，支持脱敏多轮拟稿试跑。",
+  "version": "0.33.2",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -36,6 +36,21 @@
           "operation": {"type": "string", "enum": ["response"]}
         },
         "required": ["material"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "work-log.feedback.stream.organize.status",
+      "description": "向 Agent 提供已存的消息处理状态及关联引用",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 5,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subscription_ids": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["subscription_ids"],
         "additionalProperties": false
       }
     },

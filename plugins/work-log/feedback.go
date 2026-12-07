@@ -87,9 +87,22 @@ type feedbackHandoff struct {
 }
 
 func handleFeedback(request jsonrpc.Request) (any, *jsonrpc.Error) {
-	if request.Method == backgroundOrganizeCapability &&
-		os.Getenv("HIMIND_CHANNEL_ORGANIZER") != backgroundOrganizeCapability {
+	if (request.Method == backgroundOrganizeCapability || request.Method == desktopStreamStatusCapability) &&
+		os.Getenv("HIMIND_CHANNEL_ORGANIZER") != request.Method {
 		return rpcResult(nil, errors.New("此操作仅由已获批的 Agent 收件箱执行"))
+	}
+	if request.Method == desktopStreamStatusCapability {
+		var in struct {
+			SubscriptionIDs []string `json:"subscription_ids"`
+		}
+		if rpcError := jsonrpc.DecodeParams(request, &in); rpcError != nil {
+			return nil, rpcError
+		}
+		root, err := logRoot("")
+		if err != nil {
+			return rpcResult(nil, err)
+		}
+		return rpcResult(desktopStreamStatuses(root, in.SubscriptionIDs))
 	}
 	if request.Method == "work-log.feedback.directory" {
 		var input map[string]any
