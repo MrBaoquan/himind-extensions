@@ -4,6 +4,8 @@
   window.buildWorkLogLiveInbox = ({ invoke, esc, action, projects, picker, sourceName, sourceFor, feedbackFor = () => null }) => {
     const call = (operation, fields = {}) => invoke('host.channel.stream.v1', { operation, ...fields });
     const state = { subscriptions: [], inbox: [], failedInboxCount: 0, id: '', message: '', previous: null, config: false, draft: null, rules: [], ruleForm: false, receipt: null, accountSettings: false, accountMentionsSupported: false, accountDirectSupported: false, configKind: '' };
+    let inboxLoaded = false;
+    let receiptRequest = 0;
     const connector = 'com.himind.dingtalk-inbox';
     const venueUploadWorkflow = 'com.himind.workflow.wx-venue-upload';
     const kinds = { group: '群内 @我', direct: '私聊' };
@@ -35,7 +37,7 @@
       state.config = false;
       state.accountSettings = false;
       state.ruleForm = false;
-      await refresh();
+      state.receipt = { key: messageKey(state.previous), runs: source.workflow_runs || [] };
     }
 
     const workflowStates = {
@@ -74,6 +76,7 @@
     });
 
     async function readRuns() {
+      const request = ++receiptRequest;
       const messages = rows();
       const selected = state.previous?.request_id === state.message ? state.previous : selectedMessage(messages);
       if (selected?.kind !== 'group') {
@@ -83,31 +86,39 @@
       const key = messageKey(selected);
       try {
         const result = await call('read_message', { id: selected.subscription_id, request_id: selected.request_id });
-        state.receipt = { key, runs: result.workflow_runs || [] };
+        if (request === receiptRequest) state.receipt = { key, runs: result.workflow_runs || [] };
       } catch {
-        state.receipt = { key, error: true };
+        if (request === receiptRequest) state.receipt = { key, error: true };
       }
     }
 
-    async function refresh() {
+    async function refresh({ settings = false } = {}) {
       const response = await call('list');
       state.accountMentionsSupported = response.account_mentions_supported === true;
       state.accountDirectSupported = response.account_direct_supported === true;
       state.subscriptions = (response.subscriptions || []).filter(row => row.connector_id === connector);
       state.id = current()?.id || state.subscriptions[0]?.id || '';
       if (!state.id && state.subscriptions.length === 0) state.config = true;
-      const [inboxes, rules] = await Promise.all([
-        Promise.allSettled(state.subscriptions.map(async subscription => {
-          const inbox = await call('inbox', { id: subscription.id });
-          const { organization_id, account_id } = subscription.scopes[0];
-          return (inbox.inbox || []).map(group => ({ ...group, subscription_id: subscription.id, organization_id, account_id }));
-        })),
-        state.id ? call('workflow_list', { id: state.id }).catch(() => null) : { rules: [] },
-      ]);
+      if (settings) {
+        const id = state.id;
+        const rules = id ? await call('workflow_list', { id }).catch(() => null) : { rules: [] };
+        if (state.id === id) state.rules = rules ? rules.rules || [] : null;
+        return;
+      }
+      const inboxes = await Promise.allSettled(state.subscriptions.map(async subscription => {
+        const inbox = await call('inbox', { id: subscription.id });
+        const { organization_id, account_id } = subscription.scopes[0];
+        return (inbox.inbox || []).map(group => ({ ...group, subscription_id: subscription.id, organization_id, account_id }));
+      }));
       state.failedInboxCount = inboxes.filter(result => result.status === 'rejected').length;
       state.inbox = inboxes.flatMap(result => result.status === 'fulfilled' ? result.value : []);
-      state.rules = rules ? rules.rules || [] : null;
-      await readRuns();
+      inboxLoaded = true;
+    }
+
+    function selectMessage(value) {
+      state.message = value;
+      state.previous = null;
+      return readRuns();
     }
 
     async function configure(form) {
@@ -154,7 +165,7 @@
       state.id = configured.id;
       state.draft = null;
       state.config = false;
-      await refresh();
+      await refresh({ settings: true });
     }
 
     async function act(name, value) {
@@ -182,16 +193,16 @@
               account_id: account.account_id, routes: [] }] });
           state.id = configured.id;
           state.config = false;
-          await refresh();
+          await refresh({ settings: true });
           return '已提交接收及本地整理审批，批准后在此启用。';
         }
         state.id = existing.id;
-        await refresh();
+        await refresh({ settings: true });
         return '已启用实时接收和后台整理。';
       }
       if (name === 'live-account-mentions-off' || name === 'live-account-direct-off') {
         await call('disable', { id: value });
-        await refresh();
+        await refresh({ settings: true });
         return '已停用该类消息的接收与整理。';
       }
       if (name !== 'live-refresh' && name !== 'live-account') state.accountSettings = false;
@@ -223,13 +234,6 @@
           state.draft = current()?.scopes.find(scope => scope.kind === 'group') || current()?.scopes[0] || null;
           state.configKind = '';
           return '';
-        case 'live-message':
-          state.message = value;
-          state.previous = null;
-          state.config = false;
-          state.ruleForm = false;
-          await readRuns();
-          return '';
         case 'live-rule':
           state.ruleForm = !state.ruleForm;
           state.config = false;
@@ -252,7 +256,7 @@
           await call('disable', { id: state.id });
           break;
       }
-      await refresh();
+      await refresh({ settings: true });
       return name === 'live-enable' ? '已启用实时接收。' : name === 'live-disable' ? '已撤销实时接收。' : '';
     }
 
@@ -275,7 +279,7 @@
         },
       } });
       state.ruleForm = false;
-      await refresh();
+      await refresh({ settings: true });
     }
 
     const workspaceOptions = projectId => '<option value="">选择登记目录</option>' +
@@ -402,7 +406,8 @@
         esc(row.request_id) + '" aria-pressed="' + String(row === selected) + '"><strong>' +
         esc(row.text.split('\n')[0].slice(0, 60)) + '</strong><small>' + esc(kinds[row.kind] +
           (feedbackFor(row.request_id)?.work_item_id ? ' · 已建工作项' : feedbackFor(row.request_id) ? ' · 已整理' : '')) +
-        '</small></button></li>').join('') + '</ul>' : '<p class="meta">暂无实时消息。</p>';
+        '</small></button></li>').join('') + '</ul>' : '<p class="meta">' +
+        (inboxLoaded ? '暂无实时消息。' : '正在读取实时消息…') + '</p>';
       const details = '<header class="feedback-pane-head"><h2>消息详情</h2>' +
         (organized?.work_item_id ? action('linked-item', '查看工作项', organized.work_item_id) : '') +
         (organized && window.workLogInboxNeedsReply?.(organized) ? action('review-reply', '审阅回复', organized.id) : '') +
@@ -414,7 +419,7 @@
           ' · ' + esc(selected.sender || personName(selected.sender_id, 0)) + '</p>' +
           (selected.occurred_at_ms ? '<p class="meta">' + esc(new Date(selected.occurred_at_ms).toLocaleString('zh-CN')) + '</p>' :
             '<p class="meta">缺少原消息时间，待人工审阅。</p>') +
-          (selected.kind === 'group' ? renderRuns(selected) :
+          (selected.kind === 'group' ? '<section data-live-receipt>' + renderRuns(selected) + '</section>' :
             '<form class="feedback-form" data-feedback-form="private-material"><label class="field feedback-wide">' +
             '<span>仅复制项目所需的原文摘录</span><textarea name="excerpt" rows="3" maxlength="600" required></textarea></label>' +
             '<input type="hidden" name="request_id" value="' + esc(selected.request_id) + '">' +
@@ -445,6 +450,10 @@
         '</section></div>';
     }
 
-    return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions, senderOptions, response };
+    return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions, senderOptions, response,
+      selectMessage, readRuns, selectedReceipt: () => {
+        const selected = state.previous || selectedMessage(rows());
+        return selected?.kind === 'group' ? renderRuns(selected) : '';
+      } };
   };
 })();

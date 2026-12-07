@@ -161,8 +161,10 @@
     plan: null,
     planReview: null,
     planLoading: false,
+    planLoadingDate: '',
+    planRequest: 0,
     workItems: [],
-    workItemCache: [],
+    workItemCache: null,
     workItemEditing: null,
     planEditingBlock: null,
   };
@@ -2231,19 +2233,35 @@
     );
   }
 
-  async function loadToday() {
-    const request = ++state.todayRequest;
+  let todayRead;
+  function loadToday() {
     const date = today();
+    if (todayRead?.date === date) return todayRead.promise;
+    const promise = readToday(date).finally(() => {
+      if (todayRead?.promise === promise) todayRead = null;
+    });
+    todayRead = { date, promise };
+    return promise;
+  }
+
+  async function readToday(date) {
+    const request = ++state.todayRequest;
     if (state.todayData?.date !== date) state.todayData = null;
     renderToday();
     const results = await Promise.allSettled([
-      bridgeInvoke('work-log.item.list', { include_done: true }),
+      readItems(true),
       bridgeInvoke('work-log.plan.get', { date }),
-      bridgeInvoke('work-log.feedback.list', {}),
+      feedback.readFeedback(true),
     ]);
     if (request !== state.todayRequest) return;
-    const value = (index, field) => results[index].status === 'fulfilled' ? results[index].value?.[field] || [] : null;
-    state.todayData = { date, items: value(0, 'items'), plan: value(1, 'plan'), feedback: value(2, 'feedback') };
+    const value = index => results[index].status === 'fulfilled' ? results[index].value : null;
+    const planResult = value(1);
+    const feedbackResult = value(2);
+    state.todayData = {
+      date, items: value(0),
+      plan: planResult ? planResult.plan || {} : null,
+      feedback: feedbackResult ? feedbackResult.feedback || [] : null,
+    };
     if (state.view === 'workbench') renderToday();
   }
 
@@ -2690,34 +2708,62 @@
     return state.planDate;
   }
 
+  let itemRead;
+  function readItems(refresh = false, afterWrite = false) {
+    if (afterWrite) itemRead = null;
+    if (itemRead) return itemRead;
+    if (!refresh && state.workItemCache) return Promise.resolve(state.workItemCache);
+    const request = bridgeInvoke('work-log.item.list', { include_done: true }).then(result => {
+      if (itemRead !== request) return itemRead || state.workItemCache || [];
+      state.workItemCache = result?.items || [];
+      if (state.todayData) state.todayData.items = state.workItemCache;
+      if (state.view === 'plan') renderPlanItems();
+      return state.workItemCache;
+    }).finally(() => {
+      if (itemRead === request) itemRead = null;
+    });
+    itemRead = request;
+    return request;
+  }
+
   async function loadPlan(date) {
     state.planDate = date || ensurePlanDate();
+    const request = ++state.planRequest;
     state.planLoading = true;
+    state.planLoadingDate = state.planDate;
     if (state.view === 'plan') renderPlan();
     try {
-      const [planResult, itemResult, reviewResult] = await Promise.all([
+      const [planResult, reviewResult] = await Promise.all([
         bridgeInvoke('work-log.plan.get', { date: state.planDate }),
-        bridgeInvoke('work-log.item.list', { include_done: true }),
         bridgeInvoke('work-log.plan.review', { date: state.planDate }),
+        readItems(),
       ]);
+      if (request !== state.planRequest) return;
       state.plan = (planResult && planResult.plan) || null;
-      state.workItemCache = (itemResult && itemResult.items) || [];
       state.planReview = (reviewResult && reviewResult.review) || null;
     } catch (error) {
+      if (request !== state.planRequest) return;
       if (error && error.code === 'bridge_unavailable') {
         state.plan = null;
         state.planReview = null;
-        state.workItemCache = [];
       } else {
         notify('读取计划失败：' + String((error && error.message) || error), 'error');
         state.plan = null;
         state.planReview = null;
-        state.workItemCache = [];
       }
     } finally {
-      state.planLoading = false;
-      if (state.view === 'plan') renderPlan();
+      if (request === state.planRequest) {
+        state.planLoading = false;
+        if (state.view === 'plan') renderPlan();
+      }
     }
+  }
+
+  function showSchedule(refresh) {
+    const date = ensurePlanDate();
+    if (refresh || ((!state.planLoading || state.planLoadingDate !== date) &&
+        (state.plan?.date !== date || !state.planReview))) return loadPlan(date);
+    renderPlan();
   }
 
   function planCapacityHtml(plan) {
@@ -3014,8 +3060,18 @@
     el('i-due').value = item ? text(item.due_date) : '';
     el('i-notes').value = item ? text(item.notes) : '';
     if (select && item && text(item.project)) select.value = text(item.project);
+    if (select && item?.project && select.value !== item.project) {
+      select.add(new Option(item.project, item.project, true, true));
+    }
     el('item-title').textContent = item ? '编辑工作项' : '新增工作项';
     el('item-backdrop').hidden = false;
+    if (!state.projectsData) void loadProjects().then(() => {
+      if (el('item-backdrop').hidden || state.workItemEditing !== (item || null) || !select) return;
+      const choices = new Set(Array.from(select.options, option => option.value));
+      for (const project of state.projects) {
+        if (!choices.has(project.name)) select.add(new Option(project.name, project.name));
+      }
+    });
     setTimeout(() => el('i-title').focus(), 30);
   }
 
@@ -3054,8 +3110,9 @@
       }
       closeItemModal();
       notify('工作项已保存。');
-      await loadPlan(state.planDate);
-      if (state.view === 'plan') void feedback.load();
+      await readItems(true, true);
+      if (state.view === 'plan') void feedback.load(undefined, undefined, true);
+      if (state.view === 'workbench') renderToday();
     } catch (error) {
       notify('保存工作项失败：' + String((error && error.message) || error), 'error');
     }
@@ -3722,6 +3779,12 @@
     el('manual-backdrop').hidden = false;
     document.body.classList.add('modal-open');
     el('m-title').focus();
+    if (!state.projectsData) void loadProjects().then(() => {
+      const project = el('m-project');
+      if (!el('manual-backdrop').hidden && state.editingEntry === (entry || null) && !project.value && entry?.project_id) {
+        project.value = entry.project_id;
+      }
+    });
   }
 
   function saveLabel() {
@@ -4050,7 +4113,7 @@
 
   // ---------- 视图切换 ----------
 
-  function switchView(view, feedbackItem, todoSection) {
+  function switchView(view, feedbackItem, todoSection, loadCalendarOnOpen = true) {
     state.view = VIEWS.indexOf(view) >= 0 ? view : 'workbench';
     document.body.classList.toggle('plan-active', state.view === 'plan');
     document.body.classList.toggle('today-active', state.view === 'workbench');
@@ -4091,22 +4154,23 @@
       el('search-box').title = label;
       el('search-box').hidden = false;
     }
-    if (state.view === 'calendar') {
-      if (state.selected) renderCalendar();
-    } else {
+    if (state.view !== 'calendar') {
       closeManualForm();
     }
     if (state.view === 'workbench') {
-      if (state.showProjectActivity) void loadBoard({ silent: Boolean(state.board) });
-      else void loadToday();
+      if (state.showProjectActivity) return loadBoard({ silent: Boolean(state.board) });
+      if (state.todayData?.date !== today()) return loadToday();
+      renderToday();
     } else if (state.view === 'plan') {
-      void feedback.load(feedbackItem ? 'items' : todoSection, feedbackItem);
-      if (!state.plan || state.plan.date !== ensurePlanDate()) loadPlan(state.planDate);
-      else renderPlan();
+      return feedback.load(feedbackItem ? 'items' : todoSection, feedbackItem);
+    } else if (state.view === 'calendar') {
+      if (state.calendar && state.selected) renderCalendar();
+      else if (loadCalendarOnOpen) return refresh();
     } else if (state.view === 'report') {
       if (!state.reportAnchor) state.reportAnchor = state.selected || today();
-      renderFiscalSetting();
-      loadReport();
+      void loadPreferences().then(() => {
+        if (state.view === 'report') loadReport();
+      });
     } else if (state.view === 'matrix') {
       loadMatrix(state.matrixYear || 0, state.matrixMonth || 0);
     } else if (state.view === 'projects') {
@@ -4133,7 +4197,11 @@
     document.addEventListener('input', edit);
     document.addEventListener('change', edit);
     new MutationObserver(reportDirty).observe(document.body, {subtree:true,attributes:true,attributeFilter:['hidden']});
-    window.HiMindView?.onVisibilityChange?.(visible => { if (visible && state.view === 'workbench') void loadBoard({silent:true}); });
+    window.HiMindView?.onVisibilityChange?.(visible => {
+      if (!visible || state.view !== 'workbench') return;
+      if (state.showProjectActivity) void loadBoard({ silent: true });
+      else void loadToday();
+    });
     el('record').addEventListener('click', () => openManualForm(null));
     el('refresh').addEventListener('click', () => refresh());
     el('m-close').addEventListener('click', closeManualForm);
@@ -4160,10 +4228,7 @@
 
     // 工作台 / 计划
     function openTodaySchedule() {
-      const date = today();
-      const reload = state.planDate !== date;
-      state.planDate = date;
-      if (reload && state.plan?.date === date) state.plan = null;
+      state.planDate = today();
       switchView('plan', undefined, 'schedule');
     }
     el('wb-open-plan').addEventListener('click', openTodaySchedule);
@@ -4424,22 +4489,26 @@
 
   async function refresh(preferredDate) {
     try {
+      if (state.view === 'workbench') {
+        if (state.showProjectActivity) await loadBoard();
+        else await loadToday();
+        return;
+      }
+      if (state.view === 'plan') {
+        await feedback.load(undefined, undefined, true);
+        return;
+      }
       if (preferredDate) state.selected = preferredDate;
       const anchor = preferredDate || state.selected || today();
       const parts = anchor.split('-').map(Number);
       await loadProjects();
       await loadCalendar(parts[0], parts[1]);
       await selectDate(pickDefaultDate(state.calendar));
-      if (state.view === 'workbench') {
-        if (state.showProjectActivity) await loadBoard();
-        else await loadToday();
-      }
       if (state.view === 'projects') {
         renderProjectList();
         if (state.activeProject) await selectProject(state.activeProject);
       }
-      if (state.view === 'plan') await Promise.all([loadPlan(state.planDate), feedback.load()]);
-      if (state.view === 'report') loadReport();
+      if (state.view === 'report') { await loadPreferences(); await loadReport(); }
       if (state.view === 'matrix') loadMatrix(state.matrixYear || parts[0], state.matrixMonth || parts[1]);
     } catch (error) {
       if (error && error.code === 'bridge_unavailable') {
@@ -4457,15 +4526,19 @@
 
   const feedback = window.mountWorkLogFeedback({
     invoke: bridgeInvoke, escapeHTML, today, editItem: openItemModal,
-    itemSearch: () => state.itemQuery, revealWorkItem,
+    itemSearch: () => state.itemQuery, revealWorkItem, readItems, showSchedule,
+    cachedItems: () => state.workItemCache,
     scheduleItem: item => openBlockModal(null, item),
-    refreshPlan: () => state.view === 'workbench' ? loadToday() : loadPlan(state.planDate),
+    refreshPlan: () => {
+      state.planReview = null;
+      if (state.view === 'workbench') renderToday();
+    },
     openLog: async (date, entryId) => {
       state.projectFilter = '';
       state.query = '';
       el('search').value = '';
       if (entryId) state.expanded[entryId] = true;
-      switchView('calendar');
+      switchView('calendar', undefined, undefined, false);
       const [year, month] = date.split('-').map(Number);
       await loadCalendar(year, month);
       await selectDate(date);
@@ -4478,14 +4551,8 @@
     },
   });
   bind();
-  switchView('workbench');
-  // 先读回日志库级口径再做首次渲染：报告区间依赖起算月，
-  // 晚读会让首屏先按自然季度画一遍再跳变。
-  window.HiMindView?.begin('正在整理工作日志…');
-  (async () => {
-    await loadPreferences();
-    await refresh();
-    window.HiMindView?.ready();
-  })().catch((error) => window.HiMindView?.fail(error));
+  window.HiMindView?.begin('正在读取今天的工作…');
+  Promise.resolve(switchView('workbench')).then(() => window.HiMindView?.ready())
+    .catch(error => window.HiMindView?.fail(error));
   window.__WORK_LOG_VIEW__ = { PLUGIN_ID: PLUGIN_ID, refresh: refresh };
 })();

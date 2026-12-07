@@ -3694,6 +3694,7 @@ body.today-active {
   gap: 6px 8px;
   margin-top: 12px;
 }
+.todo-detail-actions > span:empty { display: none; }
 .todo-detail-actions .btn,
 .todo-command .btn,
 .todo-schedule .plan-actions .btn { min-height: 32px; }

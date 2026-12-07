@@ -7,19 +7,29 @@
   window.workLogInboxNeedsReview = needsReview;
   window.workLogInboxNeedsReply = needsReply;
 
-  window.mountWorkLogFeedback = ({ invoke, escapeHTML: esc, today, editItem, scheduleItem, openLog, refreshPlan, itemSearch, revealWorkItem }) => {
+  window.mountWorkLogFeedback = ({
+    invoke, escapeHTML: esc, today, editItem, scheduleItem, openLog,
+    refreshPlan, itemSearch, revealWorkItem, readItems, cachedItems, showSchedule,
+  }) => {
     const panel = document.getElementById('feedback-panel');
     const nav = [...document.querySelectorAll('[data-feedback-tab]')];
     const plan = document.getElementById('todo-plan');
     const list = document.getElementById('todo-list');
     const schedule = document.getElementById('todo-schedule');
     const call = (action, input = {}) => invoke('work-log.feedback.' + action, input);
-    const state = { tab: 'items', data: null, projects: [], items: [], selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null, proposal: null, logs: null, inboxQuery: '' };
+    const state = { tab: 'items', data: null, projects: null, selected: new Set(), busy: false, pendingNavigation: null, item: '', detailOpen: false, group: '', question: '', mission: null, proposal: null, logs: null, inboxQuery: '' };
+    let navigation = 0;
+    let detailTimer;
+    let draftForm;
+    let feedbackRead;
+    let projectRead;
+    const items = () => cachedItems() || state.data?.items || [];
+    const editing = () => draftForm?.isConnected && !draftForm.closest('[hidden]');
     const inboxTabs = ['pending', 'replies', 'live', 'history'];
     const settingsTabs = ['sources', 'settings-live'];
     const picker = window.buildWorkLogDingTalkPicker({ invoke, esc });
     const live = window.buildWorkLogLiveInbox({ invoke, esc, picker, action: (...args) => action(...args),
-      projects: () => state.projects, sourceName: id => state.data?.sources?.[id]?.label,
+      projects: () => state.projects || [], sourceName: id => state.data?.sources?.[id]?.label,
       sourceFor: id => state.data?.sources?.[id],
       feedbackFor: requestId => state.data?.feedback?.find(row => row.stream_origin?.request_id === requestId) });
     const kinds = { follow_up: '项目跟进', bug: 'Bug', requirement: '需求' };
@@ -28,15 +38,15 @@
       draft: '草稿', awaiting_assignment: '待指派', planned: '已规划', awaiting_confirmation: '待确认计划',
       active: '执行中', waiting: '等待处理', completed: '已通过验收', failed: '执行失败', canceled: '已取消',
     };
-    const workItem = id => state.items.find(item => item.id === id) || state.data?.items.find(item => item.id === id);
+    const workItem = id => items().find(item => item.id === id);
     const action = (name, label, value = '', css = '') =>
       '<button class="btn ' + css + '" type="button" data-feedback-action="' + name + '" data-value="' + esc(value) + '">' + label + '</button>';
     const option = (value, label, current) =>
       '<option value="' + esc(value) + '"' + (value === current ? ' selected' : '') + '>' + esc(label) + '</option>';
     const projectOptions = (current, blank) => option('', blank, current) +
-      state.projects.map(project => option(project.id, project.name, current)).join('');
+      (state.projects || []).map(project => option(project.id, project.name, current)).join('');
     const workspaceOptions = (project, current = '') => option('', '交接时选择目录', current) +
-      (state.projects.find(entry => entry.id === project)?.paths || []).filter(path => path.workspace_id)
+      (state.projects?.find(entry => entry.id === project)?.paths || []).filter(path => path.workspace_id)
         .map(path => option(path.workspace_id, path.path, current)).join('');
     const groupName = source => source.label || source.conversation_id || (source.private_material ? '指定私聊' : '');
     const streamActionLabels = {
@@ -59,14 +69,35 @@
       (data.stream_origin ? action('stream-source', '查看收件箱原文', data.id) : '') +
       (data.reply_excerpt ? '<p class="meta">' + (data.reply_state === 'quoted_reply' ? '已引用回复' : '附近的回复') + ' · ' + esc(data.reply_excerpt) + '</p>' : '') + '</details>';
 
-    async function read() {
-      state.data = await call('list');
-      const [projects, items] = await Promise.allSettled([
-        invoke('work-log.project.list', { include_stats: false }),
-        invoke('work-log.item.list', { include_done: true }),
+    function readFeedback(refresh = false, afterWrite = false) {
+      if (afterWrite) feedbackRead = null;
+      if (feedbackRead) return feedbackRead;
+      if (!refresh && state.data) return Promise.resolve(state.data);
+      const request = call('list').then(data => {
+        if (feedbackRead !== request) return feedbackRead || state.data;
+        state.data = data;
+        return data;
+      }).finally(() => {
+        if (feedbackRead === request) feedbackRead = null;
+      });
+      feedbackRead = request;
+      return request;
+    }
+
+    function readProjects(refresh = false) {
+      if (!refresh && state.projects) return Promise.resolve(state.projects);
+      projectRead ??= invoke('work-log.project.list', { include_stats: false }).then(result => {
+        state.projects = (result.projects || []).filter(project => project.status !== 'archived');
+        return state.projects;
+      }).finally(() => { projectRead = null; });
+      return projectRead;
+    }
+
+    async function read(updateItems = false) {
+      await Promise.all([
+        readFeedback(true, true),
+        updateItems && readItems(true, true),
       ]);
-      state.projects = projects.status === 'fulfilled' ? (projects.value.projects || []).filter(project => project.status !== 'archived') : [];
-      state.items = items.status === 'fulfilled' ? items.value.items || [] : [];
     }
 
     function renderSources() {
@@ -81,7 +112,7 @@
           '<li><button type="button" class="support-question" data-feedback-action="source" data-value="' + esc(group.conversation_id) +
           '" aria-pressed="' + String(group.conversation_id === state.group) + '"><strong>' + esc(groupName(group)) + '</strong><small>' +
           esc([group.mode === 'support' ? '产品答疑与需求' : '项目待办', productScope(group),
-            state.projects.find(project => project.id === group.project_id)?.name || '未绑定项目'].filter(Boolean).join(' · ')) +
+            state.projects?.find(project => project.id === group.project_id)?.name || (group.project_id ? '' : '未绑定项目')].filter(Boolean).join(' · ')) +
           '</small></button></li>').join('') + '</ul>' : '<p class="meta">还没有反馈群。</p>') +
         '</div></div><section class="feedback-pane"><header class="feedback-pane-head"><h2>' + esc(source.conversation_id ? groupName(source) : '新增反馈群') +
         '</h2><button class="btn primary" type="submit" form="feedback-source-form">保存反馈群</button></header>' +
@@ -146,7 +177,7 @@
           '<button class="btn primary" type="submit" form="feedback-confirm-form">确认所选反馈</button></header>' +
           '<div class="todo-scroll feedback-pane-body"><form id="feedback-confirm-form" data-feedback-form="confirm" class="feedback-form">' +
           '<label class="field"><span>关联工作项</span><select name="work_item_id">' + option('', '新建工作项', '') +
-          state.items.map(item => option(item.id, (item.project ? item.project + ' · ' : '') + item.title, '')).join('') +
+          items().map(item => option(item.id, (item.project ? item.project + ' · ' : '') + item.title, '')).join('') +
           '</select></label><div class="feedback-form" data-new-work-item>' +
           '<label class="field feedback-wide"><span>标题</span><input name="title" value="' + esc(proposal?.title || first.title) + '"></label>' +
           '<label class="field"><span>项目</span><select name="project_id">' + projectOptions(projectId, '交接时选择项目') + '</select></label>' +
@@ -224,7 +255,7 @@
     }
 
     function renderItem(item) {
-      const refs = (state.data.feedback || []).filter(row => row.work_item_id === item.id);
+      const refs = (state.data?.feedback || []).filter(row => row.work_item_id === item.id);
       const handoffs = item.feedback_handoffs || {};
       const meta = [item.project, kinds[item.feedback_kind], statuses[item.status], item.priority,
         item.scheduled_for && '排期 ' + item.scheduled_for, item.due_date && '截止 ' + item.due_date,
@@ -243,14 +274,15 @@
         '<header class="todo-detail-head">' + action('back', '返回工作项', '', 'todo-back') +
         '<h2 id="todo-detail-title" tabindex="-1" title="' + esc(item.title) + '">' + esc(item.title) +
         '</h2><p class="meta">' + esc(meta.join(' · ')) + '</p>' +
-        result + '<div class="todo-detail-actions">' +
+        '<div data-item-background="mission-status">' + result + '</div><div class="todo-detail-actions">' +
         (!closed ? action('complete-item', '完成工作项', item.id, 'primary') : '') +
         action('record-result', closed ? '补记进展' : '记录进展', item.id) +
         (waiting ? action('resume-item', '恢复待办', item.id) + action('wait-item', '更新等待信息', item.id) : '') +
         (!closed && !waiting ? action('schedule-item', '排入时间块', item.id) + action('wait-item', '等待他人', item.id) : '') +
-        (linked ? action('mission-open', mission.status === 'completed' ? '查看正式结果' : '打开 Mission', item.id) : '') +
+        '<span data-item-background="mission-link">' +
+        (linked ? action('mission-open', mission.status === 'completed' ? '查看正式结果' : '打开 Mission', item.id) : '') + '</span>' +
         action('edit', '编辑', item.id, 'subtle') +
-        '<details class="todo-agent-actions"><summary class="btn subtle">Agent 协助</summary><div class="feedback-actions">' +
+        '<details class="todo-agent-actions"><summary class="btn subtle">Agent 协助</summary><div class="feedback-actions" data-item-background="agent-actions">' +
         action('conversation', handoffs.conversation ? '打开项目对话' : '在项目对话中处理', item.id) +
         (!linked ? action('mission', handoffs.mission ? '打开或重试 Mission' : '创建 Mission 草稿', item.id) : '') +
         (linked || mission?.unavailable ? action('mission-refresh', '刷新 Mission 状态', item.id, 'subtle') : '') + '</div></details>' +
@@ -271,15 +303,17 @@
         action('cancel-result', '取消', item.id) + '</form></section>' +
         (waiting ? '<section><h3>等待 ' + esc(item.waiting_on) + '</h3><p class="feedback-text">' + esc(item.waiting_for) + '</p>' +
           (item.follow_up_date ? '<p class="meta">跟进日期 ' + esc(item.follow_up_date) + '</p>' : '') + '</section>' : '') +
-        (deliveries.length ? '<section class="todo-result"><h3>验收结果</h3><ul>' + deliveries.map(delivery =>
+        '<section class="todo-result" data-item-background="deliveries"' + (deliveries.length ? '' : ' hidden') +
+        '><h3>验收结果</h3><ul>' + deliveries.map(delivery =>
           '<li><span>' + esc(delivery.title) + '</span><span class="meta">' + esc(delivery.evidence_count) +
-          ' 条证据</span></li>').join('') + '</ul></section>' : '') +
+          ' 条证据</span></li>').join('') + '</ul></section>' +
         (item.notes ? '<section><h3>备注</h3><p class="feedback-text">' + esc(item.notes) + '</p></section>' : '') +
         (item.svn_diagnosis ? '<section><h3>诊断记录</h3><p class="feedback-text">' + esc(item.svn_diagnosis) + '</p></section>' : '') +
         (item.feedback_priority_reason ? '<section><h3>优先级依据</h3><p class="feedback-text">' + esc(item.feedback_priority_reason) + '</p></section>' : '') +
         (item.feedback_missing?.length ? '<p class="meta">待补 ' + esc(item.feedback_missing.join('、')) + '</p>' : '') +
-        (refs.length ? '<section class="feedback-originals"><h3>消息来源</h3>' + refs.map(row => message(row)).join('') + '</section>' : '') +
-        '<section class="support-knowledge"><h3>跟进记录</h3>' + (logs?.error ? '<p class="meta">读取日志失败，请刷新重试。</p>' :
+        '<section class="feedback-originals" data-item-background="sources"' + (refs.length ? '' : ' hidden') +
+        '><h3>消息来源</h3>' + refs.map(row => message(row)).join('') + '</section>' +
+        '<section class="support-knowledge" data-item-background="logs"><h3>跟进记录</h3>' + (logs?.error ? '<p class="meta">读取日志失败，请刷新重试。</p>' :
           logs ? (logs.entries.length ? '<ul class="feedback-list">' + logs.entries.map(entry =>
             '<li><div><strong>' + esc(entry.title) + '</strong><p class="meta">' + esc(entry.date) +
             '</p><p class="feedback-text">' + esc(entry.summary) + '</p></div>' +
@@ -318,24 +352,23 @@
         row.setAttribute('aria-current', String(row.dataset.planItemDetails === state.item));
       });
       const statusLine = '<p class="feedback-status" role="status"></p>';
-      if (!state.data && state.tab !== 'live') {
-        panel.innerHTML = statusLine + '<p class="todo-empty">正在读取…</p>';
-        return;
-      }
       const selectedItem = workItem(state.item);
       if (workItems) {
         panel.innerHTML = statusLine + (selectedItem ? renderItem(selectedItem) :
-          '<p class="todo-empty">' + (state.items.length ? '选择一个工作项查看详情' : '新增工作项后在这里处理') + '</p>');
+          '<p class="todo-empty">' + (!cachedItems() ? '正在读取工作项…' :
+            items().length ? '选择一个工作项查看详情' : '新增工作项后在这里处理') + '</p>');
       } else {
         const tabs = inInbox ? [['pending', '待确认'], ['replies', '待审阅回复'], ['live', '实时消息'], ['history', '历史采集']] :
           settingsTabs.includes(state.tab) ? [['sources', '会话归属与资料'], ['settings-live', '接收与规则']] : [];
         const subnav = tabs.length ? '<nav class="inbox-filters" aria-label="' + (inInbox ? '收件箱视图' : '设置') + '">' +
           tabs.map(([key, label]) => '<button class="btn subtle" type="button" data-feedback-action="subview" data-value="' + key +
             '" aria-pressed="' + String(key === state.tab) + '">' + label + '</button>').join('') + '</nav>' : '';
-        const body = state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() :
+        const body = state.tab === 'settings-live' ? live.render({ settings: true, matches: matchesInbox }) :
+          state.tab === 'live' ? live.render({ matches: matchesInbox }) :
+          !state.data && state.tab !== 'schedule' ? '<p class="todo-empty">正在读取…</p>' :
+          state.tab === 'sources' ? renderSources() : state.tab === 'replies' ? renderReplies() :
           state.tab === 'pending' ? renderPending() : state.tab === 'history' ? renderHistory() :
-          state.tab === 'settings-live' ? live.render({ settings: true, matches: matchesInbox }) :
-          state.tab === 'live' ? live.render({ matches: matchesInbox }) : '';
+          '';
         panel.innerHTML = statusLine + subnav + body;
       }
       syncBusy();
@@ -372,61 +405,156 @@
       }
     }
 
-    async function load(tab = state.tab, id, refresh = true) {
+    function refreshItemRegions(id, ...regions) {
+      const item = workItem(id);
+      if (!item) return;
+      const template = document.createElement('template');
+      template.innerHTML = renderItem(item);
+      for (const region of regions) {
+        const selector = '[data-item-background="' + region + '"]';
+        const current = panel.querySelector(selector);
+        const next = template.content.querySelector(selector);
+        if (current && next && current.outerHTML !== next.outerHTML) current.replaceWith(next);
+      }
+    }
+
+    async function load(tab = state.tab, id, refresh = false) {
       if (state.busy) {
-        // A selection can arrive while the panel is reading or posting. Keep
-        // the latest navigation so a click on the list cannot be lost.
         state.pendingNavigation = { tab, id, refresh };
         return;
       }
+      clearTimeout(detailTimer);
+      const request = ++navigation;
+      const sameTab = tab === state.tab;
       state.tab = tab;
       if (id) {
         state.item = id;
         state.detailOpen = true;
       }
-      render();
-      if (tab === 'live' || tab === 'settings-live') {
-        await run(async () => { await read(); await live.refresh(); render(); });
+      if (!refresh || !sameTab) render();
+      const current = () => request === navigation && state.tab === tab && !state.busy;
+      const loadingError = error => {
+        if (current()) status(String(error?.message || error), true);
+      };
+      if (tab === 'schedule') {
+        await showSchedule(refresh);
         return;
       }
-      if (state.data && !refresh) return;
-      await run(async () => {
-        await read();
-        if (state.tab === 'items') {
-          if (!state.item) state.item = state.items.find(item => !['done', 'cancelled'].includes(item.status))?.id || '';
-          if (state.item) {
-            render();
-            await Promise.all([readMission(state.item), readItemLog(state.item)]);
-          }
+      if (tab === 'items') {
+        const alreadyVisible = workItem(state.item);
+        if (id && alreadyVisible) {
+          revealWorkItem(alreadyVisible);
+          document.getElementById('todo-detail-title')?.focus({ preventScroll: true });
         }
-        render();
-        if (id) {
+        const sources = !state.data || refresh ? readFeedback(refresh).then(() => {
+          if (current()) refreshItemRegions(state.item, 'sources');
+        }).catch(loadingError) : null;
+        try {
+          if (!cachedItems() || refresh) await readItems(refresh);
+          if (!current()) return;
+          if (!state.item) state.item = items().find(item => !['done', 'cancelled'].includes(item.status))?.id || '';
           const selected = workItem(id);
-          if (selected) revealWorkItem(selected);
-          else status('关联的工作项已不存在。', true);
+          const active = workItem(state.item);
+          if ((!alreadyVisible || active !== alreadyVisible) && !editing() &&
+              !panel.querySelector('.feedback-log:not([hidden]), .feedback-waiting:not([hidden]), [data-feedback-form="handoff"]')) render();
+          if (id && !alreadyVisible && selected) {
+            revealWorkItem(selected);
+            document.getElementById('todo-detail-title')?.focus({ preventScroll: true });
+          }
+          if (id && !selected) status('关联的工作项已不存在。', true);
+          if (!active) return;
+          detailTimer = setTimeout(() => {
+            if (!current()) return;
+            const isSelected = () => current() && state.item === active.id;
+            if (refresh || state.logs?.itemId !== active.id) {
+              void readItemLog(active.id, isSelected).then(() => {
+                if (isSelected()) refreshItemRegions(active.id, 'logs');
+              });
+            }
+            if (refresh || state.mission?.itemId !== active.id) {
+              void readMission(active.id, isSelected).then(() => {
+                if (isSelected()) refreshItemRegions(active.id, 'mission-status', 'mission-link', 'agent-actions', 'deliveries');
+              });
+            }
+          }, 120);
+        } catch (error) {
+          loadingError(error);
         }
-      });
-      if (id && !state.busy && state.tab === 'items' && state.item === id) {
-        document.getElementById('todo-detail-title')?.focus({ preventScroll: true });
+        await sources;
+        return;
       }
+      const showLoaded = () => {
+        if (current() && !editing()) {
+          const key = document.activeElement?.dataset.feedbackAction === 'subview' ? document.activeElement.dataset.value : '';
+          render();
+          if (key) [...panel.querySelectorAll('[data-feedback-action="subview"]')]
+            .find(button => button.dataset.value === key)?.focus({ preventScroll: true });
+        }
+      };
+      const showData = tab !== 'settings-live' && (!state.data || refresh);
+      const reads = [];
+      if (showData) reads.push(readFeedback(refresh).then(showLoaded).catch(loadingError));
+      if (tab === 'live' || tab === 'settings-live') {
+        reads.push(live.refresh({ settings: tab === 'settings-live' }).then(() => {
+          showLoaded();
+          if (tab === 'live' && current()) refreshReceipt(live.readRuns(), current);
+        }).catch(loadingError));
+      }
+      if (settingsTabs.includes(tab)) {
+        reads.push(readProjects(refresh).then(showLoaded).catch(loadingError));
+      }
+      await Promise.all(reads);
     }
 
-    async function readItemLog(id) {
+    function refreshReceipt(request, current) {
+      void request.then(() => {
+        if (!current() || state.busy) return;
+        const receipt = panel.querySelector('[data-live-receipt]');
+        if (receipt) receipt.innerHTML = live.selectedReceipt();
+      });
+    }
+
+    function loadConfirmationChoices() {
+      if (!state.selected.size) return;
+      const request = navigation;
+      void Promise.all([readProjects(), readItems()]).then(() => {
+        if (request !== navigation || state.tab !== 'pending' || state.busy) return;
+        const form = panel.querySelector('#feedback-confirm-form');
+        if (!form) return;
+        const project = form.elements.project_id;
+        const linked = form.elements.work_item_id;
+        const projectIDs = new Set(state.data.feedback.filter(row => state.selected.has(row.id))
+          .map(row => state.data.sources?.[row.conversation_id]?.project_id || ''));
+        const projectID = project.value || (projectIDs.size === 1 ? [...projectIDs][0] : '');
+        project.innerHTML = projectOptions(projectID, '交接时选择项目');
+        const linkedID = linked.value;
+        linked.innerHTML = option('', '新建工作项', linkedID) + items()
+          .map(item => option(item.id, (item.project ? item.project + ' · ' : '') + item.title, linkedID)).join('');
+      }).catch(error => {
+        if (request === navigation && state.tab === 'pending') status(String(error?.message || error), true);
+      });
+    }
+
+    async function readItemLog(id, current = () => true) {
+      let logs;
       try {
         const result = await invoke('work-log.entry.list', { work_item_id: id, limit: 100 });
-        state.logs = { itemId: id, entries: result.entries || [] };
+        logs = { itemId: id, entries: result.entries || [] };
       } catch {
-        state.logs = { itemId: id, error: true };
+        logs = { itemId: id, error: true };
       }
+      if (current()) state.logs = logs;
     }
 
-    async function readMission(id) {
+    async function readMission(id, current = () => true) {
+      let mission;
       try {
         const result = await invoke('host.work-item.handoff.v1', { operation: 'read_mission', work_item_id: id });
-        state.mission = { itemId: id, ...result };
+        mission = { itemId: id, ...result };
       } catch {
-        state.mission = { itemId: id, unavailable: true };
+        mission = { itemId: id, unavailable: true };
       }
+      if (current()) state.mission = mission;
     }
 
     async function handoff(item, route, values = {}) {
@@ -434,7 +562,7 @@
       const data = await call('handoff', request);
       if (data.handoff) {
         const result = await invoke('host.work-item.handoff.v1', data.handoff);
-        await read();
+        await read(true);
         if (route === 'mission') await readMission(item.id);
         render();
         status(result.mission_id ? '已打开关联的 Mission。' : result.session_id ? '已打开关联的项目对话。' : '请在 Agent 主对话中审阅草稿。');
@@ -442,6 +570,7 @@
       }
       const container = panel.querySelector('[data-feedback-handoff]');
       if (!container) return;
+      await readProjects();
       container.innerHTML = '<form class="feedback-form" data-feedback-form="handoff"><input type="hidden" name="work_item_id" value="' +
         esc(item.id) + '"><input type="hidden" name="route" value="' + esc(route) + '">' +
         '<label class="field"><span>项目</span><select name="project_id" required>' +
@@ -460,8 +589,10 @@
       const target = tab === 'live' ? (inboxTabs.includes(state.tab) ? state.tab : 'pending') : tab;
       void load(target);
     }));
+    panel.addEventListener('input', event => { if (event.target.form) draftForm = event.target.form; });
     panel.addEventListener('change', event => {
       const input = event.target;
+      if (input.form) draftForm = input.form;
       if (input.dataset.feedbackId) {
         if (input.checked) state.selected.add(input.dataset.feedbackId);
         else state.selected.delete(input.dataset.feedbackId);
@@ -469,6 +600,7 @@
         render();
         const id = input.dataset.feedbackId;
         [...panel.querySelectorAll('[data-feedback-id]')].find(node => node.dataset.feedbackId === id)?.focus();
+        loadConfirmationChoices();
       } else if (input.name === 'work_item_id') {
         const fields = panel.querySelector('[data-new-work-item]');
         if (fields) fields.hidden = Boolean(input.value);
@@ -553,7 +685,17 @@
           state.question = row.feedback_id;
         }
         render();
+        if (state.tab === 'pending') loadConfirmationChoices();
       }, '正在整理消息…');
+      if (name === 'live-message') {
+        const revision = ++navigation;
+        const request = live.selectMessage(value);
+        render();
+        [...panel.querySelectorAll('[data-feedback-action="live-message"]')]
+          .find(row => row.dataset.value === value)?.focus({ preventScroll: true });
+        refreshReceipt(request, () => revision === navigation && state.tab === 'live');
+        return;
+      }
       if (name.startsWith('live-')) return void run(async () => {
         const message = await live.act(name, value);
         render();
@@ -579,6 +721,7 @@
         state.selected = new Set([value]);
         state.proposal = null;
         render();
+        loadConfirmationChoices();
         if (name === 'promote') status('消息已加入待确认。');
       });
       if (name === 'generate') return void run(async () => {
@@ -611,7 +754,7 @@
       if (name === 'edit' && item) return editItem(item);
       if (name === 'resume-item' && item) return void run(async () => {
         await invoke('work-log.item.update', { work_item_id: item.id, patch: { status: 'todo' } });
-        await read();
+        await readItems(true, true);
         render();
         refreshPlan();
         status('已恢复待办。');
@@ -678,6 +821,7 @@
             state.selected = new Set([row.feedback_id]);
             state.proposal = null;
             render();
+            loadConfirmationChoices();
             status('摘录已加入待确认。');
           });
           break;
@@ -754,7 +898,7 @@
             state.tab = 'items';
             state.item = item.id;
             state.detailOpen = true;
-            await read(); render(); refreshPlan();
+            await read(true); render(); refreshPlan();
             document.getElementById('todo-detail-title')?.focus();
             status('反馈已关联至工作项。');
           });
@@ -768,10 +912,13 @@
           void run(async () => {
             const complete = form.dataset.complete === 'true';
             await call('log', { ...fields, complete });
-            await read();
-            await readItemLog(fields.work_item_id);
+            if (complete) await readItems(true, true);
+            state.logs = null;
             render();
-            await refreshPlan();
+            void readItemLog(fields.work_item_id, () => state.tab === 'items' && state.item === fields.work_item_id).then(() => {
+              if (state.tab === 'items' && state.item === fields.work_item_id) refreshItemRegions(fields.work_item_id, 'logs');
+            });
+            refreshPlan();
             if (complete && workItem(fields.work_item_id)) revealWorkItem(workItem(fields.work_item_id));
             status(complete ? '结果已记入工作日志，工作项已完成。' : '进展已记入工作日志。');
           });
@@ -780,7 +927,7 @@
           void run(async () => {
             const { work_item_id, ...waiting } = fields;
             await invoke('work-log.item.update', { work_item_id, patch: { ...waiting, status: 'waiting' } });
-            await read();
+            await readItems(true, true);
             render();
             refreshPlan();
             status('已保存等待信息。');
@@ -788,7 +935,7 @@
           break;
       }
     });
-    return { load, selectedItem: () => state.item, filterInbox: query => {
+    return { load, readFeedback, selectedItem: () => state.item, filterInbox: query => {
       if (!inboxTabs.includes(state.tab)) return;
       state.inboxQuery = query;
       if (!state.busy) render();

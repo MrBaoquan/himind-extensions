@@ -66,14 +66,10 @@ func TestUIFiscalStartMonthSetting(t *testing.T) {
 	} {
 		requireContainsForTest(t, js, needle, "起算月前端逻辑")
 	}
-	// 首屏必须先读口径，否则报告区间会先按自然季度画一遍再跳变。
+	// 财年设置属于报告页的加载路径，首次进入报告时先读取口径。
+	requireContainsForTest(t, js, "void loadPreferences().then(() => {\n        if (state.view === 'report') loadReport();", "先读取财年口径再加载报告")
 	boot := js[strings.LastIndex(js, "bind();"):]
-	if !strings.Contains(boot, "loadPreferences();") {
-		t.Fatal("启动流程缺少 loadPreferences()，首屏可能先按自然季度渲染")
-	}
-	if strings.Index(boot, "loadPreferences();") > strings.Index(boot, "refresh();") {
-		t.Fatal("loadPreferences() 必须在 refresh() 之前调用")
-	}
+	requireNotContainsForTest(t, boot, "loadPreferences()", "今天首屏无需准备报告数据")
 }
 
 // 前端季度计算必须与后端同一口径：起算月 2 时 Q1 = 2-4 月，且 1 月属于上一财年 Q4。
