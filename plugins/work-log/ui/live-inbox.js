@@ -292,7 +292,13 @@
             }));
           }
         }
-        return [...new Map(options.map(entry => [entry.key, entry])).values()];
+        const byScope = new Map();
+        for (const entry of options) {
+          if (!byScope.get(entry.key)?.autoSendSupported || entry.autoSendSupported) {
+            byScope.set(entry.key, entry);
+          }
+        }
+        return [...byScope.values()];
       },
     });
 

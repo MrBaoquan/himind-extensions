@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "为账号级群 @接收中的指定反馈群保存闲聊自动回复规则，并复用 Agent 精确外发授权。",
-  "version": "0.33.3",
+  "release_notes": "指定反馈群的闲聊自动回复在保存和发送时均校验群、组织与账号。已有单群接收设置时，仍使用账号级接收的精确外发授权。",
+  "version": "0.33.4",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",

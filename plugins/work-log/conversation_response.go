@@ -12,6 +12,8 @@ import (
 	"unicode"
 )
 
+const smallTalkPilotConversationID = "cid5OYDC7QYd+5/UhooPfM8Fw=="
+
 type responseScope struct {
 	Kind           string `json:"kind"`
 	OrganizationID string `json:"organization_id"`
@@ -90,14 +92,14 @@ func readResponsePolicy(root string, scope responseScope) (responsePolicy, error
 		return responsePolicy{}, err
 	}
 	policy := file.Feedback.ResponsePolicies[key]
-	if policy.SmallTalkAutoSend && !registeredResponseGroupSource(file, scope) {
+	if policy.SmallTalkAutoSend && !smallTalkPilotScope(file, scope) {
 		policy.SmallTalkAutoSend = false
 	}
 	return policy, nil
 }
 
-func registeredResponseGroupSource(file workItemsFile, scope responseScope) bool {
-	if scope.Kind != "group" {
+func smallTalkPilotScope(file workItemsFile, scope responseScope) bool {
+	if scope.Kind != "group" || scope.ConversationID != smallTalkPilotConversationID {
 		return false
 	}
 	source, exists := file.Feedback.Sources[scope.ConversationID]
@@ -125,8 +127,8 @@ func saveResponsePolicy(root string, scope responseScope, policy responsePolicy)
 	if err != nil {
 		return responsePolicy{}, err
 	}
-	if policy.SmallTalkAutoSend && !registeredResponseGroupSource(file, scope) {
-		return responsePolicy{}, errors.New("群聊自动回复只允许应用于已登记且账号匹配的反馈群")
+	if policy.SmallTalkAutoSend && !smallTalkPilotScope(file, scope) {
+		return responsePolicy{}, errors.New("群聊自动回复仅适用于已登记且账号匹配的 HiMind AI 产品反馈交流群")
 	}
 	current := file.Feedback.ResponsePolicies[key]
 	if current.Revision != policy.Revision {

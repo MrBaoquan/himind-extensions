@@ -12,6 +12,12 @@ import (
 )
 
 func TestAutomaticSmallTalkReplyUsesOnlyBoundCapabilityBroker(t *testing.T) {
+	root := t.TempDir()
+	scope := responseScope{Kind: "group", OrganizationID: "org", AccountID: "account", ConversationID: smallTalkPilotConversationID}
+	if _, err := saveFeedbackSource(root, feedbackSource{ConversationID: scope.ConversationID,
+		OrganizationID: scope.OrganizationID, AccountID: scope.AccountID, Mode: "support"}); err != nil {
+		t.Fatal(err)
+	}
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
@@ -25,7 +31,7 @@ func TestAutomaticSmallTalkReplyUsesOnlyBoundCapabilityBroker(t *testing.T) {
 		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
 			t.Fatal(err)
 		}
-		if payload.Capability != productfeedback.ReplyCapability || payload.Input.ConversationID != "cid-approved-group" ||
+		if payload.Capability != productfeedback.ReplyCapability || payload.Input.ConversationID != scope.ConversationID ||
 			payload.Input.MessageID != "message-17" || payload.Input.SenderID != "sender-2" {
 			t.Fatalf("broker request = %+v", payload)
 		}
@@ -35,16 +41,36 @@ func TestAutomaticSmallTalkReplyUsesOnlyBoundCapabilityBroker(t *testing.T) {
 	t.Setenv("HIMIND_CAPABILITY_BROKER_URL", server.URL+"/invoke")
 	t.Setenv("HIMIND_CAPABILITY_BROKER_TOKEN", "fixture-token")
 	request := productfeedback.ReplyRequest{
-		OrganizationID: "org", AccountID: "account", ConversationID: "cid-approved-group",
+		OrganizationID: scope.OrganizationID, AccountID: scope.AccountID, ConversationID: scope.ConversationID,
 		MessageID: "message-17", SenderID: "sender-2", Text: "谢谢，周末愉快！",
 	}
-	receipt, err := sendAutomaticSmallTalkReply(request)
+	if _, err := sendAutomaticSmallTalkReply(root, request); err == nil || calls != 0 {
+		t.Fatalf("reply attempted while the policy was off: calls=%d error=%v", calls, err)
+	}
+	policy, err := saveResponsePolicy(root, scope, responsePolicy{SmallTalk: true, SmallTalkAutoSend: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outsidePilot := request
+	outsidePilot.ConversationID = "other-group"
+	if _, err := sendAutomaticSmallTalkReply(root, outsidePilot); err == nil || calls != 0 {
+		t.Fatalf("reply attempted in another group: calls=%d error=%v", calls, err)
+	}
+	receipt, err := sendAutomaticSmallTalkReply(root, request)
 	if err != nil || !receipt.(productfeedback.ReplyReceipt).Sent || calls != 1 {
 		t.Fatalf("receipt=%+v calls=%d error=%v", receipt, calls, err)
 	}
-	request.Text = "我已经完成工作台修复了 https://example.invalid"
-	if _, err := sendAutomaticSmallTalkReply(request); err == nil || calls != 1 {
+	invalidText := request
+	invalidText.Text = "我已经完成工作台修复了 https://example.invalid"
+	if _, err := sendAutomaticSmallTalkReply(root, invalidText); err == nil || calls != 1 {
 		t.Fatalf("non-small-talk request sent: calls=%d error=%v", calls, err)
+	}
+	policy.SmallTalkAutoSend = false
+	if _, err := saveResponsePolicy(root, scope, policy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sendAutomaticSmallTalkReply(root, request); err == nil || calls != 1 {
+		t.Fatalf("reply attempted after switching the policy off: calls=%d error=%v", calls, err)
 	}
 }
 

@@ -89,7 +89,7 @@ func TestConversationResponseRuleScopeAndConflict(t *testing.T) {
 
 func TestConversationResponsePolicyPersistsWithoutMessages(t *testing.T) {
 	root := t.TempDir()
-	group := responseScope{Kind: "group", OrganizationID: "org", AccountID: "account", ConversationID: "conversation"}
+	group := responseScope{Kind: "group", OrganizationID: "org", AccountID: "account", ConversationID: smallTalkPilotConversationID}
 	direct := group
 	direct.Kind = "direct"
 	file, err := readWorkItems(root)
@@ -143,13 +143,14 @@ func TestConversationResponsePolicyPersistsWithoutMessages(t *testing.T) {
 
 func TestConversationAutoSendSettingRequiresGroupAndSmallTalk(t *testing.T) {
 	root := t.TempDir()
-	group := responseScope{Kind: "group", OrganizationID: "org", AccountID: "reader", ConversationID: "room"}
+	group := responseScope{Kind: "group", OrganizationID: "org", AccountID: "reader", ConversationID: smallTalkPilotConversationID}
 	file, err := readWorkItems(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	file.Feedback.Sources = map[string]feedbackSource{
 		group.ConversationID: {OrganizationID: group.OrganizationID, AccountID: group.AccountID, Mode: "support"},
+		"other-group":        {OrganizationID: group.OrganizationID, AccountID: group.AccountID, Mode: "support"},
 	}
 	if err := writeWorkItems(root, file); err != nil {
 		t.Fatal(err)
@@ -165,8 +166,17 @@ func TestConversationAutoSendSettingRequiresGroupAndSmallTalk(t *testing.T) {
 	if _, err := saveResponsePolicy(root, group, responsePolicy{SmallTalkAutoSend: true}); err == nil {
 		t.Fatal("automatic reply accepted while small talk is disabled")
 	}
+	for _, scope := range []responseScope{
+		{Kind: "group", OrganizationID: group.OrganizationID, AccountID: group.AccountID, ConversationID: "other-group"},
+		{Kind: "group", OrganizationID: "other-org", AccountID: group.AccountID, ConversationID: group.ConversationID},
+		{Kind: "group", OrganizationID: group.OrganizationID, AccountID: "other-reader", ConversationID: group.ConversationID},
+	} {
+		if _, err := saveResponsePolicy(root, scope, responsePolicy{SmallTalk: true, SmallTalkAutoSend: true}); err == nil {
+			t.Fatalf("automatic reply accepted outside the pilot scope: %+v", scope)
+		}
+	}
 	material := &streamFeedbackMaterial{Kind: "group", OrganizationID: "org", AccountID: "reader"}
-	material.Message.ConversationID = "room"
+	material.Message.ConversationID = group.ConversationID
 	material.Message.Text = "@我 周末过得怎么样？"
 	decision, err := planStreamResponse(root, material)
 	if err != nil || decision.State != "chat_draft" || !decision.SmallTalkAutoSend {
