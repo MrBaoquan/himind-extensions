@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "指定反馈群的闲聊自动回复在保存和发送时均校验群、组织与账号。已有单群接收设置时，仍使用账号级接收的精确外发授权。",
-  "version": "0.33.4",
+  "release_notes": "改进接收与规则设置布局，添加群聊时可选择所有成员或指定成员，复用账号级群 @ 接收。",
+  "version": "0.33.5",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -734,12 +734,13 @@
     },
     {
       "id": "work-log.feedback.source.save",
-      "description": "保存群处理方式、产品资料范围和可选 Agent 工作区",
+      "description": "保存群处理方式、会话规则适用成员、产品资料范围和可选 Agent 工作区",
       "availability": "local",
       "risk_level": "local_write",
       "input_schema": {
         "type": "object",
         "properties": {
+          "operation": {"type": "string", "enum": ["group_audience"]},
           "log_root": {
             "type": "string"
           },
@@ -771,6 +772,15 @@
               },
               "label": {
                 "type": "string"
+              },
+              "group_audience": {
+                "type": "object",
+                "properties": {
+                  "mode": {"type": "string", "enum": ["all", "selected"]},
+                  "sender_ids": {"type": "array", "maxItems": 64, "items": {"type": "string"}}
+                },
+                "required": ["mode"],
+                "additionalProperties": false
               },
               "actions": {
                 "type": "object",

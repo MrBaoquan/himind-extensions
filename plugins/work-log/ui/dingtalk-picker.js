@@ -19,20 +19,23 @@
     }
     const option = (id, name) => '<option value="' + esc(id) + '">' + esc(name) + '</option>';
 
-    function render(kind, existing = [], required = true) {
+    function render(kind, existing = [], required = true, { optionalSearch = false } = {}) {
       const group = kind === 'group';
       const noun = group ? '群聊' : '人员';
-      return '<fieldset class="feedback-wide dingtalk-picker" data-dingtalk-picker="' + kind + '"><legend>' +
-        (group ? '钉钉群聊' : '允许接收的人员') + '</legend><div class="feedback-actions">' +
-        '<label class="field"><span>' + noun + '名称</span><input data-picker-query maxlength="80" type="search"></label>' +
+      const search = '<div class="feedback-actions"><label class="field"><span>' + noun +
+        '名称</span><input data-picker-query maxlength="80" type="search"></label>' +
         '<button class="btn" type="button" data-picker-action="search">搜索</button></div>' +
-        '<p class="meta" data-picker-status role="status"></p><div class="feedback-actions">' +
+        '<p class="meta" data-picker-status role="status"></p>' +
+        (group ? '<button class="btn" type="button" data-picker-action="more" hidden>更多群聊</button>' : '');
+      return '<fieldset class="feedback-wide dingtalk-picker" data-dingtalk-picker="' + kind + '"><legend>' +
+        (group ? '钉钉群聊' : '选择成员') + '</legend>' + (optionalSearch ? '' : search) + '<div class="feedback-actions">' +
         '<label class="field"><span>' + (group ? '选择群聊' : '搜索结果') + '</span><select data-picker-result' +
         (group ? ' name="conversation_id"' + (required ? ' required' : '') : '') + '>' + option('', '请选择' + noun) +
         existing.map((choice, index) => '<option value="' + esc(choice.id) + '"' + (index === 0 ? ' selected' : '') +
           '>' + esc(choice.name) + '</option>').join('') +
-        '</select></label>' + (group ? '<button class="btn" type="button" data-picker-action="more" hidden>更多群聊</button>' :
+        '</select></label>' + (group ? '' :
           '<button class="btn" type="button" data-picker-action="add">加入接收范围</button>') + '</div>' +
+        (optionalSearch ? '<details class="group-search"><summary>搜索其他群聊</summary>' + search + '</details>' : '') +
         (group ? '' : '<div data-picker-people></div>') + '</fieldset>';
     }
 
@@ -87,7 +90,9 @@
         if (kind === 'person' && form.elements.kind?.value === 'direct' && !choice.peer_id) continue;
         select.add(new Option([choice.name, choice.detail].filter(Boolean).join(' · '), choice.id));
       }
-      if ([...select.options].some(choice => choice.value === previous)) select.value = previous;
+      if (kind === 'group' && picker.results.size === 1 && !more) select.value = picker.results.keys().next().value;
+      else if ([...select.options].some(choice => choice.value === previous)) select.value = previous;
+      if (select.value !== previous) select.dispatchEvent(new Event('change', { bubbles: true }));
       status.textContent = select.options.length > 1 ? '' : '没有匹配结果，请换一个关键词。';
       picker.query = query;
       picker.cursor = result.next_cursor;
@@ -109,6 +114,12 @@
       renderPeople(picker, new Map());
     }
 
-    return { act, label, lookup, render, selectedPeople, clearPeople };
+    function setPeople(picker, list) {
+      const choices = new Map(list.map(choice => [choice.id, choice]));
+      people.set(picker, choices);
+      renderPeople(picker, choices);
+    }
+
+    return { act, label, lookup, render, selectedPeople, clearPeople, setPeople };
   };
 })();

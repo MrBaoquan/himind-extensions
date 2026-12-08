@@ -164,9 +164,8 @@
     function render() {
       const { policy } = state;
       const options = [{ key: '', label: '示例会话' }, ...state.scopes];
-      return '<header class="feedback-pane-head"><h2>会话应答规则</h2>' + action('live-response-close', '返回收件箱') +
-        (route() ? '<button class="btn" type="submit" form="conversation-response" data-response-action="save">保存设置</button>' : '') +
-        '<button class="btn primary" type="submit" form="conversation-response" data-response-action="preview">试跑</button>' +
+      return '<header class="feedback-pane-head"><h2>会话应答规则</h2>' +
+        (route() ? '<button class="btn primary" type="submit" form="conversation-response" data-response-action="save">保存设置</button>' : '') +
         '</header><div class="todo-scroll feedback-pane-body">' +
         (route() ? '<p class="meta">' + (route().live ? '按下列规则为新消息拟稿，草稿在收件箱审阅。' :
           '要启用实时拟稿，请在接收范围保存并批准此会话。') + '</p>' : '') +
@@ -183,12 +182,12 @@
             state.autoSendAuthorization.state === 'pending' ? '等待审批' : state.autoSendAuthorization.state) + '</p>' : '') +
           '</section>' : '') +
         input('产品', 'product', policy.product, 120) + input('产品版本（选填）', 'version', policy.version, 48) +
-        '<label class="field feedback-wide"><span>试跑消息</span><textarea name="message" rows="3" maxlength="1500" ' +
-        'placeholder="输入一句模拟消息">' + esc(state.text) + '</textarea></label>' +
-        (state.result ? '<div class="feedback-wide">' + renderResult() + '</div>' : '') +
-        renderReplay() +
         '<section class="support-knowledge feedback-wide"><h3>会话专用规则</h3><div class="feedback-form">' +
         policy.rules.map(renderRule).join('') + '<div>' + action('live-response-add', '添加规则') + '</div></div></section>' +
+        '<details class="feedback-wide"' + (state.result || state.text || !route() ? ' open' : '') + '><summary>试跑规则</summary>' +
+        '<label class="field"><span>模拟消息</span><textarea name="message" rows="3" maxlength="1500" ' +
+        'placeholder="输入一句模拟消息">' + esc(state.text) + '</textarea></label>' +
+        '<button class="btn" type="submit" data-response-action="preview">试跑</button>' + renderResult() + renderReplay() + '</details>' +
         '</form></div>';
     }
 

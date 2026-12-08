@@ -194,6 +194,52 @@ func TestConversationAutoSendSettingRequiresGroupAndSmallTalk(t *testing.T) {
 	}
 }
 
+func TestGroupResponseAudienceIsAdditiveAndScoped(t *testing.T) {
+	root := t.TempDir()
+	scope := responseScope{Kind: "group", OrganizationID: "org", AccountID: "account", ConversationID: smallTalkPilotConversationID}
+	source := feedbackSource{ConversationID: scope.ConversationID, OrganizationID: scope.OrganizationID,
+		AccountID: scope.AccountID, Label: "已登记群", Mode: "support", Product: "HiMind"}
+	if _, err := saveFeedbackSource(root, source); err != nil {
+		t.Fatal(err)
+	}
+	patch := feedbackSource{ConversationID: scope.ConversationID, OrganizationID: scope.OrganizationID, AccountID: scope.AccountID,
+		GroupAudience: &feedbackGroupAudience{Mode: "all"}}
+	got, err := saveFeedbackGroupAudience(root, patch)
+	if err != nil || got.(feedbackSource).Product != source.Product || got.(feedbackSource).Label != source.Label {
+		t.Fatalf("saved audience modified source details: %+v, %v", got, err)
+	}
+	if _, err := saveResponsePolicy(root, scope, responsePolicy{SmallTalk: true, SmallTalkAutoSend: true}); err != nil {
+		t.Fatal(err)
+	}
+	message := &streamFeedbackMaterial{Kind: "group", OrganizationID: scope.OrganizationID, AccountID: scope.AccountID}
+	message.Message.ConversationID, message.Message.Text, message.Message.SenderID = scope.ConversationID, "周末愉快", "another-member"
+	if result, err := planStreamResponse(root, message); err != nil || !result.SmallTalkAutoSend {
+		t.Fatalf("unlisted member rejected in all-members mode: %+v, %v", result, err)
+	}
+	patch.GroupAudience = &feedbackGroupAudience{Mode: "selected", SenderIDs: []string{"selected-member"}}
+	if _, err := saveFeedbackGroupAudience(root, patch); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := planStreamResponse(root, message); err != nil || result.State != "no_reply" {
+		t.Fatalf("unselected member received a response: %+v, %v", result, err)
+	}
+	message.Message.SenderID = "selected-member"
+	if result, err := planStreamResponse(root, message); err != nil || !result.SmallTalkAutoSend {
+		t.Fatalf("selected member rejected: %+v, %v", result, err)
+	}
+	patch.AccountID = "other-account"
+	if _, err := saveFeedbackGroupAudience(root, patch); err == nil {
+		t.Fatal("another account overwrote the group audience")
+	}
+	source.Label = "已改名"
+	if _, err := saveFeedbackSource(root, source); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := planStreamResponse(root, message); err != nil || !result.SmallTalkAutoSend {
+		t.Fatalf("source edit dropped its audience: %+v, %v", result, err)
+	}
+}
+
 func TestLiveConversationResponseRoutesAndPrecedence(t *testing.T) {
 	root := t.TempDir()
 	material := &streamFeedbackMaterial{Kind: "direct", OrganizationID: "org", AccountID: "reader"}

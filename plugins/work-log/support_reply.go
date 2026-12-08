@@ -426,12 +426,12 @@ func sendAutomaticSmallTalkReply(root string, request productfeedback.ReplyReque
 		len([]rune(request.Text)) > 1500 || strings.ContainsRune(request.Text, 0) || supportLink.MatchString(request.Text) {
 		return nil, errors.New("群聊自动回复身份或正文无效")
 	}
-	policy, err := readResponsePolicy(root, responseScope{Kind: "group", OrganizationID: request.OrganizationID,
+	policy, audience, err := readResponseSettings(root, responseScope{Kind: "group", OrganizationID: request.OrganizationID,
 		AccountID: request.AccountID, ConversationID: request.ConversationID})
 	if err != nil {
 		return nil, err
 	}
-	if !policy.SmallTalk || !policy.SmallTalkAutoSend {
+	if !audience.allows(request.SenderID) || !policy.SmallTalk || !policy.SmallTalkAutoSend {
 		return nil, errors.New("此会话未开启群闲聊自动回复")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 115*time.Second)

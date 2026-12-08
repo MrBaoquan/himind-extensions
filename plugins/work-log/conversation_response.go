@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -83,19 +84,33 @@ func (scope responseScope) key() (string, error) {
 }
 
 func readResponsePolicy(root string, scope responseScope) (responsePolicy, error) {
+	policy, _, err := readResponseSettings(root, scope)
+	return policy, err
+}
+
+func readResponseSettings(root string, scope responseScope) (responsePolicy, *feedbackGroupAudience, error) {
 	key, err := scope.key()
 	if err != nil {
-		return responsePolicy{}, err
+		return responsePolicy{}, nil, err
 	}
 	file, err := readWorkItems(root)
 	if err != nil {
-		return responsePolicy{}, err
+		return responsePolicy{}, nil, err
 	}
 	policy := file.Feedback.ResponsePolicies[key]
 	if policy.SmallTalkAutoSend && !smallTalkPilotScope(file, scope) {
 		policy.SmallTalkAutoSend = false
 	}
-	return policy, nil
+	source := file.Feedback.Sources[scope.ConversationID]
+	if scope.Kind == "group" && source.OrganizationID == scope.OrganizationID && source.AccountID == scope.AccountID {
+		return policy, source.GroupAudience, nil
+	}
+	return policy, nil, nil
+}
+
+func (audience *feedbackGroupAudience) allows(sender string) bool {
+	return audience == nil || audience.Mode == "all" ||
+		(audience.Mode == "selected" && sender != "" && slices.Contains(audience.SenderIDs, sender))
 }
 
 func smallTalkPilotScope(file workItemsFile, scope responseScope) bool {
@@ -261,11 +276,11 @@ func planStreamResponse(root string, material *streamFeedbackMaterial) (response
 	}
 	scope := responseScope{Kind: material.Kind, OrganizationID: material.OrganizationID,
 		AccountID: material.AccountID, ConversationID: material.Message.ConversationID}
-	policy, err := readResponsePolicy(root, scope)
+	policy, audience, err := readResponseSettings(root, scope)
 	if err != nil {
 		return responseDecision{}, err
 	}
-	if policy.Revision == 0 || (!policy.ProductAnswer && !policy.SmallTalk) {
+	if !audience.allows(material.Message.SenderID) || policy.Revision == 0 || (!policy.ProductAnswer && !policy.SmallTalk) {
 		return responseDecision{State: "no_reply"}, nil
 	}
 	text := strings.TrimSpace(material.Message.Text)

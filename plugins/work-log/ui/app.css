@@ -77,6 +77,66 @@ body {
 .feedback-inbox .feedback-pane-head form .field:first-child { flex: 1 1 120px; }
 .feedback-inbox .feedback-pane-head form input[type="number"] { width: 70px; }
 .feedback-pane-body { padding: 14px 16px; }
+.live-settings { grid-template-columns: clamp(152px, 22%, 224px) minmax(0, 1fr); }
+.live-settings-nav {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 8px;
+  background: var(--bg);
+  border-inline-end: 1px solid var(--line);
+}
+.live-settings-link {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.live-settings-link:hover, .live-settings-link[aria-current="page"] { background: var(--accent-soft); }
+.live-settings-link[aria-current="page"] { color: var(--accent); font-weight: 600; }
+.live-settings-accounts { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
+.live-settings-body { padding: 16px 24px; }
+.live-config-form { display: grid; gap: 16px; max-width: 620px; min-width: 0; }
+.live-config-intro { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 16px; }
+.live-config-form fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.live-config-form legend { padding: 0; font-weight: 600; }
+.live-config-form .dingtalk-picker .feedback-actions { margin-top: 4px; }
+.live-config-form .field { min-width: 0; }
+.live-config-form .field select, .live-config-form .field input { min-width: 0; max-width: 100%; }
+.group-search { margin-top: 8px; }
+.group-search > summary { color: var(--accent); cursor: pointer; }
+.live-audience-options { display: grid; gap: 8px; margin-top: 6px; }
+.live-audience-options > label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.live-audience-options > label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.live-audience-options small, .live-saved-groups small { display: block; color: var(--meta); }
+.live-config-form [data-picker-people] { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.live-saved-groups { margin: 0; padding: 0; list-style: none; }
+.live-saved-groups li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.live-saved-groups li > div { min-width: 0; overflow-wrap: anywhere; }
+.live-saved-groups li > button { flex-shrink: 0; }
 .support-questions {
   list-style: none;
   padding: 0;
@@ -107,6 +167,11 @@ body {
 @media (max-width: 620px) {
   .feedback-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
   .feedback-inbox { border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .live-settings { grid-template-rows: auto minmax(0, 1fr); }
+  .live-settings-nav { display: flex; flex-wrap: wrap; gap: 4px; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .live-settings-link { width: auto; }
+  .live-settings-accounts { display: contents; }
+  .live-settings-body { padding: 12px 16px; }
 }
 
 .feedback-panel h2 { margin: 0 0 12px; font-size: 17px; }

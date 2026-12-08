@@ -3,7 +3,7 @@
 
   window.buildWorkLogLiveInbox = ({
     invoke, esc, action, projects, picker, sourceName, sourceFor, sourceList = () => [], feedbackFor = () => null,
-    storedMessages = () => [], messageTime, renderComposer = () => '',
+    storedMessages = () => [], messageTime, renderComposer = () => '', onGroupSaved = () => {},
   }) => {
     const call = (operation, fields = {}) => invoke('host.channel.stream.v1', { operation, ...fields });
     const state = { subscriptions: [], inbox: [], failedInboxCount: 0, id: '', message: '', previous: null, config: false, draft: null, rules: [], ruleForm: false, receipt: null, accountSettings: false, accountMentionsSupported: false, accountDirectSupported: false, configKind: '' };
@@ -27,6 +27,8 @@
     const accountMention = subscription => Boolean(subscription?.scopes[0]?.account_mentions);
     const accountDirect = subscription => Boolean(subscription?.scopes[0]?.account_direct);
     const accountWide = subscription => accountMention(subscription) || accountDirect(subscription);
+    const activeMentions = scope => state.subscriptions.find(row => row.enabled && accountMention(row) &&
+      (!scope || sameAccount(row.scopes[0], scope)));
     const groupName = (id, account = current()?.scopes[0]?.account_id) =>
       sourceName(id) || picker.label('group', account, id, '已登记群聊');
     const personName = (id, index, account = current()?.scopes[0]?.account_id) =>
@@ -262,39 +264,39 @@
         for (const subscription of state.subscriptions) {
           for (const scope of subscription.scopes || []) {
             if (scope.account_mentions && subscription.enabled) {
-              for (const group of sourceList().filter(item => item.conversation_id === autoReplyConversation &&
-                item.organization_id === scope.organization_id && item.account_id === scope.account_id)) {
+              for (const group of sourceList().filter(item => (item.group_audience || item.conversation_id === autoReplyConversation) &&
+                sameAccount(item, scope))) {
                 options.push({
                   key: JSON.stringify([scope.organization_id, scope.account_id, 'group', group.conversation_id]),
                   label: kinds.group + ' · ' + groupName(group.conversation_id, scope.account_id),
                   senderIds: [], accountMentions: true, subscriptionId: subscription.id,
                   product: group.product, version: group.product_version,
-                  live: subscription.enabled, autoSendSupported: true,
+                  live: true, autoSendSupported: group.conversation_id === autoReplyConversation,
                   scope: { kind: 'group', organization_id: scope.organization_id, account_id: scope.account_id,
                     conversation_id: group.conversation_id },
                 });
               }
             }
             options.push(...scope.routes.map((route, index) => {
-        const conversation = scope.kind === 'group' ? groupName(route.conversation_id, scope.account_id) :
-          personName(route.sender_ids[0], index, scope.account_id);
-        const group = scope.kind === 'group' ? sourceFor?.(route.conversation_id) : null;
-        return {
-          key: JSON.stringify([scope.organization_id, scope.account_id, scope.kind, route.conversation_id]),
-          label: kinds[scope.kind] + ' · ' + conversation, senderIds: route.sender_ids,
-          accountMentions: false, subscriptionId: subscription.id,
-          product: group?.product, version: group?.product_version,
-          live: Boolean(current()?.enabled && current()?.reply_drafts),
-          autoSendSupported: false,
-          scope: { kind: scope.kind, organization_id: scope.organization_id, account_id: scope.account_id,
-            conversation_id: route.conversation_id },
-        };
+              const conversation = scope.kind === 'group' ? groupName(route.conversation_id, scope.account_id) :
+                personName(route.sender_ids[0], index, scope.account_id);
+              const group = scope.kind === 'group' ? sourceFor?.(route.conversation_id) : null;
+              return {
+                key: JSON.stringify([scope.organization_id, scope.account_id, scope.kind, route.conversation_id]),
+                label: kinds[scope.kind] + ' · ' + conversation, senderIds: route.sender_ids,
+                accountMentions: false, subscriptionId: subscription.id,
+                product: group?.product, version: group?.product_version,
+                live: subscription.enabled && subscription.reply_drafts,
+                autoSendSupported: false,
+                scope: { kind: scope.kind, organization_id: scope.organization_id, account_id: scope.account_id,
+                  conversation_id: route.conversation_id },
+              };
             }));
           }
         }
         const byScope = new Map();
         for (const entry of options) {
-          if (!byScope.get(entry.key)?.autoSendSupported || entry.autoSendSupported) {
+          if (!byScope.get(entry.key)?.accountMentions || entry.accountMentions) {
             byScope.set(entry.key, entry);
           }
         }
@@ -382,15 +384,35 @@
 
     async function configure(form) {
       const draft = state.draft;
-      const { organization_id, account_id } = form.dingtalkAccount || draft || await picker.lookup({ kind: 'account' });
+      const kind = form.elements.kind.value;
+      let conversation_id = kind === 'group' ? form.elements.conversation_id.value : '';
+      const savedGroup = kind === 'group' ? sourceFor?.(conversation_id) : null;
+      const knownAccount = savedGroup?.account_id && savedGroup.organization_id ? savedGroup : null;
+      const { organization_id, account_id } = form.dingtalkAccount || knownAccount || draft || await picker.lookup({ kind: 'account' });
       if (draft && (draft.account_id !== account_id || draft.organization_id !== organization_id)) {
         throw new Error('此接收范围属于其他钉钉账号。请切换到对应账号后编辑。');
       }
-      const kind = form.elements.kind.value;
-      let conversation_id = kind === 'group' ? form.elements.conversation_id.value : '';
       let peer_id;
       const people = picker.selectedPeople(form.querySelector('[data-dingtalk-picker="person"]'));
       let sender_ids = people.map(person => person.id);
+      if (kind === 'group') {
+        if (!conversation_id) throw new Error('请选择钉钉群聊。');
+        const mode = form.elements.group_audience.value;
+        const scope = { organization_id, account_id, conversation_id };
+        if (activeMentions(scope)) {
+          if (mode === 'selected' && !sender_ids.length) throw new Error('请加入至少一位成员。');
+          const source = await invoke('work-log.feedback.source.save', { operation: 'group_audience', source: {
+            ...scope, label: form.elements.conversation_id.selectedOptions[0].textContent,
+            group_audience: { mode, ...(mode === 'selected' ? { sender_ids } : {}) },
+          } });
+          onGroupSaved(source);
+          state.draft = null;
+          state.config = false;
+          if (response) await response.open({ kind, ...scope });
+          return '群聊范围已保存，正在使用账号的群 @ 接收。';
+        }
+        if (mode === 'all') throw new Error('请先在「账号接收」开启当前钉钉账号的群内 @我。');
+      }
       if (kind === 'direct' && people.length) {
         peer_id = people[0].peer_id;
         const direct = await picker.lookup({ kind: 'direct', peer_id });
@@ -413,8 +435,8 @@
       };
       if (kind === 'direct') pending.peer_id = peer_id;
       const prior = state.subscriptions.find(row => !accountWide(row) && sameAccount(row.scopes[0], pending));
-      const scopes = (prior?.scopes || []).filter(scope => scope.kind !== pending.kind || pending.kind === 'group' ||
-        scope.peer_id !== pending.peer_id);
+      const scopes = (prior?.scopes || []).filter(scope => scope.kind !== pending.kind ||
+        (pending.kind === 'direct' && scope.peer_id !== pending.peer_id));
       if (pending.kind === 'group') {
         const original = prior?.scopes.find(scope => scope.kind === 'group');
         pending.routes.push(...(original?.routes || []).filter(route => route.conversation_id !== pending.routes[0].conversation_id));
@@ -426,12 +448,15 @@
       state.draft = null;
       state.config = false;
       await refresh({ settings: true });
+      return '已提交接收范围审批。批准后可启用。';
     }
 
     async function act(name, value) {
       if (response) response.state.open = false;
       if (name === 'live-account-settings' || name === 'live-account-close') {
         state.accountSettings = name === 'live-account-settings';
+        state.config = false;
+        state.ruleForm = false;
         return '';
       }
       if (name === 'live-account-mentions-on' || name === 'live-account-direct-on') {
@@ -478,21 +503,31 @@
           return '';
         }
         case 'live-response':
+          state.config = false;
+          state.ruleForm = false;
           await response.open(selectedMessage(rows()));
           return '';
         case 'live-response-close':
           return '';
         case 'live-add':
+        case 'live-edit-group':
           state.config = true;
           state.ruleForm = false;
           state.draft = null;
-          state.configKind = '';
+          state.configKind = 'group';
+          state.configGroup = value || '';
+          return '';
+        case 'live-config-close':
+          state.config = false;
+          state.draft = null;
+          state.ruleForm = false;
           return '';
         case 'live-edit':
           state.config = true;
           state.ruleForm = false;
           state.draft = current()?.scopes.find(scope => scope.kind === 'group') || current()?.scopes[0] || null;
           state.configKind = '';
+          state.configGroup = '';
           return '';
         case 'live-rule':
           state.ruleForm = !state.ruleForm;
@@ -603,25 +638,62 @@
       }).join('') + '</ul></section>';
     }
 
+    function updateConfig(form, resetAudience = false) {
+      const group = form.elements.kind.value === 'group';
+      const selection = form.elements.conversation_id;
+      const id = selection.value;
+      const people = form.querySelector('[data-dingtalk-picker="person"]');
+      const source = group ? sourceFor?.(id) : null;
+      const account = form.dingtalkAccount || (source?.account_id && source.organization_id ? source : null)
+        || state.draft || current()?.scopes[0];
+      const mentions = activeMentions(account);
+      const audience = source?.group_audience;
+      if (resetAudience) {
+        const previous = state.draft?.routes.find(route => route.conversation_id === id);
+        form.elements.group_audience.value = audience?.mode || (previous ? 'selected' : 'all');
+        picker.clearPeople(people);
+        picker.setPeople(people, (audience?.sender_ids || previous?.sender_ids || [])
+          .map((sender, index) => ({ id: sender, name: personName(sender, index, account?.account_id) })));
+      }
+      const all = group && form.elements.group_audience.value === 'all';
+      selection.required = group;
+      form.querySelector('[data-live-group]').hidden = !group;
+      form.querySelector('[data-live-audience]').hidden = !group || !id;
+      form.querySelector('[data-live-people]').hidden = group && (!id || all);
+      form.querySelector('[data-live-needs-account]').hidden = !all || !id || Boolean(mentions);
+      const submit = form.closest('.feedback-pane').querySelector('[form="feedback-live-config"]');
+      submit.textContent = group && mentions ? '保存并设置规则' : '申请接收审批';
+      submit.hidden = group && (!id || (all && !mentions));
+    }
+
     function renderConfig() {
       const draft = state.draft;
-      const route = draft?.routes[0];
       const group = (draft?.kind || state.configKind) !== 'direct';
-      const account = draft ? picker.label('account', draft.account_id, draft.account_id, '已登记钉钉账号') : '';
-      const groupChoices = group && draft ? draft.routes.map(entry => ({
+      const reference = draft || current()?.scopes[0];
+      const account = reference ? picker.label('account', reference.account_id, reference.account_id, '已登记钉钉账号') : '';
+      const initial = state.configGroup || draft?.routes[0]?.conversation_id;
+      const configured = sourceList().filter(entry => entry.account_id && entry.organization_id &&
+        (!reference || !draft || sameAccount(reference, entry)))
+        .map(entry => ({ id: entry.conversation_id, name: groupName(entry.conversation_id, entry.account_id) }));
+      const legacy = draft?.kind === 'group' ? draft.routes.map(entry => ({
         id: entry.conversation_id, name: groupName(entry.conversation_id, draft.account_id),
       })) : [];
-      return '<header class="feedback-pane-head"><h2>设置接收来源</h2>' +
-        '<button class="btn primary" type="submit" form="feedback-live-config">申请接收审批</button></header>' +
-        '<div class="todo-scroll feedback-pane-body"><form id="feedback-live-config" class="feedback-form" data-feedback-form="live-config">' +
-        '<label class="field"><span>来源类型</span><select name="kind"><option value="group">群内 @我</option>' +
+      const groupChoices = [...new Map([...legacy, ...configured].map(entry => [entry.id, entry])).values()];
+      if (initial) groupChoices.sort((a, b) => Number(b.id === initial) - Number(a.id === initial));
+      return '<header class="feedback-pane-head"><h2>' + (state.configGroup ? '群聊范围' : '设置会话') + '</h2>' +
+        action('live-config-close', '取消') +
+        '<button class="btn primary" type="submit" form="feedback-live-config">保存</button></header>' +
+        '<div class="todo-scroll feedback-pane-body live-settings-body"><form id="feedback-live-config" class="live-config-form" data-feedback-form="live-config">' +
+        '<div class="live-config-intro"><label class="field"><span>会话类型</span><select name="kind"><option value="group">群内 @我</option>' +
         '<option value="direct"' + (group ? '' : ' selected') + '>指定私聊</option></select></label>' +
-        '<p class="meta feedback-wide" data-picker-account>' + esc(account || '使用当前登录的钉钉账号') + '</p>' +
-        '<div class="feedback-wide" data-live-group' + (group ? '' : ' hidden') + '>' + picker.render('group', groupChoices, group) + '</div>' +
-        (route ? '<p class="meta feedback-wide">当前范围人员 · ' +
-          esc(route.sender_ids.map((id, index) => personName(id, index, draft.account_id)).join('、')) + '</p>' : '') +
-        picker.render('person') +
-        '</form><p class="meta">配置变更后需重新批准接收范围。私聊仅在此处供本人审阅。</p></div>';
+        '<p class="meta" data-picker-account>' + esc(account || '当前登录的钉钉账号') + '</p></div>' +
+        '<div data-live-group' + (group ? '' : ' hidden') + '>' + picker.render('group', groupChoices, group, { optionalSearch: true }) + '</div>' +
+        '<fieldset class="live-audience" data-live-audience hidden><legend>适用成员</legend><div class="live-audience-options">' +
+        '<label><input type="radio" name="group_audience" value="all" checked><span><strong>所有成员</strong><small>群内任何成员 @你 时适用</small></span></label>' +
+        '<label><input type="radio" name="group_audience" value="selected"><span><strong>指定成员</strong><small>仅所选成员 @你 时适用</small></span></label>' +
+        '</div></fieldset><div data-live-people hidden>' + picker.render('person') + '</div>' +
+        '<div class="live-account-required" data-live-needs-account hidden><p class="meta">开启钉钉账号的群内 @我接收后，可使用所有成员范围。</p>' +
+        action('live-account-settings', '打开账号接收') + '</div></form></div>';
     }
 
     function renderAccountSettings() {
@@ -656,27 +728,39 @@
       const selected = selectedMessage(rows());
       const command = !accountWide(connection) && (connection?.enabled ? action('live-disable', '撤销接收') :
         connection?.approval === 'approved' ? action('live-enable', '启用接收', '', 'primary') : '');
-      const accounts = state.subscriptions.length > 1 ? '<ul class="feedback-list">' + state.subscriptions.map(row =>
-        '<li>' + action('live-account', esc(picker.label('account', row.scopes[0].account_id, row.scopes[0].account_id,
-          '钉钉账号')) + (accountMention(row) ? ' · 群 @' : accountDirect(row) ? ' · 全部私聊' : ' · 指定会话'), row.id) + '</li>').join('') + '</ul>' : '';
-      return '<div class="feedback-split"><section class="feedback-pane feedback-inbox"><header class="feedback-pane-head"><h2>接收与规则</h2>' +
-        action('live-add', '添加接收来源') +
-        action('live-account-settings', '账号接收') +
-        (response && !response.state.open ? action('live-response', '会话应答规则') : '') +
-        '</header><div class="todo-scroll feedback-pane-body">' +
-        accounts + '</div></section><section class="feedback-pane">' +
+      const selectedSection = state.accountSettings ? 'account' : response?.state.open ? 'rules' : 'groups';
+      const nav = (name, label, value, selected) => '<button class="live-settings-link" type="button" data-feedback-action="' +
+        name + '" data-value="' + esc(value) + '"' + (selected ? ' aria-current="page"' : '') + '>' + esc(label) + '</button>';
+      const accounts = state.subscriptions.filter(row => !accountWide(row)).map(row =>
+        nav('live-account', picker.label('account', row.scopes[0].account_id, row.scopes[0].account_id, '钉钉账号'), row.id,
+          selectedSection === 'groups' && row.id === connection?.id)).join('');
+      const configuredGroups = sourceList().filter(group => group.group_audience || group.conversation_id === autoReplyConversation);
+      const savedGroups = configuredGroups.length ? '<ul class="live-saved-groups">' + configuredGroups.map(group =>
+        '<li><div><strong>' + esc(groupName(group.conversation_id, group.account_id)) + '</strong><small>' +
+        (group.group_audience?.mode === 'selected' ? '指定成员' : '所有成员') +
+        (activeMentions(group) ? ' · 群内 @我' : ' · 账号未启用群 @接收') + '</small></div>' +
+        action('live-edit-group', '编辑范围', group.conversation_id) + '</li>').join('') + '</ul>' :
+        '<p class="meta">添加群聊，设置哪些成员 @你 时适用会话规则。</p>';
+      return '<div class="feedback-split live-settings"><nav class="live-settings-nav" aria-label="接收与规则">' +
+        nav('live-config-close', '指定会话', '', selectedSection === 'groups') +
+        nav('live-account-settings', '账号接收', '', selectedSection === 'account') +
+        (response ? nav('live-response', '会话应答规则', '', selectedSection === 'rules') : '') +
+        (accounts ? '<div class="live-settings-accounts">' + accounts + '</div>' : '') +
+        '</nav><section class="feedback-pane">' +
         (state.accountSettings ? renderAccountSettings() : response?.state.open ? response.render() :
           state.config ? renderConfig() : state.ruleForm ? renderWorkflowForm(selected) :
-            '<header class="feedback-pane-head"><h2>接收范围</h2>' + (command || '') +
-            (connection && !accountWide(connection) ? action('live-edit', '编辑接收范围') : '') +
+            '<header class="feedback-pane-head"><h2>指定会话</h2>' + (command || '') +
+            (connection && !accountWide(connection) ? action('live-edit', '编辑接收审批') : '') +
             (connection?.enabled && groupRoutes().length ? action('live-rule', '配置消息触发工作流') : '') +
+            action('live-add', '添加会话', '', 'primary') +
             '</header><div class="todo-scroll feedback-pane-body">' +
-            (connection ? '<p class="meta">' + esc(connection.enabled ? statuses[connection.status] || '已启用' :
-              approvals[connection.approval] || '已停用') + '</p>' : '') + renderRules() + '</div>') +
+            savedGroups + (!accountWide(connection) && connection ? '<p class="meta">' + esc(connection.enabled ?
+              statuses[connection.status] || '已启用' : approvals[connection.approval] || '已停用') + '</p>' : '') +
+            renderRules() + '</div>') +
         '</section></div>';
     }
 
-    return { act, configure, refresh, render, material, openSource, configureWorkflow, workspaceOptions, senderOptions, response,
+    return { act, configure, updateConfig, refresh, render, material, openSource, configureWorkflow, workspaceOptions, senderOptions, response,
       selectMessage, focusMessage, selectConversation, focusFeedback, selectedReceipt: id => {
         const selected = records().find(row => row.request_id === id);
         return selected?.kind === 'group' ? renderRuns(selected) : '';

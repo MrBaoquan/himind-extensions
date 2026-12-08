@@ -31,6 +31,11 @@
       projects: () => state.projects || [], sourceName: id => state.data?.sources?.[id]?.label,
       sourceFor: id => state.data?.sources?.[id],
       sourceList: () => Object.values(state.data?.sources || {}),
+      onGroupSaved: source => {
+        state.data ||= { feedback: [], items: [], articles: {} };
+        state.data.sources ||= {};
+        state.data.sources[source.conversation_id] = source;
+      },
       feedbackFor: requestId => state.data?.feedback?.find(row => row.stream_origin?.request_id === requestId),
       storedMessages: () => state.data?.feedback || [], renderComposer,
       messageTime: value => messageTime(value) });
@@ -473,6 +478,8 @@
           !state.data && state.tab !== 'schedule' ? '<p class="todo-empty">正在读取…</p>' :
           state.tab === 'sources' ? renderSources() : '';
         panel.innerHTML = statusLine + (inInbox ? renderInboxNavigation() : subnav) + body;
+        const liveConfig = panel.querySelector('#feedback-live-config');
+        if (liveConfig) live.updateConfig(liveConfig, true);
         if (inInbox) {
           const timeline = panel.querySelector('.im-timeline');
           const target = timeline?.querySelector('[data-inbox-target]');
@@ -774,10 +781,9 @@
         input.form.querySelector('[data-product-scope]').hidden = input.value !== 'support' && !input.form.elements.action_product_answer.checked;
       } else if (input.name === 'action_product_answer') {
         input.form.querySelector('[data-product-scope]').hidden = !input.checked && input.form.elements.mode.value !== 'support';
-      } else if (input.name === 'kind' && input.form?.dataset.feedbackForm === 'live-config') {
-        input.form.querySelector('[data-live-group]').hidden = input.value === 'direct';
-        input.form.elements.conversation_id.required = input.value === 'group';
-        picker.clearPeople(input.form.querySelector('[data-dingtalk-picker="person"]'));
+      } else if (input.form?.dataset.feedbackForm === 'live-config' &&
+          ['kind', 'conversation_id', 'group_audience'].includes(input.name)) {
+        live.updateConfig(input.form, input.name !== 'group_audience');
       } else if (input.name === 'conversation_id' && input.form?.dataset.feedbackForm === 'stream-workflow') {
         input.form.querySelector('[data-workflow-senders]').innerHTML = live.senderOptions(input.value);
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'stream-workflow') {
@@ -1069,9 +1075,9 @@
           break;
         case 'live-config':
           void run(async () => {
-            await live.configure(form);
+            const message = await live.configure(form);
             render();
-            status('已提交接收范围审批。批准后可启用。');
+            status(message);
           });
           break;
         case 'knowledge':

@@ -28,6 +28,12 @@ type feedbackSource struct {
 	Product        string                 `json:"product,omitempty"`
 	ProductVersion string                 `json:"product_version,omitempty"`
 	Actions        *streamFeedbackActions `json:"actions,omitempty"`
+	GroupAudience  *feedbackGroupAudience `json:"group_audience,omitempty"`
+}
+
+type feedbackGroupAudience struct {
+	Mode      string   `json:"mode"`
+	SenderIDs []string `json:"sender_ids,omitempty"`
 }
 
 type feedbackInbox struct {
@@ -129,6 +135,9 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 	case "work-log.feedback.list":
 		return listFeedback(root)
 	case "work-log.feedback.source.save":
+		if in.Operation == "group_audience" {
+			return saveFeedbackGroupAudience(root, in.Source)
+		}
 		return saveFeedbackSource(root, in.Source)
 	case "work-log.feedback.collect":
 		return collectFeedback(root, in.ConversationID, in.Days)
@@ -281,6 +290,7 @@ func saveFeedbackSource(root string, source feedbackSource) (any, error) {
 	if source.Actions == nil {
 		source.Actions = old.Actions
 	}
+	source.GroupAudience = old.GroupAudience
 	if source.OrganizationID == "" && source.AccountID == "" {
 		source.OrganizationID, source.AccountID = old.OrganizationID, old.AccountID
 	} else if !channelstream.ValidIdentifier(source.OrganizationID) || !channelstream.ValidIdentifier(source.AccountID) ||
@@ -290,6 +300,52 @@ func saveFeedbackSource(root string, source feedbackSource) (any, error) {
 	}
 	file.Feedback.Sources[source.ConversationID] = source
 	return source, writeWorkItems(root, file)
+}
+
+func saveFeedbackGroupAudience(root string, source feedbackSource) (any, error) {
+	if !channelstream.ValidIdentifier(source.ConversationID) || !channelstream.ValidIdentifier(source.OrganizationID) ||
+		!channelstream.ValidIdentifier(source.AccountID) || source.GroupAudience == nil {
+		return nil, errors.New("请选择当前账号下的钉钉群聊")
+	}
+	audience := source.GroupAudience
+	switch audience.Mode {
+	case "all":
+		if len(audience.SenderIDs) != 0 {
+			return nil, errors.New("所有成员范围无需指定人员")
+		}
+	case "selected":
+		if len(audience.SenderIDs) == 0 || len(audience.SenderIDs) > 64 || slices.ContainsFunc(audience.SenderIDs, func(id string) bool {
+			return !channelstream.ValidIdentifier(id)
+		}) {
+			return nil, errors.New("请选择一至 64 位成员")
+		}
+	default:
+		return nil, errors.New("请选择群聊适用范围")
+	}
+	unlock, err := lockRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	file, err := readWorkItems(root)
+	if err != nil {
+		return nil, err
+	}
+	if file.Feedback.Sources == nil {
+		file.Feedback.Sources = map[string]feedbackSource{}
+	}
+	current := file.Feedback.Sources[source.ConversationID]
+	if (current.OrganizationID != "" && current.OrganizationID != source.OrganizationID) ||
+		(current.AccountID != "" && current.AccountID != source.AccountID) {
+		return nil, errors.New("此群已归属于其他钉钉账号")
+	}
+	current.ConversationID, current.OrganizationID, current.AccountID = source.ConversationID, source.OrganizationID, source.AccountID
+	if label := strings.TrimSpace(source.Label); current.Label == "" && label != "" {
+		current.Label = clipFeedbackText(label, 120)
+	}
+	current.GroupAudience = audience
+	file.Feedback.Sources[current.ConversationID] = current
+	return current, writeWorkItems(root, file)
 }
 
 func collectFeedback(root, group string, days int) (any, error) {
