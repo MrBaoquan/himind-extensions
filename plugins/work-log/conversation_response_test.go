@@ -92,8 +92,19 @@ func TestConversationResponsePolicyPersistsWithoutMessages(t *testing.T) {
 	group := responseScope{Kind: "group", OrganizationID: "org", AccountID: "account", ConversationID: "conversation"}
 	direct := group
 	direct.Kind = "direct"
+	file, err := readWorkItems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.Feedback.Sources = map[string]feedbackSource{
+		group.ConversationID: {OrganizationID: group.OrganizationID, AccountID: group.AccountID, Mode: "support"},
+	}
+	if err := writeWorkItems(root, file); err != nil {
+		t.Fatal(err)
+	}
 	policy, err := saveResponsePolicy(root, group, responsePolicy{
-		Product: "HiMind SVN", ProductAnswer: true, Rules: []responseRule{projectFormRule},
+		Product: "HiMind SVN", ProductAnswer: true, SmallTalk: true, SmallTalkAutoSend: true,
+		Rules: []responseRule{projectFormRule},
 	})
 	if err != nil || policy.Revision != 1 {
 		t.Fatalf("policy = %+v, err = %v", policy, err)
@@ -102,11 +113,11 @@ func TestConversationResponsePolicyPersistsWithoutMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := readResponsePolicy(root, group)
-	if err != nil || !reflect.DeepEqual(got, policy) || got.SmallTalk {
+	if err != nil || !reflect.DeepEqual(got, policy) || !got.SmallTalk || !got.SmallTalkAutoSend {
 		t.Fatalf("group = %+v, err = %v", got, err)
 	}
 	got, err = readResponsePolicy(root, direct)
-	if err != nil || !got.SmallTalk || got.ProductAnswer || len(got.Rules) != 0 {
+	if err != nil || !got.SmallTalk || got.SmallTalkAutoSend || got.ProductAnswer || len(got.Rules) != 0 {
 		t.Fatalf("private = %+v, err = %v", got, err)
 	}
 	group.AccountID = "other-account"
@@ -124,9 +135,52 @@ func TestConversationResponsePolicyPersistsWithoutMessages(t *testing.T) {
 	if _, err := saveResponsePolicy(root, group, responsePolicy{}); err == nil {
 		t.Fatal("stale settings overwrote the active revision")
 	}
-	file, err := readWorkItems(root)
+	file, err = readWorkItems(root)
 	if err != nil || len(file.Feedback.Messages) != 0 || len(file.Feedback.Replies) != 0 || len(file.Items) != 0 {
 		t.Fatalf("policy became message material: %+v, err = %v", file.Feedback, err)
+	}
+}
+
+func TestConversationAutoSendSettingRequiresGroupAndSmallTalk(t *testing.T) {
+	root := t.TempDir()
+	group := responseScope{Kind: "group", OrganizationID: "org", AccountID: "reader", ConversationID: "room"}
+	file, err := readWorkItems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.Feedback.Sources = map[string]feedbackSource{
+		group.ConversationID: {OrganizationID: group.OrganizationID, AccountID: group.AccountID, Mode: "support"},
+	}
+	if err := writeWorkItems(root, file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := saveResponsePolicy(root, group, responsePolicy{SmallTalk: true, SmallTalkAutoSend: true}); err != nil {
+		t.Fatal(err)
+	}
+	private := group
+	private.Kind = "direct"
+	if _, err := saveResponsePolicy(root, private, responsePolicy{SmallTalk: true, SmallTalkAutoSend: true}); err == nil {
+		t.Fatal("private scope accepted group automatic reply setting")
+	}
+	if _, err := saveResponsePolicy(root, group, responsePolicy{SmallTalkAutoSend: true}); err == nil {
+		t.Fatal("automatic reply accepted while small talk is disabled")
+	}
+	material := &streamFeedbackMaterial{Kind: "group", OrganizationID: "org", AccountID: "reader"}
+	material.Message.ConversationID = "room"
+	material.Message.Text = "@我 周末过得怎么样？"
+	decision, err := planStreamResponse(root, material)
+	if err != nil || decision.State != "chat_draft" || !decision.SmallTalkAutoSend {
+		t.Fatalf("automatic small-talk plan = %+v, error = %v", decision, err)
+	}
+	material.Message.Text = "@我 周末过得怎么样？请你把表发给我。"
+	decision, err = planStreamResponse(root, material)
+	if err != nil || decision.SmallTalkAutoSend {
+		t.Fatalf("mixed request without product terms should not auto-send = %+v, error = %v", decision, err)
+	}
+	material.Message.Text = "@我 SVN 提交后没通知，周末过得怎么样？"
+	decision, err = planStreamResponse(root, material)
+	if err != nil || decision.State != "manual_review" || decision.SmallTalkAutoSend {
+		t.Fatalf("mixed business intent should not auto-send = %+v, error = %v", decision, err)
 	}
 }
 

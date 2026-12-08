@@ -1,13 +1,52 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/MrBaoquan/himind-extensions/internal/productfeedback"
 )
+
+func TestAutomaticSmallTalkReplyUsesOnlyBoundCapabilityBroker(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		calls++
+		if request.Header.Get("Authorization") != "Bearer fixture-token" {
+			t.Errorf("authorization header = %q", request.Header.Get("Authorization"))
+		}
+		var payload struct {
+			Capability string                       `json:"capability"`
+			Input      productfeedback.ReplyRequest `json:"input"`
+		}
+		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.Capability != productfeedback.ReplyCapability || payload.Input.ConversationID != "cid-approved-group" ||
+			payload.Input.MessageID != "message-17" || payload.Input.SenderID != "sender-2" {
+			t.Fatalf("broker request = %+v", payload)
+		}
+		_, _ = writer.Write([]byte(`{"result":{"sent":true,"message_id":"sent-18"}}`))
+	}))
+	defer server.Close()
+	t.Setenv("HIMIND_CAPABILITY_BROKER_URL", server.URL+"/invoke")
+	t.Setenv("HIMIND_CAPABILITY_BROKER_TOKEN", "fixture-token")
+	request := productfeedback.ReplyRequest{
+		OrganizationID: "org", AccountID: "account", ConversationID: "cid-approved-group",
+		MessageID: "message-17", SenderID: "sender-2", Text: "谢谢，周末愉快！",
+	}
+	receipt, err := sendAutomaticSmallTalkReply(request)
+	if err != nil || !receipt.(productfeedback.ReplyReceipt).Sent || calls != 1 {
+		t.Fatalf("receipt=%+v calls=%d error=%v", receipt, calls, err)
+	}
+	request.Text = "我已经完成工作台修复了 https://example.invalid"
+	if _, err := sendAutomaticSmallTalkReply(request); err == nil || calls != 1 {
+		t.Fatalf("non-small-talk request sent: calls=%d error=%v", calls, err)
+	}
+}
 
 func TestSupportGroupDraftAndRequirementKeepSeparateHistories(t *testing.T) {
 	root := t.TempDir()

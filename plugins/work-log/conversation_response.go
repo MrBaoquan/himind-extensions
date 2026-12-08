@@ -20,12 +20,13 @@ type responseScope struct {
 }
 
 type responsePolicy struct {
-	Revision      int            `json:"revision"`
-	Product       string         `json:"product"`
-	Version       string         `json:"version"`
-	ProductAnswer bool           `json:"product_answer"`
-	SmallTalk     bool           `json:"small_talk"`
-	Rules         []responseRule `json:"rules"`
+	Revision          int            `json:"revision"`
+	Product           string         `json:"product"`
+	Version           string         `json:"version"`
+	ProductAnswer     bool           `json:"product_answer"`
+	SmallTalk         bool           `json:"small_talk"`
+	SmallTalkAutoSend bool           `json:"small_talk_auto_send"`
+	Rules             []responseRule `json:"rules"`
 }
 
 type responseRule struct {
@@ -37,10 +38,11 @@ type responseRule struct {
 }
 
 type responseDecision struct {
-	State  string        `json:"state"`
-	Answer string        `json:"answer,omitempty"`
-	Reason string        `json:"reason,omitempty"`
-	Rule   *responseRule `json:"rule,omitempty"`
+	State             string        `json:"state"`
+	Answer            string        `json:"answer,omitempty"`
+	Reason            string        `json:"reason,omitempty"`
+	Rule              *responseRule `json:"rule,omitempty"`
+	SmallTalkAutoSend bool          `json:"small_talk_auto_send,omitempty"`
 }
 
 //go:embed assets/product-response-rules.json
@@ -84,13 +86,31 @@ func readResponsePolicy(root string, scope responseScope) (responsePolicy, error
 		return responsePolicy{}, err
 	}
 	file, err := readWorkItems(root)
-	return file.Feedback.ResponsePolicies[key], err
+	if err != nil {
+		return responsePolicy{}, err
+	}
+	policy := file.Feedback.ResponsePolicies[key]
+	if policy.SmallTalkAutoSend && !registeredResponseGroupSource(file, scope) {
+		policy.SmallTalkAutoSend = false
+	}
+	return policy, nil
+}
+
+func registeredResponseGroupSource(file workItemsFile, scope responseScope) bool {
+	if scope.Kind != "group" {
+		return false
+	}
+	source, exists := file.Feedback.Sources[scope.ConversationID]
+	return exists && source.OrganizationID == scope.OrganizationID && source.AccountID == scope.AccountID
 }
 
 func saveResponsePolicy(root string, scope responseScope, policy responsePolicy) (responsePolicy, error) {
 	key, err := scope.key()
 	if err != nil {
 		return responsePolicy{}, err
+	}
+	if policy.SmallTalkAutoSend && (scope.Kind != "group" || !policy.SmallTalk) {
+		return responsePolicy{}, errors.New("闲聊自动回复仅适用于已开启闲聊的群聊")
 	}
 	policy, err = cleanResponsePolicy(policy)
 	if err != nil {
@@ -104,6 +124,9 @@ func saveResponsePolicy(root string, scope responseScope, policy responsePolicy)
 	file, err := readWorkItems(root)
 	if err != nil {
 		return responsePolicy{}, err
+	}
+	if policy.SmallTalkAutoSend && !registeredResponseGroupSource(file, scope) {
+		return responsePolicy{}, errors.New("群聊自动回复只允许应用于已登记且账号匹配的反馈群")
 	}
 	current := file.Feedback.ResponsePolicies[key]
 	if current.Revision != policy.Revision {
@@ -228,6 +251,7 @@ func matchConversationRules(rules []responseRule, question, version string) (*re
 }
 
 var productInquiry = regexp.MustCompile(`(?i)\b(svn|himind|unity|ue[45]?)\b|产品|版本|仓库|提交流程|报错|权限|安装|配置|检出|提交|通知|工作流`)
+var smallTalkQuestion = regexp.MustCompile(`^(?:周末过得怎么样|今天过得怎么样|最近过得怎么样|最近怎么样|今天心情怎么样|最近还好吗)[？?]?$|^(?:周末愉快|节日快乐|早安|晚安)[！!]?$`)
 
 func planStreamResponse(root string, material *streamFeedbackMaterial) (responseDecision, error) {
 	if material == nil {
@@ -266,5 +290,7 @@ func planStreamResponse(root string, material *streamFeedbackMaterial) (response
 	}
 	// The managed ChatOnly conversation can interpret short follow-ups using
 	// the approved conversation history, and can defer non-social requests.
-	return responseDecision{State: "chat_draft"}, nil
+	autoSend := policy.SmallTalkAutoSend && scope.Kind == "group" &&
+		(decision.State == "casual_reply" || smallTalkQuestion.MatchString(text))
+	return responseDecision{State: "chat_draft", SmallTalkAutoSend: autoSend}, nil
 }

@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "从 Agent 收件箱打开钉钉原消息、回复草稿和工作项，支持脱敏多轮拟稿试跑。",
-  "version": "0.33.2",
+  "release_notes": "为账号级群 @接收中的指定反馈群保存闲聊自动回复规则，并复用 Agent 精确外发授权。",
+  "version": "0.33.3",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -159,6 +159,9 @@
               "small_talk": {
                 "type": "boolean"
               },
+              "small_talk_auto_send": {
+                "type": "boolean"
+              },
               "rules": {
                 "type": "array",
                 "items": {
@@ -217,6 +220,37 @@
       "risk_level": "local_action"
     },
     {
+      "id": "work-log.feedback.response.send",
+      "broker_write_scope": {
+        "capability": "dingtalk.feedback.reply",
+        "input_field": "reply"
+      },
+      "description": "通过 Agent 针对指定群和消息的宿主授权发送闲聊回复",
+      "availability": "local",
+      "risk_level": "network_write",
+      "timeout_seconds": 115,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "object",
+            "properties": {
+              "organization_id": {"type": "string", "maxLength": 512},
+              "account_id": {"type": "string", "maxLength": 512},
+              "conversation_id": {"type": "string", "maxLength": 512},
+              "message_id": {"type": "string", "maxLength": 512},
+              "sender_id": {"type": "string", "maxLength": 512},
+              "text": {"type": "string", "minLength": 1, "maxLength": 1500}
+            },
+            "required": ["organization_id", "account_id", "conversation_id", "message_id", "sender_id", "text"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["reply"],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "work-log.feedback.response.preview",
       "description": "试跑会话应答规则并返回来源和应答决策",
       "availability": "local",
@@ -242,6 +276,9 @@
                 "type": "boolean"
               },
               "small_talk": {
+                "type": "boolean"
+              },
+              "small_talk_auto_send": {
                 "type": "boolean"
               },
               "rules": {
@@ -2731,8 +2768,8 @@
   },
   "capability_dependencies": [
     "dingtalk.directory.lookup",
-    "media.text.generate",
     "dingtalk.feedback.reply",
+    "media.text.generate",
     "dingtalk.feedback.collect",
     "workspace.session.sources",
     "workspace.session.activity",

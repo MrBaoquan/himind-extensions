@@ -163,6 +163,8 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return saveResponsePolicy(root, in.ResponseScope, in.ResponsePolicy)
 	case "work-log.feedback.response.preview":
 		return previewConversationResponse(in.ResponsePolicy, in.Text)
+	case "work-log.feedback.response.send":
+		return sendAutomaticSmallTalkReply(in.Reply)
 	case "work-log.feedback.svn.preview":
 		return previewSVNReply(in.Text, in.ProjectFacts)
 	case "work-log.feedback.svn.inspect":

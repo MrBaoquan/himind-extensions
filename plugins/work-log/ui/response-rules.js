@@ -1,9 +1,11 @@
 (function () {
   'use strict';
 
-  window.buildWorkLogResponseRules = ({ invoke, esc, action, routeOptions, replay, canReplay }) => {
-    const blank = () => ({ revision: 0, product: '', version: '', product_answer: false, small_talk: false, rules: [] });
-    const state = { open: false, scopes: [], route: '', policy: blank(), text: '', result: null };
+  window.buildWorkLogResponseRules = ({ invoke, esc, action, routeOptions, replay, canReplay,
+    readAutoSendAuthorization, configureAutoSend }) => {
+    const blank = () => ({ revision: 0, product: '', version: '', product_answer: false, small_talk: false,
+      small_talk_auto_send: false, rules: [] });
+    const state = { open: false, scopes: [], route: '', policy: blank(), text: '', result: null, autoSendAuthorization: null };
     const steps = [
       { id: 'direct_first', label: '试跑私聊第一轮' },
       { id: 'direct_second', label: '试跑私聊第二轮' },
@@ -22,6 +24,8 @@
       state.policy = stored?.revision ? { ...stored, rules: stored.rules || [] } : entry
         ? { ...blank(), product: entry.product || '', version: entry.version || '' }
         : blank();
+      state.autoSendAuthorization = entry?.autoSendSupported && readAutoSendAuthorization
+        ? await readAutoSendAuthorization(entry) : null;
       state.text = '';
       state.result = null;
     }
@@ -30,7 +34,8 @@
       state.scopes = routeOptions();
       const current = state.scopes.find(entry => entry.scope.kind === selected?.kind &&
         entry.scope.organization_id === selected?.organization_id && entry.scope.account_id === selected?.account_id &&
-        entry.scope.conversation_id === selected?.conversation_id && entry.senderIds.includes(selected?.sender_id));
+        entry.scope.conversation_id === selected?.conversation_id &&
+        (entry.accountMentions || entry.senderIds.includes(selected?.sender_id)));
       await choose(current?.key || state.scopes[0]?.key || '');
       if (current) state.text = Array.from(selected.text || '').slice(0, 1500).join('');
       state.open = true;
@@ -45,6 +50,7 @@
         version: get('version'),
         product_answer: values.has('product_answer'),
         small_talk: values.has('small_talk'),
+        small_talk_auto_send: values.has('small_talk') && values.has('small_talk_auto_send'),
         rules: state.policy.rules.map((_, index) => ({
           title: get('title_' + index),
           version: get('version_' + index),
@@ -86,8 +92,19 @@
       if (mode === 'save') {
         const entry = route();
         if (!entry) throw new Error('请选择已登记的会话。');
+        if (entry.autoSendSupported && configureAutoSend && !state.policy.small_talk_auto_send &&
+            (state.autoSendAuthorization?.enabled || state.autoSendAuthorization?.state === 'approved')) {
+          state.autoSendAuthorization = await configureAutoSend(entry, false);
+        }
         const saved = await call('policy.save', { response_scope: entry.scope, response_policy: state.policy });
         state.policy = { ...saved, rules: saved.rules || [] };
+        if (entry.autoSendSupported && configureAutoSend) {
+          if (state.policy.small_talk_auto_send) state.autoSendAuthorization = await configureAutoSend(entry, true);
+          const status = state.autoSendAuthorization?.state;
+          return status === 'approved' ? '已保存会话应答设置，群闲聊自动回复授权生效。' :
+            state.policy.small_talk_auto_send ? '已保存设置。群闲聊自动回复正在等待 Agent 审批。' :
+              '已保存会话应答设置，群闲聊自动回复已关闭。';
+        }
         return '已保存会话应答设置。';
       }
       state.result = await call('preview', { response_policy: state.policy, text: state.text });
@@ -159,6 +176,12 @@
           esc(entry.label) + '</option>').join('') + '</select></label>' +
         '<label><input type="checkbox" name="product_answer"' + (policy.product_answer ? ' checked' : '') + '> 产品答疑</label>' +
         '<label><input type="checkbox" name="small_talk"' + (policy.small_talk ? ' checked' : '') + '> 闲聊</label>' +
+        (route()?.scope.kind === 'group' && route()?.autoSendSupported ?
+          '<section class="support-knowledge feedback-wide"><h3>群聊发送方式</h3><label><input type="checkbox" name="small_talk_auto_send"' +
+          (policy.small_talk_auto_send ? ' checked' : '') + '> 自动发送闲聊回复</label><p class="meta">只处理单独识别为闲聊的 @ 消息。产品问题、工作请求、混合内容和待人工处理不会发送。首次开启需 Agent 对该群范围审批。</p>' +
+          (state.autoSendAuthorization?.enabled ? '<p class="meta">宿主授权 · ' + esc(state.autoSendAuthorization.state === 'approved' ? '已批准' :
+            state.autoSendAuthorization.state === 'pending' ? '等待审批' : state.autoSendAuthorization.state) + '</p>' : '') +
+          '</section>' : '') +
         input('产品', 'product', policy.product, 120) + input('产品版本（选填）', 'version', policy.version, 48) +
         '<label class="field feedback-wide"><span>试跑消息</span><textarea name="message" rows="3" maxlength="1500" ' +
         'placeholder="输入一句模拟消息">' + esc(state.text) + '</textarea></label>' +

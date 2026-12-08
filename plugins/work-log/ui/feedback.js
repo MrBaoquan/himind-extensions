@@ -30,6 +30,7 @@
     const live = window.buildWorkLogLiveInbox({ invoke, esc, picker, action: (...args) => action(...args),
       projects: () => state.projects || [], sourceName: id => state.data?.sources?.[id]?.label,
       sourceFor: id => state.data?.sources?.[id],
+      sourceList: () => Object.values(state.data?.sources || {}),
       feedbackFor: requestId => state.data?.feedback?.find(row => row.stream_origin?.request_id === requestId),
       storedMessages: () => state.data?.feedback || [], renderComposer,
       messageTime: value => messageTime(value) });
@@ -632,6 +633,7 @@
       const showData = tab !== 'settings-live' && (!state.data || refresh);
       const reads = [];
       if (showData) reads.push(readFeedback(refresh).then(showLoaded).catch(loadingError));
+      else if (tab === 'settings-live' && !state.data) reads.push(readFeedback(true).then(showLoaded).catch(loadingError));
       if (inboxTabs.includes(tab) || tab === 'settings-live') {
         reads.push(live.refresh({ settings: tab === 'settings-live' }).then(() => {
           showLoaded();

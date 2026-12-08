@@ -417,3 +417,23 @@ func sendSupportReply(root string, in feedbackInput) (any, error) {
 		return nil
 	})
 }
+
+// sendAutomaticSmallTalkReply is reachable only through the host's scoped
+// channel-action authorization and the declared Capability Broker child.
+func sendAutomaticSmallTalkReply(request productfeedback.ReplyRequest) (any, error) {
+	if request.OrganizationID == "" || request.AccountID == "" || request.ConversationID == "" ||
+		request.MessageID == "" || request.SenderID == "" || len([]rune(strings.TrimSpace(request.Text))) == 0 ||
+		len([]rune(request.Text)) > 1500 || strings.ContainsRune(request.Text, 0) || supportLink.MatchString(request.Text) {
+		return nil, errors.New("群聊自动回复身份或正文无效")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 115*time.Second)
+	defer cancel()
+	var receipt productfeedback.ReplyReceipt
+	if err := capability.Invoke(ctx, productfeedback.ReplyCapability, request, &receipt); err != nil {
+		return nil, err
+	}
+	if !receipt.Sent {
+		return nil, errors.New("钉钉发送结果待核对")
+	}
+	return receipt, nil
+}

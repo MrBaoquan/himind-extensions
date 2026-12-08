@@ -2,7 +2,7 @@
   'use strict';
 
   window.buildWorkLogLiveInbox = ({
-    invoke, esc, action, projects, picker, sourceName, sourceFor, feedbackFor = () => null,
+    invoke, esc, action, projects, picker, sourceName, sourceFor, sourceList = () => [], feedbackFor = () => null,
     storedMessages = () => [], messageTime, renderComposer = () => '',
   }) => {
     const call = (operation, fields = {}) => invoke('host.channel.stream.v1', { operation, ...fields });
@@ -13,6 +13,7 @@
     let receiptOpen = '';
     let receiptRequest = 0;
     const connector = 'com.himind.dingtalk-inbox';
+    const autoReplyConversation = 'cid5OYDC7QYd+5/UhooPfM8Fw==';
     const venueUploadWorkflow = 'com.himind.workflow.wx-venue-upload';
     const kinds = { group: '群内 @我', direct: '私聊' };
     const statuses = { stopped: '已停用', connecting: '正在连接', listening: '接收中', unavailable: '连接异常，等待重试' };
@@ -216,13 +217,16 @@
           (feedback?.reply_excerpt && feedback.reply_state === 'quoted_reply' ?
             '<blockquote class="message-quote">' + esc(feedback.reply_excerpt) + '</blockquote>' : '');
         const draft = row.response_draft;
-        const draftLabel = {generating:'正在拟稿', needs_reconciliation:'拟稿结果待核对',
+        const autoSendLabel = {sending:'正在自动回复', sent:'已自动回复',
+          unknown:'发送结果待核对', rejected:'自动回复已拦截'}[draft?.auto_send_state];
+        const draftLabel = autoSendLabel || {generating:'正在拟稿', needs_reconciliation:'拟稿结果待核对',
           draft:'闲聊回复草稿', product_reply:'产品回复草稿', manual_review:'待人工处理'}[draft?.state];
         const context = draft?.quote_used ? ['引用消息'] : [];
         if (draft?.context_count) context.push(draft.context_count + ' 条同会话前文');
         const draftHtml = draftLabel ? '<section class="im-sent" aria-label="' + draftLabel + '">' +
           '<strong>' + draftLabel + '</strong>' +
           (draft.text ? '<p class="feedback-text">' + esc(draft.text) + '</p>' : '') +
+          (draft.auto_send_receipt_id ? '<p class="meta">钉钉送达回执 · ' + esc(draft.auto_send_receipt_id) + '</p>' : '') +
           (draft.reason ? '<p class="meta">' + esc(draft.reason) + '</p>' : '') +
           (draft.state === 'draft' ? '<p class="meta">上下文 · ' + esc(context.length ? context.join('、') : '仅当前消息') +
             (draft.context_unavailable ? ' · 前文读取失败' : '') + '</p>' : '') +
@@ -247,20 +251,49 @@
     const response = window.buildWorkLogResponseRules?.({ invoke, esc, action,
       replay: (replay_id, step) => call('draft_replay', {replay_id, step}),
       canReplay: () => state.draftReplaySupported,
-      routeOptions: () =>
-      (current()?.scopes || []).flatMap(scope => scope.routes.map((route, index) => {
+      readAutoSendAuthorization: entry => call('action_status', { id: entry.subscriptionId,
+        conversation_id: entry.scope.conversation_id, parent_capability: 'work-log.feedback.response.send',
+        reply_capability: 'dingtalk.feedback.reply' }),
+      configureAutoSend: (entry, enabled) => call('action_configure', { id: entry.subscriptionId,
+        conversation_id: entry.scope.conversation_id, parent_capability: 'work-log.feedback.response.send',
+        reply_capability: 'dingtalk.feedback.reply', enabled }),
+      routeOptions: () => {
+        const options = [];
+        for (const subscription of state.subscriptions) {
+          for (const scope of subscription.scopes || []) {
+            if (scope.account_mentions && subscription.enabled) {
+              for (const group of sourceList().filter(item => item.conversation_id === autoReplyConversation &&
+                item.organization_id === scope.organization_id && item.account_id === scope.account_id)) {
+                options.push({
+                  key: JSON.stringify([scope.organization_id, scope.account_id, 'group', group.conversation_id]),
+                  label: kinds.group + ' · ' + groupName(group.conversation_id, scope.account_id),
+                  senderIds: [], accountMentions: true, subscriptionId: subscription.id,
+                  product: group.product, version: group.product_version,
+                  live: subscription.enabled, autoSendSupported: true,
+                  scope: { kind: 'group', organization_id: scope.organization_id, account_id: scope.account_id,
+                    conversation_id: group.conversation_id },
+                });
+              }
+            }
+            options.push(...scope.routes.map((route, index) => {
         const conversation = scope.kind === 'group' ? groupName(route.conversation_id, scope.account_id) :
           personName(route.sender_ids[0], index, scope.account_id);
         const group = scope.kind === 'group' ? sourceFor?.(route.conversation_id) : null;
         return {
           key: JSON.stringify([scope.organization_id, scope.account_id, scope.kind, route.conversation_id]),
           label: kinds[scope.kind] + ' · ' + conversation, senderIds: route.sender_ids,
+          accountMentions: false, subscriptionId: subscription.id,
           product: group?.product, version: group?.product_version,
           live: Boolean(current()?.enabled && current()?.reply_drafts),
+          autoSendSupported: false,
           scope: { kind: scope.kind, organization_id: scope.organization_id, account_id: scope.account_id,
             conversation_id: route.conversation_id },
         };
-      })),
+            }));
+          }
+        }
+        return [...new Map(options.map(entry => [entry.key, entry])).values()];
+      },
     });
 
     async function readRuns() {
