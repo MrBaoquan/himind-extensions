@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "改进接收与规则设置布局，添加群聊时可选择所有成员或指定成员，复用账号级群 @ 接收。",
-  "version": "0.33.5",
+  "release_notes": "恢复已登记钉钉账号的接收时直接使用原账号范围，停用后需重新申请接收审批。",
+  "version": "0.33.6",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",

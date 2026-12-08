@@ -461,14 +461,18 @@
       }
       if (name === 'live-account-mentions-on' || name === 'live-account-direct-on') {
         const direct = name === 'live-account-direct-on';
-        const account = await picker.lookup({ kind: 'account' });
         const selected = value && state.subscriptions.find(row => row.id === value)?.scopes[0];
+        const isRequestedKind = direct ? accountDirect : accountMention;
+        const registered = selected && state.subscriptions.find(row =>
+          isRequestedKind(row) && sameAccount(row.scopes[0], selected));
+        const account = registered?.scopes[0] || await picker.lookup({ kind: 'account' });
         if (!account) throw new Error('请重新选择钉钉账号。');
         if (selected && !sameAccount(selected, account)) throw new Error('请先登录该钉钉账号。');
-        if (direct && account.account_direct_available !== true) {
+        if (direct && !registered && account.account_direct_available !== true) {
           throw new Error('当前钉钉 CLI 未提供全部私聊事件。请更新到 1.0.71 或更新版本。');
         }
-        const existing = state.subscriptions.find(row => (direct ? accountDirect(row) : accountMention(row)) && sameAccount(row.scopes[0], account));
+        const existing = registered || state.subscriptions.find(row =>
+          isRequestedKind(row) && sameAccount(row.scopes[0], account));
         if (existing?.approval === 'approved') {
           await call('enable', { id: existing.id });
         } else {
@@ -488,7 +492,7 @@
       if (name === 'live-account-mentions-off' || name === 'live-account-direct-off') {
         await call('disable', { id: value });
         await refresh({ settings: true });
-        return '已停用该类消息的接收与整理。';
+        return '已停用接收并撤销接收授权。再次开启时需要申请审批。';
       }
       if (name !== 'live-refresh' && name !== 'live-account') state.accountSettings = false;
       switch (name) {
