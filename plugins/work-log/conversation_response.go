@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/MrBaoquan/himind-extensions/internal/channelstream"
 )
 
 const smallTalkPilotConversationID = "cid5OYDC7QYd+5/UhooPfM8Fw=="
@@ -111,6 +113,46 @@ func readResponseSettings(root string, scope responseScope) (responsePolicy, *fe
 func (audience *feedbackGroupAudience) allows(sender string) bool {
 	return audience == nil || audience.Mode == "all" ||
 		(audience.Mode == "selected" && sender != "" && slices.Contains(audience.SenderIDs, sender))
+}
+
+func readActionAudience(root string, scope responseScope) (feedbackGroupAudience, error) {
+	if scope.Kind != "group" {
+		return feedbackGroupAudience{}, errors.New("群闲聊授权需要群聊范围")
+	}
+	if _, err := scope.key(); err != nil {
+		return feedbackGroupAudience{}, err
+	}
+	file, err := readWorkItems(root)
+	if err != nil {
+		return feedbackGroupAudience{}, err
+	}
+	source, exists := file.Feedback.Sources[scope.ConversationID]
+	if !exists || source.OrganizationID != scope.OrganizationID || source.AccountID != scope.AccountID {
+		return feedbackGroupAudience{}, errors.New("当前群尚未绑定到此钉钉账号")
+	}
+	if source.GroupAudience == nil {
+		// Existing bound sources apply to all senders until explicitly limited.
+		return feedbackGroupAudience{Mode: "all"}, nil
+	}
+	audience := *source.GroupAudience
+	switch audience.Mode {
+	case "all":
+		if len(audience.SenderIDs) != 0 {
+			return feedbackGroupAudience{}, errors.New("所有成员范围包含了指定人员，请重新保存范围")
+		}
+	case "selected":
+		if len(audience.SenderIDs) == 0 || len(audience.SenderIDs) > 64 || slices.ContainsFunc(audience.SenderIDs, func(id string) bool {
+			return !channelstream.ValidIdentifier(id)
+		}) {
+			return feedbackGroupAudience{}, errors.New("已保存的群成员范围无效，请重新选择成员")
+		}
+		audience.SenderIDs = slices.Clone(audience.SenderIDs)
+		slices.Sort(audience.SenderIDs)
+		audience.SenderIDs = slices.Compact(audience.SenderIDs)
+	default:
+		return feedbackGroupAudience{}, errors.New("已保存的群成员范围无效，请重新选择范围")
+	}
+	return audience, nil
 }
 
 func smallTalkPilotScope(file workItemsFile, scope responseScope) bool {

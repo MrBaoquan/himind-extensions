@@ -220,6 +220,31 @@
       "risk_level": "local_action"
     },
     {
+      "id": "work-log.feedback.stream.organize.action-scope",
+      "description": "读取指定账号与群的闲聊自动回复成员范围，供 Agent 核对授权",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 5,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "response_scope": {
+            "type": "object",
+            "properties": {
+              "kind": {"type": "string", "enum": ["group"]},
+              "organization_id": {"type": "string", "maxLength": 512},
+              "account_id": {"type": "string", "maxLength": 512},
+              "conversation_id": {"type": "string", "maxLength": 512}
+            },
+            "required": ["kind", "organization_id", "account_id", "conversation_id"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["response_scope"],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "work-log.feedback.response.send",
       "broker_write_scope": {
         "capability": "dingtalk.feedback.reply",

@@ -178,9 +178,12 @@
         (route()?.scope.kind === 'group' && route()?.autoSendSupported ?
           '<section class="support-knowledge feedback-wide"><h3>群聊发送方式</h3><label><input type="checkbox" name="small_talk_auto_send"' +
           (policy.small_talk_auto_send ? ' checked' : '') + '> 自动发送闲聊回复</label><p class="meta">只处理单独识别为闲聊的 @ 消息。产品问题、工作请求、混合内容和待人工处理不会发送。首次开启需 Agent 对该群范围审批。</p>' +
-          (state.autoSendAuthorization?.enabled ? '<p class="meta">宿主授权 · ' + esc(state.autoSendAuthorization.state === 'approved' ? '已批准' :
+          (state.autoSendAuthorization ? '<p class="meta">宿主授权 · ' + esc(state.autoSendAuthorization.state === 'approved' ? '已批准' :
             state.autoSendAuthorization.state === 'pending' ? '等待审批' :
-              state.autoSendAuthorization.state === 'stale' ? '需要重新审批' : state.autoSendAuthorization.state) + '</p>' +
+              state.autoSendAuthorization.state === 'stale' ? '需要重新审批' :
+                state.autoSendAuthorization.state === 'unavailable' ? '暂不可用' :
+                  state.autoSendAuthorization.state === 'not_configured' ? '尚未授权' :
+                    state.autoSendAuthorization.state === 'disabled' ? '已关闭' : state.autoSendAuthorization.state) + '</p>' +
             (state.autoSendAuthorization.reason ? '<p class="meta" data-authorization-reason>' +
               esc(state.autoSendAuthorization.reason) + '</p>' : '') : '') +
           '</section>' : '') +

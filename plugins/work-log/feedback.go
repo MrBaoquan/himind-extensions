@@ -36,6 +36,8 @@ type feedbackGroupAudience struct {
 	SenderIDs []string `json:"sender_ids,omitempty"`
 }
 
+const streamActionScopeCapability = backgroundOrganizeCapability + ".action-scope"
+
 type feedbackInbox struct {
 	Sources          map[string]feedbackSource          `json:"sources,omitempty"`
 	Messages         map[string]productfeedback.Message `json:"messages,omitempty"`
@@ -93,7 +95,8 @@ type feedbackHandoff struct {
 }
 
 func handleFeedback(request jsonrpc.Request) (any, *jsonrpc.Error) {
-	if (request.Method == backgroundOrganizeCapability || request.Method == desktopStreamStatusCapability) &&
+	if (request.Method == backgroundOrganizeCapability || request.Method == desktopStreamStatusCapability ||
+		request.Method == streamActionScopeCapability) &&
 		os.Getenv("HIMIND_CHANNEL_ORGANIZER") != request.Method {
 		return rpcResult(nil, errors.New("此操作仅由已获批的 Agent 收件箱执行"))
 	}
@@ -168,6 +171,8 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return promoteSupportReply(root, in.FeedbackID)
 	case "work-log.feedback.response.policy.get":
 		return readResponsePolicy(root, in.ResponseScope)
+	case streamActionScopeCapability:
+		return readActionAudience(root, in.ResponseScope)
 	case "work-log.feedback.response.policy.save":
 		return saveResponsePolicy(root, in.ResponseScope, in.ResponsePolicy)
 	case "work-log.feedback.response.preview":
