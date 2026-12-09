@@ -216,6 +216,14 @@ func TestGroupResponseAudienceIsAdditiveAndScoped(t *testing.T) {
 	if result, err := planStreamResponse(root, message); err != nil || !result.SmallTalkAutoSend {
 		t.Fatalf("unlisted member rejected in all-members mode: %+v, %v", result, err)
 	}
+	for _, text := range []string{"hello@马宝全", "@马宝全 hello"} {
+		message.Message.Text = text
+		result, err := planStreamResponse(root, message)
+		if err != nil || result.State != "chat_draft" || !result.SmallTalkAutoSend {
+			t.Errorf("greeting with an attached DingTalk mention should remain auto-send eligible: text=%q decision=%+v error=%v", text, result, err)
+		}
+	}
+	message.Message.Text = "周末愉快"
 	patch.GroupAudience = &feedbackGroupAudience{Mode: "selected", SenderIDs: []string{"selected-member"}}
 	if _, err := saveFeedbackGroupAudience(root, patch); err != nil {
 		t.Fatal(err)
@@ -237,6 +245,24 @@ func TestGroupResponseAudienceIsAdditiveAndScoped(t *testing.T) {
 	}
 	if result, err := planStreamResponse(root, message); err != nil || !result.SmallTalkAutoSend {
 		t.Fatalf("source edit dropped its audience: %+v, %v", result, err)
+	}
+}
+
+func TestConversationResponseTextStripsCompactMentionOnlyFromKnownGreetings(t *testing.T) {
+	for _, test := range []struct {
+		kind string
+		text string
+		want string
+	}{
+		{kind: "group", text: "hello@马宝全", want: "hello"},
+		{kind: "group", text: "你好@马宝全", want: "你好"},
+		{kind: "group", text: "@马宝全 hello", want: "hello"},
+		{kind: "group", text: "联系hello@example.com", want: "联系hello@example.com"},
+		{kind: "direct", text: "hello@马宝全", want: "hello@马宝全"},
+	} {
+		if got := conversationResponseText(test.text, test.kind); got != test.want {
+			t.Errorf("conversationResponseText(%q, %q) = %q, want %q", test.text, test.kind, got, test.want)
+		}
 	}
 }
 

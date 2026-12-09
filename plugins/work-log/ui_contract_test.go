@@ -45,6 +45,19 @@ func TestUIAssetVersionsMatchPluginVersion(t *testing.T) {
 	}
 }
 
+func TestAutoReplyAuthorizationDisplaysReadableInvalidationReason(t *testing.T) {
+	responseRules := readUIAssetForTest(t, "ui/response-rules.js")
+	requireContainsForTest(t, responseRules,
+		"state.autoSendAuthorization.state === 'stale' ? '需要重新审批'",
+		"过期能力合同显示可读的重新审批状态")
+	requireContainsForTest(t, responseRules,
+		"data-authorization-reason",
+		"群闲聊授权失效原因有独立展示位置")
+	requireContainsForTest(t, responseRules,
+		"esc(state.autoSendAuthorization.reason)",
+		"授权失效原因按普通文本转义显示")
+}
+
 // 季度起算月要能在报告页设置，并且首屏先读回口径再渲染。
 func TestUIFiscalStartMonthSetting(t *testing.T) {
 	html := readUIAssetForTest(t, "ui/index.html")

@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "恢复已登记钉钉账号的接收时直接使用原账号范围，停用后需重新申请接收审批。",
-  "version": "0.33.6",
+  "release_notes": "保持能力范围未变的群闲聊授权兼容插件补丁升级，并显示授权失效原因。",
+  "version": "0.33.8",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
