@@ -214,7 +214,8 @@ func main() {
 
 func serveWorkLog() error {
 	operation := os.Getenv("HIMIND_CHANNEL_ORGANIZER")
-	if operation == backgroundOrganizeCapability || operation == desktopStreamStatusCapability {
+	if operation == backgroundOrganizeCapability || operation == desktopStreamStatusCapability ||
+		operation == streamActionScopeCapability {
 		// The host dispatches exactly one background request per process.
 		// Complete after the reply even if another Windows child inherited the pipe.
 		request := bufio.NewScanner(os.Stdin)

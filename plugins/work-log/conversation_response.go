@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/MrBaoquan/himind-extensions/internal/channelstream"
 )
 
 const smallTalkPilotConversationID = "cid5OYDC7QYd+5/UhooPfM8Fw=="
@@ -111,6 +113,46 @@ func readResponseSettings(root string, scope responseScope) (responsePolicy, *fe
 func (audience *feedbackGroupAudience) allows(sender string) bool {
 	return audience == nil || audience.Mode == "all" ||
 		(audience.Mode == "selected" && sender != "" && slices.Contains(audience.SenderIDs, sender))
+}
+
+func readActionAudience(root string, scope responseScope) (feedbackGroupAudience, error) {
+	if scope.Kind != "group" {
+		return feedbackGroupAudience{}, errors.New("群闲聊授权需要群聊范围")
+	}
+	if _, err := scope.key(); err != nil {
+		return feedbackGroupAudience{}, err
+	}
+	file, err := readWorkItems(root)
+	if err != nil {
+		return feedbackGroupAudience{}, err
+	}
+	source, exists := file.Feedback.Sources[scope.ConversationID]
+	if !exists || source.OrganizationID != scope.OrganizationID || source.AccountID != scope.AccountID {
+		return feedbackGroupAudience{}, errors.New("当前群尚未绑定到此钉钉账号")
+	}
+	if source.GroupAudience == nil {
+		// Existing bound sources apply to all senders until explicitly limited.
+		return feedbackGroupAudience{Mode: "all"}, nil
+	}
+	audience := *source.GroupAudience
+	switch audience.Mode {
+	case "all":
+		if len(audience.SenderIDs) != 0 {
+			return feedbackGroupAudience{}, errors.New("所有成员范围包含了指定人员，请重新保存范围")
+		}
+	case "selected":
+		if len(audience.SenderIDs) == 0 || len(audience.SenderIDs) > 64 || slices.ContainsFunc(audience.SenderIDs, func(id string) bool {
+			return !channelstream.ValidIdentifier(id)
+		}) {
+			return feedbackGroupAudience{}, errors.New("已保存的群成员范围无效，请重新选择成员")
+		}
+		audience.SenderIDs = slices.Clone(audience.SenderIDs)
+		slices.Sort(audience.SenderIDs)
+		audience.SenderIDs = slices.Compact(audience.SenderIDs)
+	default:
+		return feedbackGroupAudience{}, errors.New("已保存的群成员范围无效，请重新选择范围")
+	}
+	return audience, nil
 }
 
 func smallTalkPilotScope(file workItemsFile, scope responseScope) bool {
@@ -269,6 +311,27 @@ func matchConversationRules(rules []responseRule, question, version string) (*re
 
 var productInquiry = regexp.MustCompile(`(?i)\b(svn|himind|unity|ue[45]?)\b|产品|版本|仓库|提交流程|报错|权限|安装|配置|检出|提交|通知|工作流`)
 var smallTalkQuestion = regexp.MustCompile(`^(?:周末过得怎么样|今天过得怎么样|最近过得怎么样|最近怎么样|今天心情怎么样|最近还好吗)[？?]?$|^(?:周末愉快|节日快乐|早安|晚安)[！!]?$`)
+var dingMentionSuffix = regexp.MustCompile(`^(.{1,40})@[^\s@，,：:、！？!?。.!]{1,40}[，,：:、！？!?。.!]*$`)
+
+func isSupportedSmallTalkGreeting(text string) bool {
+	question := normalizeResponseQuestion(text)
+	switch question {
+	case "你好", "您好", "嗨", "早上好", "晚上好", "谢谢", "多谢", "谢谢你", "hello", "hi":
+		return true
+	default:
+		return smallTalkQuestion.MatchString(question)
+	}
+}
+
+func conversationResponseText(text string, kind string) string {
+	if kind == "group" {
+		text = dingMentionPrefix.ReplaceAllString(text, "")
+		if match := dingMentionSuffix.FindStringSubmatch(text); len(match) == 2 && isSupportedSmallTalkGreeting(match[1]) {
+			text = match[1]
+		}
+	}
+	return strings.TrimSpace(text)
+}
 
 func planStreamResponse(root string, material *streamFeedbackMaterial) (responseDecision, error) {
 	if material == nil {
@@ -283,10 +346,7 @@ func planStreamResponse(root string, material *streamFeedbackMaterial) (response
 	if !audience.allows(material.Message.SenderID) || policy.Revision == 0 || (!policy.ProductAnswer && !policy.SmallTalk) {
 		return responseDecision{State: "no_reply"}, nil
 	}
-	text := strings.TrimSpace(material.Message.Text)
-	if material.Kind == "group" {
-		text = strings.TrimSpace(dingMentionPrefix.ReplaceAllString(text, ""))
-	}
+	text := conversationResponseText(material.Message.Text, material.Kind)
 	if text == "" || len([]rune(text)) > 1500 {
 		return responseDecision{State: "manual_review", Reason: "需要人工核对消息正文"}, nil
 	}

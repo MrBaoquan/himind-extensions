@@ -8,8 +8,8 @@
     "docs-knowledge"
   ],
   "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "恢复已登记钉钉账号的接收时直接使用原账号范围，停用后需重新申请接收审批。",
-  "version": "0.33.6",
+  "release_notes": "保持能力范围未变的群闲聊授权兼容插件补丁升级，并显示授权失效原因。",
+  "version": "0.33.8",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -218,6 +218,31 @@
         "additionalProperties": false
       },
       "risk_level": "local_action"
+    },
+    {
+      "id": "work-log.feedback.stream.organize.action-scope",
+      "description": "读取指定账号与群的闲聊自动回复成员范围，供 Agent 核对授权",
+      "availability": "local",
+      "risk_level": "read_only",
+      "timeout_seconds": 5,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "response_scope": {
+            "type": "object",
+            "properties": {
+              "kind": {"type": "string", "enum": ["group"]},
+              "organization_id": {"type": "string", "maxLength": 512},
+              "account_id": {"type": "string", "maxLength": 512},
+              "conversation_id": {"type": "string", "maxLength": 512}
+            },
+            "required": ["kind", "organization_id", "account_id", "conversation_id"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["response_scope"],
+        "additionalProperties": false
+      }
     },
     {
       "id": "work-log.feedback.response.send",

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/MrBaoquan/himind-extensions/sdk/jsonrpc"
 )
 
 var projectFormRule = responseRule{
@@ -216,6 +219,14 @@ func TestGroupResponseAudienceIsAdditiveAndScoped(t *testing.T) {
 	if result, err := planStreamResponse(root, message); err != nil || !result.SmallTalkAutoSend {
 		t.Fatalf("unlisted member rejected in all-members mode: %+v, %v", result, err)
 	}
+	for _, text := range []string{"hello@马宝全", "@马宝全 hello"} {
+		message.Message.Text = text
+		result, err := planStreamResponse(root, message)
+		if err != nil || result.State != "chat_draft" || !result.SmallTalkAutoSend {
+			t.Errorf("greeting with an attached DingTalk mention should remain auto-send eligible: text=%q decision=%+v error=%v", text, result, err)
+		}
+	}
+	message.Message.Text = "周末愉快"
 	patch.GroupAudience = &feedbackGroupAudience{Mode: "selected", SenderIDs: []string{"selected-member"}}
 	if _, err := saveFeedbackGroupAudience(root, patch); err != nil {
 		t.Fatal(err)
@@ -237,6 +248,80 @@ func TestGroupResponseAudienceIsAdditiveAndScoped(t *testing.T) {
 	}
 	if result, err := planStreamResponse(root, message); err != nil || !result.SmallTalkAutoSend {
 		t.Fatalf("source edit dropped its audience: %+v, %v", result, err)
+	}
+}
+
+func TestGroupActionScopeCapabilityReturnsLiveAudienceOnlyForBoundSource(t *testing.T) {
+	root := t.TempDir()
+	scope := responseScope{Kind: "group", OrganizationID: "org", AccountID: "account", ConversationID: smallTalkPilotConversationID}
+	source := feedbackSource{ConversationID: scope.ConversationID, OrganizationID: scope.OrganizationID,
+		AccountID: scope.AccountID, GroupAudience: &feedbackGroupAudience{Mode: "selected", SenderIDs: []string{"sender-b", "sender-a"}}}
+	if _, err := saveFeedbackSource(root, source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := saveFeedbackGroupAudience(root, source); err != nil {
+		t.Fatal(err)
+	}
+	audience, err := readActionAudience(root, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(audience, feedbackGroupAudience{Mode: "selected", SenderIDs: []string{"sender-a", "sender-b"}}) {
+		t.Fatalf("sorted selected audience mismatch: %+v", audience)
+	}
+	for _, field := range []string{"account", "organization", "conversation", "kind"} {
+		other := scope
+		switch field {
+		case "account":
+			other.AccountID = "another-account"
+		case "organization":
+			other.OrganizationID = "another-org"
+		case "conversation":
+			other.ConversationID = "another-group"
+		case "kind":
+			other.Kind = "direct"
+		}
+		if _, err := readActionAudience(root, other); err == nil {
+			t.Fatalf("action scope must reject a different %s", field)
+		}
+	}
+	source.GroupAudience = &feedbackGroupAudience{Mode: "all"}
+	if _, err := saveFeedbackGroupAudience(root, source); err != nil {
+		t.Fatal(err)
+	}
+	if audience, err := readActionAudience(root, scope); err != nil || audience.Mode != "all" || len(audience.SenderIDs) != 0 {
+		t.Fatalf("changed live audience was not read back: %+v, %v", audience, err)
+	}
+	params, err := json.Marshal(map[string]any{"log_root": root, "response_scope": scope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := jsonrpc.Request{Method: streamActionScopeCapability, Params: params}
+	t.Setenv("HIMIND_CHANNEL_ORGANIZER", "")
+	if _, rpcError := handleFeedback(request); rpcError == nil {
+		t.Fatal("audience capability accepted a call without host organizer identity")
+	}
+	t.Setenv("HIMIND_CHANNEL_ORGANIZER", streamActionScopeCapability)
+	if result, rpcError := handleFeedback(request); rpcError != nil || result.(feedbackGroupAudience).Mode != "all" {
+		t.Fatalf("host audience capability failed: %+v, %+v", result, rpcError)
+	}
+}
+
+func TestConversationResponseTextStripsCompactMentionOnlyFromKnownGreetings(t *testing.T) {
+	for _, test := range []struct {
+		kind string
+		text string
+		want string
+	}{
+		{kind: "group", text: "hello@马宝全", want: "hello"},
+		{kind: "group", text: "你好@马宝全", want: "你好"},
+		{kind: "group", text: "@马宝全 hello", want: "hello"},
+		{kind: "group", text: "联系hello@example.com", want: "联系hello@example.com"},
+		{kind: "direct", text: "hello@马宝全", want: "hello@马宝全"},
+	} {
+		if got := conversationResponseText(test.text, test.kind); got != test.want {
+			t.Errorf("conversationResponseText(%q, %q) = %q, want %q", test.text, test.kind, got, test.want)
+		}
 	}
 }
 
