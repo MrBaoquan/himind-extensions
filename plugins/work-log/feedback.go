@@ -45,6 +45,7 @@ type feedbackInbox struct {
 	Replies          map[string]supportReply            `json:"replies,omitempty"`
 	Origins          map[string]streamFeedbackOrigin    `json:"stream_origins,omitempty"`
 	ResponsePolicies map[string]responsePolicy          `json:"response_policies,omitempty"`
+	Gaps             map[string]responseGap             `json:"gaps,omitempty"`
 }
 
 type feedbackInput struct {
@@ -81,6 +82,8 @@ type feedbackInput struct {
 	Material       *streamFeedbackMaterial      `json:"material"`
 	SVN            *svnDiagnosticRequest        `json:"diagnostic"`
 	ProjectFacts   string                       `json:"project_facts"`
+	Limit          int                          `json:"limit"`
+	Decision       decisionSettings             `json:"decision"`
 }
 
 type feedbackHandoff struct {
@@ -148,7 +151,12 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return stageStreamFeedback(root, in.Material)
 	case backgroundOrganizeCapability:
 		if in.Operation == "response" {
-			return planStreamResponse(root, in.Material)
+			decision, err := planStreamResponse(root, in.Material)
+			if err == nil {
+				// 缺口是旁路事实；写入失败不阻断本次应答决策，避免重复投递。
+				_ = recordResponseGap(root, in.Material, decision)
+			}
+			return decision, err
 		}
 		return organizeChannelMessage(root, in.Material)
 	case "work-log.feedback.confirm":
@@ -171,6 +179,16 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return promoteSupportReply(root, in.FeedbackID)
 	case "work-log.feedback.response.policy.get":
 		return readResponsePolicy(root, in.ResponseScope)
+	case "work-log.feedback.decision.get":
+		return readDecisionSettings(root)
+	case "work-log.feedback.decision.save":
+		return saveDecisionSettings(root, in.Decision)
+	case "work-log.feedback.decision.models":
+		return listDecisionModels()
+	case "work-log.feedback.decision.test":
+		return testDecision(root, in)
+	case "work-log.feedback.gap.list":
+		return listResponseGaps(root, in.Limit)
 	case streamActionScopeCapability:
 		return readActionAudience(root, in.ResponseScope)
 	case "work-log.feedback.response.policy.save":

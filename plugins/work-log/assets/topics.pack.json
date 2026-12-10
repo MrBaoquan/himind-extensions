@@ -1,0 +1,1070 @@
+{
+  "schema": "himind.product-help.topics.v1",
+  "pack_version": "0.1.0-draft.1",
+  "generated_at": "2026-12-09",
+  "source_of_truth": "help-site/docs",
+  "status": "draft",
+  "compiled_by": "scripts/product-help/build_topics.py",
+  "coverage": {
+    "pages": 20,
+    "mapped_pages": 10,
+    "unmapped_pages": 10,
+    "reviewed_pages": 0,
+    "topics": 12,
+    "topics_referenced": 12,
+    "topics_unreferenced": 0,
+    "unmapped_page_paths": [
+      "help-site/docs/ai-services/cc-switch.md",
+      "help-site/docs/ai-services/index.md",
+      "help-site/docs/ai-services/openai-compatible.md",
+      "help-site/docs/ai-services/workbuddy.md",
+      "help-site/docs/changelog/index.md",
+      "help-site/docs/exhibit-svn/agent-svn-account.md",
+      "help-site/docs/exhibit-svn/index.md",
+      "help-site/docs/exhibit-svn/legacy-intake.md",
+      "help-site/docs/exhibit-svn/project-repository.md",
+      "help-site/docs/index.md"
+    ],
+    "page_index": [
+      {
+        "path": "help-site/docs/ai-services/cc-switch.md",
+        "title": "导入 CC Switch",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/ai-services/index.md",
+        "title": "AI 服务快速开始",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/ai-services/openai-compatible.md",
+        "title": "配置其他兼容工具",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/ai-services/troubleshooting.md",
+        "title": "AI 服务接入常见问题",
+        "topic_ids": [
+          "ai.no-entitlement",
+          "ai.client-sync"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/ai-services/vscode.md",
+        "title": "连接 VS Code",
+        "topic_ids": [
+          "ai.vscode.connect"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/ai-services/workbuddy.md",
+        "title": "连接 WorkBuddy",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/changelog/index.md",
+        "title": "版本发布记录",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/code-backup/index.md",
+        "title": "代码备份快速开始",
+        "topic_ids": [
+          "backup.start"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/code-backup/troubleshooting.md",
+        "title": "代码备份常见问题",
+        "topic_ids": [
+          "backup.failure"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/exhibit-svn/agent-svn-account.md",
+        "title": "配置 SVN 账号",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/exhibit-svn/associate.md",
+        "title": "关联已有工程",
+        "topic_ids": [
+          "svn.exhibit.associate"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/exhibit-svn/checkout.md",
+        "title": "检出到本机",
+        "topic_ids": [
+          "svn.exhibit.checkout"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/exhibit-svn/daily.md",
+        "title": "日常更新与提交",
+        "topic_ids": [
+          "svn.daily.commit"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/exhibit-svn/exhibit-repository.md",
+        "title": "创建展项仓库",
+        "topic_ids": [
+          "svn.exhibit.create"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/exhibit-svn/index.md",
+        "title": "展项 SVN",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/exhibit-svn/legacy-intake.md",
+        "title": "从旧工程创建器迁移",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/exhibit-svn/project-repository.md",
+        "title": "创建项目仓库",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/exhibit-svn/troubleshooting.md",
+        "title": "展项 SVN 常见问题",
+        "topic_ids": [
+          "svn.conflict",
+          "svn.credentials"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/getting-started/agent.md",
+        "title": "安装并连接 HiMind Agent",
+        "topic_ids": [
+          "agent.install-connect"
+        ],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      },
+      {
+        "path": "help-site/docs/index.md",
+        "title": "HiMind 使用指南",
+        "topic_ids": [],
+        "owner": "待指派（产品/支持）",
+        "reviewed_at": null
+      }
+    ]
+  },
+  "topics": [
+    {
+      "id": "agent.install-connect",
+      "product": "HiMind Agent",
+      "module": "getting-started",
+      "title": "安装并连接 HiMind Agent",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "使用工作台本机能力的成员"
+      ],
+      "preconditions": [
+        "已登录 HiMind 工作台"
+      ],
+      "intents": [
+        {
+          "id": "install",
+          "canonical": "怎么安装和连接 HiMind Agent",
+          "examples": [
+            "Agent 怎么安装",
+            "右上角显示未检测到",
+            "换了电脑怎么绑定 Agent"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "先看工作台右上角 Agent 状态：未检测到就下载安装，已绑定未运行就点「启动 Agent」，账号未绑定就点「绑定当前账号」。",
+        "steps": [
+          "登录 HiMind 工作台，点右上角 Agent 状态。",
+          "显示未检测到：下载安装包，按 Windows 向导安装，等待状态变为已就绪。",
+          "已安装但未运行：点「启动 Agent」，几秒后点「重新检测」。",
+          "提示当前账号未绑定：点「绑定当前账号」；提示设备属于其他账号时，先让原账号解除绑定。"
+        ],
+        "limits": [
+          "安装完成后要同时看到「Agent 已就绪」「本机服务已启动」「当前账号已授权，可执行本机操作」三项。",
+          "配置不匹配时使用「下载修复安装器」覆盖安装，不要手工改安装目录。"
+        ]
+      },
+      "troubleshooting": [
+        {
+          "symptom": "安装后仍显示未检测到",
+          "cause": "Agent 未启动或安装未完成",
+          "action": "启动 Agent 后点重新检测，并允许 Windows 安全确认"
+        }
+      ],
+      "references": [
+        {
+          "title": "安装并连接 HiMind Agent",
+          "url": "https://himind.andcrane.com/help/getting-started/agent",
+          "doc_path": "help-site/docs/getting-started/agent.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/getting-started/agent.md"
+      ]
+    },
+    {
+      "id": "svn.exhibit.create",
+      "product": "HiMind SVN",
+      "module": "exhibit-svn",
+      "title": "创建展项仓库",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "项目成员"
+      ],
+      "preconditions": [
+        "项目级 SVN 仓库显示已就绪",
+        "Agent 已就绪"
+      ],
+      "intents": [
+        {
+          "id": "create",
+          "canonical": "怎么创建展项仓库",
+          "examples": [
+            "展项仓库怎么建",
+            "创建展项仓库在哪里",
+            "项目仓库好了怎么建展项仓库"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "项目仓库显示「已就绪」后，进入项目详情 → 展项，在目标展项行点「创建展项仓库」，再按新建模板、从展项复制、关联本地工程或旧仓库链接选择方式。",
+        "steps": [
+          "打开项目详情，进入「展项」页签。",
+          "在目标展项行点击「创建展项仓库」。",
+          "按手上的工程选择：新建模板、从展项复制、关联本地工程、仅旧仓库链接。",
+          "填写对应信息后点「创建并检出」，再选择本机存放目录。"
+        ],
+        "limits": [
+          "项目仓库未就绪时不能创建展项仓库，先联系项目负责人。",
+          "每个展项使用独立目录，不要把多个展项放在同一文件夹。"
+        ]
+      },
+      "troubleshooting": [
+        {
+          "symptom": "创建展项仓库按钮不可用",
+          "cause": "项目级仓库尚未创建或未就绪",
+          "action": "到项目设置 → SVN 与代码仓库确认状态，必要时联系项目负责人"
+        }
+      ],
+      "references": [
+        {
+          "title": "创建展项仓库",
+          "url": "https://himind.andcrane.com/help/exhibit-svn/exhibit-repository",
+          "doc_path": "help-site/docs/exhibit-svn/exhibit-repository.md"
+        },
+        {
+          "title": "展项 SVN",
+          "url": "https://himind.andcrane.com/help/exhibit-svn/",
+          "doc_path": "help-site/docs/exhibit-svn/index.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/exhibit-svn/exhibit-repository.md"
+      ]
+    },
+    {
+      "id": "svn.exhibit.checkout",
+      "product": "HiMind SVN",
+      "module": "exhibit-svn",
+      "title": "检出展项工程到本机",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "项目成员"
+      ],
+      "preconditions": [
+        "项目仓库与展项仓库均显示已就绪",
+        "Agent 已就绪",
+        "SVN 账号状态可用"
+      ],
+      "intents": [
+        {
+          "id": "checkout",
+          "canonical": "怎么把展项工程检出到本机",
+          "examples": [
+            "检出展项工程",
+            "云朵图标点了没反应",
+            "仓库好了怎么下载到电脑"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "确认两个仓库和 Agent 都已就绪、SVN 账号可用后，在展项行点云朵图标「检出展项工程」，选择空目录并开始检出。",
+        "steps": [
+          "打开项目详情 → 展项，找到目标展项。",
+          "点击云朵图标「检出展项工程」，会直接打开本机目录选择窗口。",
+          "选择空目录或为展项新建目录，核对后点「开始检出」。",
+          "完成后回到展项行，点启动图标打开工程。"
+        ],
+        "limits": [
+          "不要覆盖含本地修改的目录；需要保留现有文件时改用「关联/迁移已有工程目录」。",
+          "页面没有额外的检出下拉菜单，目录窗口没出现时先重连 Agent。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "检出到本机",
+          "url": "https://himind.andcrane.com/help/exhibit-svn/checkout",
+          "doc_path": "help-site/docs/exhibit-svn/checkout.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/exhibit-svn/checkout.md"
+      ]
+    },
+    {
+      "id": "svn.exhibit.associate",
+      "product": "HiMind SVN",
+      "module": "exhibit-svn",
+      "title": "关联已有工程目录",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "项目成员"
+      ],
+      "preconditions": [
+        "Agent 已就绪",
+        "SVN 账号状态可用",
+        "本地修改已提交或备份"
+      ],
+      "intents": [
+        {
+          "id": "associate",
+          "canonical": "怎么把本机已有工程关联到展项",
+          "examples": [
+            "已有工程怎么关联",
+            "工程目录换了位置",
+            "关联/迁移已有工程目录在哪"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "仓库未创建时走「创建展项仓库 → 关联本地工程」；仓库已就绪时走「更多展项操作 → 关联/迁移已有工程目录」，预检后按结果选择关联、导入或迁移。",
+        "steps": [
+          "确认 Agent 已就绪、SVN 账号可用，并先提交或备份本地修改。",
+          "在关联窗口选择现有工程目录；Unity 选含 Assets、Packages、ProjectSettings 的目录，UE 选含 .uproject 的目录。",
+          "等待本地工程预检完成，核对目录与提示。",
+          "按预检结果选择关联并打开、导入并打开，或迁移并重建本地关联。"
+        ],
+        "limits": [
+          "目标仓库已有内容时，迁移可能替换仓库内容，必须先与负责人确认保留哪一份。",
+          "不能确认时取消操作，不要凭猜测选择迁移。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "关联已有工程",
+          "url": "https://himind.andcrane.com/help/exhibit-svn/associate",
+          "doc_path": "help-site/docs/exhibit-svn/associate.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/exhibit-svn/associate.md"
+      ]
+    },
+    {
+      "id": "svn.daily.commit",
+      "product": "HiMind SVN",
+      "module": "exhibit-svn",
+      "title": "日常更新与提交",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "项目成员"
+      ],
+      "preconditions": [
+        "工程已检出或关联"
+      ],
+      "intents": [
+        {
+          "id": "commit",
+          "canonical": "日常怎么更新和提交展项代码",
+          "examples": [
+            "SVN 怎么提交",
+            "提交前要更新吗",
+            "TortoiseSVN 怎么用"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "开始工作前在工程文件夹右键执行 SVN Update；改完右键 SVN Commit，只勾选本次要提交的文件并写明修改内容。",
+        "steps": [
+          "在展项工程文件夹上右键，选择 SVN Update，等待完成。",
+          "保存本次修改。",
+          "右键选择 SVN Commit，检查文件列表，只勾选本次要提交的内容。",
+          "填写修改说明后提交；提示登录时使用公司 SVN 账号。"
+        ],
+        "limits": [
+          "提交前先更新，避免覆盖同事改动。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "日常更新与提交",
+          "url": "https://himind.andcrane.com/help/exhibit-svn/daily",
+          "doc_path": "help-site/docs/exhibit-svn/daily.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/exhibit-svn/daily.md"
+      ]
+    },
+    {
+      "id": "svn.conflict",
+      "product": "HiMind SVN",
+      "module": "exhibit-svn",
+      "title": "看不到同事提交或发生冲突",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "项目成员"
+      ],
+      "preconditions": [
+        "工程已检出或关联"
+      ],
+      "intents": [
+        {
+          "id": "conflict",
+          "canonical": "SVN 冲突或看不到别人的提交怎么办",
+          "examples": [
+            "看不到同事提交",
+            "SVN 冲突怎么处理",
+            "更新后文件冲突"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "先在工程文件夹执行 SVN Update；出现冲突时保留本地文件、记录冲突项并联系文件负责人，不要强制覆盖。",
+        "steps": [
+          "在工程文件夹右键执行 SVN Update。",
+          "发生冲突时保留本地文件，记录冲突的文件和位置。",
+          "联系对应文件负责人确认保留版本。",
+          "处理完成后再提交，不要用强制覆盖跳过冲突。"
+        ],
+        "limits": [
+          "仍无法完成时，提供项目名、展项名、操作步骤、错误提示和 Agent 状态给负责人或管理员。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "展项 SVN 常见问题",
+          "url": "https://himind.andcrane.com/help/exhibit-svn/troubleshooting",
+          "doc_path": "help-site/docs/exhibit-svn/troubleshooting.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/exhibit-svn/troubleshooting.md"
+      ]
+    },
+    {
+      "id": "svn.credentials",
+      "product": "HiMind SVN",
+      "module": "exhibit-svn",
+      "title": "SVN 提示凭据或服务错误",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "项目成员"
+      ],
+      "preconditions": [
+        "Agent 已安装"
+      ],
+      "intents": [
+        {
+          "id": "credentials",
+          "canonical": "SVN 账号或服务报错怎么排查",
+          "examples": [
+            "SVN 提示登录失败",
+            "SVN 账号不可用",
+            "SVN 服务连不上"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "在 Agent 账号页点「测试」检查 SVN 账号；凭据无效就更新账号，服务不可达就先连公司网络或 VPN 再测试。",
+        "steps": [
+          "打开 Agent 账号页，点 SVN 账号旁的「测试」。",
+          "凭据无效时更新 SVN 账号。",
+          "服务不可达时先连接公司网络或 VPN，再点「测试」。",
+          "状态变为可用后重试检出或提交。"
+        ],
+        "limits": [
+          "不要在群里发送账号、密码或凭据截图。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "展项 SVN 常见问题",
+          "url": "https://himind.andcrane.com/help/exhibit-svn/troubleshooting",
+          "doc_path": "help-site/docs/exhibit-svn/troubleshooting.md"
+        },
+        {
+          "title": "配置 Agent 的 SVN 账号",
+          "url": "https://himind.andcrane.com/help/exhibit-svn/agent-svn-account",
+          "doc_path": "help-site/docs/exhibit-svn/agent-svn-account.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/exhibit-svn/troubleshooting.md"
+      ]
+    },
+    {
+      "id": "ai.vscode.connect",
+      "product": "HiMind AI 服务",
+      "module": "ai-services",
+      "title": "在 VS Code 中使用组织 AI 服务",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "已分配 AI 服务的成员"
+      ],
+      "preconditions": [
+        "Agent 已就绪",
+        "已有可用 AI 渠道"
+      ],
+      "intents": [
+        {
+          "id": "connect",
+          "canonical": "怎么把 VS Code 接到 HiMind AI 服务",
+          "examples": [
+            "VS Code 怎么用 HiMind",
+            "安装 HiMind AI 扩展",
+            "@himind 没反应"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "在「AI 服务 → 我的接入」选择组织渠道，确认 Agent 已就绪，在「客户端注册」里对 VS Code 点注册或同步模型，然后在 VS Code Chat 输入 @himind。",
+        "steps": [
+          "打开 HiMind 工作台「AI 服务 → 我的接入」。",
+          "在「接入来源」选择需要使用的组织渠道。",
+          "确认 Agent 状态为已就绪。",
+          "在「客户端注册」找到 VS Code，点「注册」或「同步模型」。",
+          "打开 VS Code Chat，输入 @himind 提交问题。"
+        ],
+        "limits": [
+          "成功标志：工作台显示已同步、扩展列表有 HiMind AI、Chat 能识别 @himind、用量页有记录。",
+          "模型选择和最近使用顺序属于 VS Code 用户状态，HiMind 不会覆盖。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "连接 VS Code",
+          "url": "https://himind.andcrane.com/help/ai-services/vscode",
+          "doc_path": "help-site/docs/ai-services/vscode.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/ai-services/vscode.md"
+      ]
+    },
+    {
+      "id": "ai.no-entitlement",
+      "product": "HiMind AI 服务",
+      "module": "ai-services",
+      "title": "没有可用接入或提示额度不足",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "成员"
+      ],
+      "preconditions": [],
+      "intents": [
+        {
+          "id": "no-access",
+          "canonical": "没有可用 AI 接入或 429 怎么处理",
+          "examples": [
+            "没有可用接入",
+            "返回 429",
+            "额度不足怎么办"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "先看「我的用量」：没有可用接入通常是部门/项目未分配渠道、授权未开始或已到期、或额度/预算耗尽；联系项目负责人、中心经理或 AI 服务负责人。",
+        "steps": [
+          "打开「我的用量」查看个人额度状态。",
+          "确认是否已分配 AI 渠道、授权是否在有效期内。",
+          "个人额度未耗尽但报 429 时，联系渠道负责人检查渠道预算与服务预算。",
+          "需要新增或调整权限时，找对应项目负责人或中心经理。"
+        ],
+        "limits": [
+          "429 不一定是客户端配置问题，不要反复重装客户端。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "AI 服务接入常见问题",
+          "url": "https://himind.andcrane.com/help/ai-services/troubleshooting",
+          "doc_path": "help-site/docs/ai-services/troubleshooting.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/ai-services/troubleshooting.md"
+      ]
+    },
+    {
+      "id": "ai.client-sync",
+      "product": "HiMind AI 服务",
+      "module": "ai-services",
+      "title": "客户端显示待同步或一直暂不可用",
+      "status": "draft",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "成员"
+      ],
+      "preconditions": [
+        "Agent 已安装"
+      ],
+      "intents": [
+        {
+          "id": "sync",
+          "canonical": "客户端待同步或暂不可用怎么办",
+          "examples": [
+            "客户端显示待同步",
+            "注册按钮不可用",
+            "客户端一直暂不可用"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "「待同步」说明渠道、模型范围或 Key 变了，点该行的「同步模型」或「重新同步」；一直暂不可用就先重启 Agent、确认打开的是正式工作台并刷新。",
+        "steps": [
+          "启动或重启 HiMind Agent。",
+          "确认浏览器访问的是正式工作台，不是另一个开发环境。",
+          "点「客户端注册」标题旁的刷新按钮。",
+          "渠道或模型变化后，点对应客户端的「同步模型」。"
+        ],
+        "limits": [
+          "账号绑定了多台 Agent 时，确认当前电脑的 Agent 已被工作台正确识别。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "AI 服务接入常见问题",
+          "url": "https://himind.andcrane.com/help/ai-services/troubleshooting",
+          "doc_path": "help-site/docs/ai-services/troubleshooting.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "待指派（产品/支持）",
+        "reviewer": null,
+        "reviewed_at": null,
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/ai-services/troubleshooting.md"
+      ]
+    },
+    {
+      "id": "backup.start",
+      "product": "HiMind 代码备份",
+      "module": "code-backup",
+      "title": "开始代码备份前的准备",
+      "status": "approved",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "展项负责人"
+      ],
+      "preconditions": [
+        "Agent 已就绪",
+        "Agent 已保存内网账号"
+      ],
+      "intents": [
+        {
+          "id": "start",
+          "canonical": "代码备份怎么开始、要准备什么",
+          "examples": [
+            "代码备份怎么用",
+            "备份按钮是灰色的",
+            "内网登录怎么配置"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "先确认 Agent 已就绪、Agent 设置里已保存内网账号；然后在「项目与交付 → 代码备份」为展项配置源码目录和发布目录，再执行备份。",
+        "steps": [
+          "确认工作台右上角 Agent 显示已就绪。",
+          "在 Agent 的「设置 → 账号 → 内网账号」保存并验证内网账号。",
+          "进入「项目与交付 → 代码备份」，对待备份展项点「配置路径」。",
+          "填写源码目录与发布目录（一行一个），保存后状态变为可备份。",
+          "点「备份代码」，或勾选多个展项批量备份。"
+        ],
+        "limits": [
+          "代码备份由 Agent 直连内网系统，没有内网登录无法执行。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "代码备份快速开始",
+          "url": "https://himind.andcrane.com/help/code-backup/",
+          "doc_path": "help-site/docs/code-backup/index.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "产品/支持组",
+        "reviewer": null,
+        "reviewed_at": "2026-12-10",
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/code-backup/index.md"
+      ]
+    },
+    {
+      "id": "backup.failure",
+      "product": "HiMind 代码备份",
+      "module": "code-backup",
+      "title": "代码备份失败或很慢",
+      "status": "draft",
+      "version_range": {
+        "min": null,
+        "max": null,
+        "note": "按当前帮助文档适用，未标注版本"
+      },
+      "roles": [
+        "展项负责人"
+      ],
+      "preconditions": [
+        "已发起过备份任务"
+      ],
+      "intents": [
+        {
+          "id": "retry",
+          "canonical": "代码备份失败或卡住怎么处理",
+          "examples": [
+            "备份失败怎么重试",
+            "备份很慢",
+            "备份任务卡住了"
+          ]
+        }
+      ],
+      "answer": {
+        "short": "在「备份任务」打开失败任务详情看原因；常见是路径不存在、不是文件夹、内网登录过期或内网系统临时不可用，修正后点「重试」，会复用已压缩缓存。",
+        "steps": [
+          "进入代码备份的「备份任务」页签。",
+          "打开失败任务详情，查看失败原因。",
+          "按原因修正路径、目录或内网登录。",
+          "点任务行的「重试」；已打包过的文件不需要重新压缩。"
+        ],
+        "limits": [
+          "长时间无进展时可取消后重试，不要重复提交同一展项。",
+          "取消后展项状态回写为已取消，可重新发起备份。"
+        ]
+      },
+      "troubleshooting": [],
+      "references": [
+        {
+          "title": "代码备份常见问题",
+          "url": "https://himind.andcrane.com/help/code-backup/troubleshooting",
+          "doc_path": "help-site/docs/code-backup/troubleshooting.md"
+        }
+      ],
+      "channel_policy": {
+        "allowed_channels": [
+          "personal",
+          "platform"
+        ],
+        "can_auto_send": false,
+        "allowed_scopes": [],
+        "requires_owner_confirm": true,
+        "citation_required": true
+      },
+      "ownership": {
+        "owner": "待指派（产品/支持）",
+        "reviewer": null,
+        "reviewed_at": null,
+        "review_due": null
+      },
+      "evidence": [],
+      "supersedes": [],
+      "doc_paths": [
+        "help-site/docs/code-backup/troubleshooting.md"
+      ]
+    }
+  ]
+}

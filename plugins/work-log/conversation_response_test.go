@@ -16,6 +16,33 @@ var projectFormRule = responseRule{
 	ReferenceURL: "https://example.invalid/project/confirmed-handoff",
 }
 
+func TestConversationResponseSmallTalkFallback(t *testing.T) {
+	root := t.TempDir()
+	scope := responseScope{Kind: "group", OrganizationID: "org-1", AccountID: "account-1", ConversationID: "conversation-1"}
+	if _, err := saveResponsePolicy(root, scope, responsePolicy{
+		Product: "HiMind SVN", ProductAnswer: true, SmallTalk: true, FallbackSmallTalk: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	decision, err := planStreamResponse(root, gapMaterial("message-1", "SVN 报错打不开"))
+	if err != nil || decision.State != "chat_draft" || !decision.Fallback || decision.SmallTalkAutoSend {
+		t.Fatalf("fallback decision = %+v, err = %v", decision, err)
+	}
+
+	current, err := readResponsePolicy(root, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current.FallbackSmallTalk = false
+	if _, err := saveResponsePolicy(root, scope, current); err != nil {
+		t.Fatal(err)
+	}
+	decision, err = planStreamResponse(root, gapMaterial("message-2", "SVN 报错打不开"))
+	if err != nil || decision.State != "manual_review" || decision.Fallback {
+		t.Fatalf("manual decision = %+v, err = %v", decision, err)
+	}
+}
+
 func TestConversationResponseReplay(t *testing.T) {
 	policy := responsePolicy{
 		Product: "HiMind SVN", Version: "1.2", ProductAnswer: true, Rules: []responseRule{projectFormRule},

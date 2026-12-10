@@ -45,6 +45,23 @@ func TestUIAssetVersionsMatchPluginVersion(t *testing.T) {
 	}
 }
 
+func TestUIDecisionModelCard(t *testing.T) {
+	rules := readUIAssetForTest(t, "ui/response-rules.js")
+	for _, needle := range []string{
+		"决策模型",
+		"work-log.feedback.decision.get",
+		"work-log.feedback.decision.models",
+		"work-log.feedback.decision.save",
+		"work-log.feedback.decision.test",
+		"name=\"decision_model\"",
+		"data-response-action=\"decision-test\"",
+		"function renderPolicySummary(policy)",
+		"renderPolicySummary(policy)",
+	} {
+		requireContainsForTest(t, rules, needle, "决策模型卡片")
+	}
+}
+
 func TestAutoReplyAuthorizationDisplaysReadableInvalidationReason(t *testing.T) {
 	responseRules := readUIAssetForTest(t, "ui/response-rules.js")
 	requireContainsForTest(t, responseRules,

@@ -31,11 +31,13 @@ type responsePolicy struct {
 	ProductAnswer     bool           `json:"product_answer"`
 	SmallTalk         bool           `json:"small_talk"`
 	SmallTalkAutoSend bool           `json:"small_talk_auto_send"`
+	FallbackSmallTalk bool           `json:"fallback_small_talk"`
 	Rules             []responseRule `json:"rules"`
 }
 
 type responseRule struct {
 	Title        string   `json:"title"`
+	TopicID      string   `json:"topic_id,omitempty"`
 	Version      string   `json:"version,omitempty"`
 	Questions    []string `json:"questions"`
 	Answer       string   `json:"answer"`
@@ -48,6 +50,11 @@ type responseDecision struct {
 	Reason            string        `json:"reason,omitempty"`
 	Rule              *responseRule `json:"rule,omitempty"`
 	SmallTalkAutoSend bool          `json:"small_talk_auto_send,omitempty"`
+	Fallback          bool          `json:"fallback,omitempty"`
+	Source            string        `json:"source,omitempty"`
+	Confidence        float64       `json:"confidence,omitempty"`
+	Model             string        `json:"model,omitempty"`
+	LatencyMS         int64         `json:"latency_ms,omitempty"`
 }
 
 //go:embed assets/product-response-rules.json
@@ -229,6 +236,9 @@ func cleanResponsePolicy(policy responsePolicy) (responsePolicy, error) {
 		}
 		policy.Rules[i] = rule
 	}
+	if !policy.SmallTalk {
+		policy.FallbackSmallTalk = false
+	}
 	return policy, nil
 }
 
@@ -285,6 +295,9 @@ func previewConversationResponse(policy responsePolicy, text string) (responseDe
 		}
 		return responseDecision{State: "casual_reply", Answer: answer}, nil
 	default:
+		if policy.SmallTalk && policy.FallbackSmallTalk {
+			return responseDecision{State: "chat_draft", Fallback: true, Reason: "没有已核准答案，按兜底回复拟稿"}, nil
+		}
 		return responseDecision{State: "manual_review", Reason: "没有可用于应答的已核准规则，请人工核对"}, nil
 	}
 }
@@ -352,11 +365,25 @@ func planStreamResponse(root string, material *streamFeedbackMaterial) (response
 	}
 	decision, err := previewConversationResponse(policy, text)
 	if err != nil || decision.State == "product_reply" || decision.State == "no_reply" ||
+		decision.State == "chat_draft" && decision.Fallback ||
 		decision.State == "manual_review" && decision.Reason != "没有可用于应答的已核准规则，请人工核对" {
 		return decision, err
 	}
+	// 精确规则没有命中时，才交给工作台级决策模型；模型只选规则，不生成答案。
+	if decision.State == "manual_review" && policy.ProductAnswer && isNoApprovedRuleReason(decision.Reason) {
+		if settings, settingsErr := readDecisionSettings(root); settingsErr == nil && settings.Enabled {
+			if modeled, ok := decideProductReply(policy, settings, text); ok {
+				return modeled, nil
+			}
+		}
+	}
 	productName := strings.ToLower(policy.Product)
 	if productInquiry.MatchString(text) || (productName != "" && strings.Contains(strings.ToLower(text), productName)) {
+		// 没有已核准答案时，按会话设置决定是转人工还是用闲聊兜底；
+		// 兜底永远不会自动发送，避免把未核实的答复直接发进群。
+		if policy.SmallTalk && policy.FallbackSmallTalk {
+			return responseDecision{State: "chat_draft", Fallback: true, Reason: "没有已核准答案，按兜底回复拟稿"}, nil
+		}
 		return responseDecision{State: "manual_review", Reason: "缺少适用的核准答案，请人工核对"}, nil
 	}
 	if !policy.SmallTalk {
@@ -367,7 +394,7 @@ func planStreamResponse(root string, material *streamFeedbackMaterial) (response
 	}
 	// The managed ChatOnly conversation can interpret short follow-ups using
 	// the approved conversation history, and can defer non-social requests.
-	autoSend := policy.SmallTalkAutoSend && scope.Kind == "group" &&
+	autoSend := policy.SmallTalkAutoSend && scope.Kind == "group" && !decision.Fallback &&
 		(decision.State == "casual_reply" || smallTalkQuestion.MatchString(text))
 	return responseDecision{State: "chat_draft", SmallTalkAutoSend: autoSend}, nil
 }

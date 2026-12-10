@@ -4,8 +4,9 @@
   window.buildWorkLogResponseRules = ({ invoke, esc, action, routeOptions, replay, canReplay,
     readAutoSendAuthorization, configureAutoSend }) => {
     const blank = () => ({ revision: 0, product: '', version: '', product_answer: false, small_talk: false,
-      small_talk_auto_send: false, rules: [] });
+      small_talk_auto_send: false, fallback_small_talk: false, rules: [] });
     const state = { open: false, scopes: [], route: '', policy: blank(), text: '', result: null, autoSendAuthorization: null };
+    const decisionState = { settings: null, catalog: null, result: null, error: '' };
     const steps = [
       { id: 'direct_first', label: '试跑私聊第一轮' },
       { id: 'direct_second', label: '试跑私聊第二轮' },
@@ -16,6 +17,88 @@
     const route = () => state.scopes.find(entry => entry.key === state.route);
     const input = (label, name, value, limit) => '<label class="field"><span>' + label + '</span><input name="' +
       name + '" value="' + esc(value || '') + '" maxlength="' + limit + '"></label>';
+
+    async function loadDecision() {
+      decisionState.error = '';
+      try {
+        decisionState.settings = await invoke('work-log.feedback.decision.get', {});
+        decisionState.catalog = await invoke('work-log.feedback.decision.models', {});
+        decisionState.error = '';
+      } catch (error) {
+        decisionState.error = String(error?.message || error || '决策模型目录不可用');
+      }
+    }
+
+    function decisionValue(service, model) {
+      return service ? JSON.stringify({ service, model: model || '' }) : '';
+    }
+
+    function decisionGroups() {
+      const groups = [];
+      for (const service of decisionState.catalog?.services || []) {
+        const models = (service.models || []).filter(Boolean);
+        if (!models.length) continue;
+        groups.push({
+          label: service.name || service.id,
+          options: models.map(model => ({ value: decisionValue(service.id, model), label: model })),
+        });
+      }
+      return groups;
+    }
+
+    function readDecision(values) {
+      const current = decisionState.settings || {};
+      let service = '';
+      let model = '';
+      const raw = String(values.get('decision_model') || '');
+      if (raw) {
+        try {
+          const selected = JSON.parse(raw);
+          service = selected.service || '';
+          model = selected.model || '';
+        } catch (error) {
+          service = current.service || '';
+          model = current.model || '';
+        }
+      }
+      return {
+        enabled: values.has('decision_enabled'),
+        service, model,
+        fallback: current.fallback || 'none',
+        min_confidence: current.min_confidence || 0.75,
+        cache_ttl_hours: current.cache_ttl_hours || 168,
+      };
+    }
+
+    function renderDecision() {
+      const settings = decisionState.settings || {};
+      const groups = decisionGroups();
+      const current = decisionValue(settings.service || '', settings.model || '');
+      const known = groups.some(group => group.options.some(option => option.value === current));
+      const currentOption = current && !known
+        ? '<option value="' + esc(current) + '" selected>' + esc((settings.service || '') + ' / ' + (settings.model || '')) + '</option>'
+        : '';
+      return '<section class="support-knowledge feedback-wide"><h3>决策模型</h3>' +
+        '<p class="meta">精确规则未命中时，用模型在已核准规则中选一条；答案仍取规则正文。所有会话共用。</p>' +
+        '<label><input type="checkbox" name="decision_enabled"' + (settings.enabled ? ' checked' : '') + '> 启用决策模型</label>' +
+        '<label class="field"><span>模型</span><select name="decision_model"><option value="">跟随 Agent 默认</option>' +
+        currentOption +
+        groups.map(group => '<optgroup label="' + esc(group.label) + '">' +
+          group.options.map(option => '<option value="' + esc(option.value) + '"' +
+            (option.value === current ? ' selected' : '') + '>' + esc(option.label) + '</option>').join('') +
+          '</optgroup>').join('') + '</select></label>' +
+        (decisionState.error ? '<p class="meta feedback-error">' + esc(decisionState.error) + '</p>' : '') +
+        '<p class="meta">' + (settings.updated_at ? '上次保存 · ' + esc(settings.updated_at) : '尚未保存过工作台级设置') + '</p>' +
+        '<button class="btn subtle" type="submit" data-response-action="decision-test">测试决策</button>' +
+        (decisionState.result ? '<article class="im-message-main" role="status"><strong>' +
+          (decisionState.result.matched ? '命中 · ' + esc(decisionState.result.title) : '未命中') + '</strong>' +
+          (decisionState.result.answer ? '<p class="feedback-text">' + esc(decisionState.result.answer) + '</p>' : '') +
+          '<p class="meta">' + esc(decisionState.result.reason || '') +
+          (decisionState.result.model ? ' · ' + esc(decisionState.result.model) : '') +
+          (decisionState.result.latency_ms !== undefined ? ' · ' + esc(String(decisionState.result.latency_ms)) + 'ms' : '') +
+          '</p></article>' : '') +
+        '</section>';
+    }
 
     async function choose(key) {
       const entry = state.scopes.find(scope => scope.key === key);
@@ -32,6 +115,7 @@
 
     async function open(selected) {
       state.scopes = routeOptions();
+      await loadDecision();
       const current = state.scopes.find(entry => entry.scope.kind === selected?.kind &&
         entry.scope.organization_id === selected?.organization_id && entry.scope.account_id === selected?.account_id &&
         entry.scope.conversation_id === selected?.conversation_id &&
@@ -51,6 +135,7 @@
         product_answer: values.has('product_answer'),
         small_talk: values.has('small_talk'),
         small_talk_auto_send: values.has('small_talk') && values.has('small_talk_auto_send'),
+        fallback_small_talk: values.has('small_talk') && values.has('fallback_small_talk'),
         rules: state.policy.rules.map((_, index) => ({
           title: get('title_' + index),
           version: get('version_' + index),
@@ -89,6 +174,10 @@
         Object.assign(replayState, { id: '', rows: [], cursor: 0 });
         return '已开启新的脱敏试跑。';
       }
+      if (mode === 'save-global') {
+        decisionState.settings = await invoke('work-log.feedback.decision.save', { decision: readDecision(values) });
+        return '已保存全局默认策略。';
+      }
       if (mode === 'save') {
         const entry = route();
         if (!entry) throw new Error('请选择已登记的会话。');
@@ -106,6 +195,15 @@
               '已保存会话应答设置，群闲聊自动回复已关闭。';
         }
         return '已保存会话应答设置。';
+      }
+      if (mode === 'decision-test') {
+        const entry = route();
+        if (!entry) throw new Error('请选择已登记的会话。');
+        if (!state.text) throw new Error('先在“试跑规则”里输入一句模拟消息。');
+        decisionState.result = await invoke('work-log.feedback.decision.test', {
+          response_scope: entry.scope, text: state.text,
+        });
+        return decisionState.result?.matched ? '决策命中：' + decisionState.result.title : '决策未命中，请查看原因。';
       }
       state.result = await call('preview', { response_policy: state.policy, text: state.text });
       return '试跑完成。';
@@ -161,20 +259,44 @@
         '</section>';
     }
 
+    function renderPolicySummary(policy) {
+      const settings = decisionState.settings || {};
+      const model = settings.enabled
+        ? (settings.service ? settings.service + ' / ' + settings.model : '跟随 Agent 默认')
+        : '未启用';
+      const items = [
+        ['产品', policy.product || '未填写'],
+        ['版本', policy.version || '全部'],
+        ['会话规则', String(policy.rules.length) + ' 条'],
+        ['决策模型', model],
+        ['无答案兜底', policy.fallback_small_talk ? '闲聊兜底' : '转人工'],
+        ['发送方式', policy.small_talk_auto_send ? '自动发送闲聊' : '仅生成草稿'],
+      ];
+      return '<section class="policy-summary" aria-label="当前生效策略">' +
+        items.map(([label, value]) => '<div><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong></div>').join('') +
+        '</section>';
+    }
+
     function render() {
       const { policy } = state;
       const options = [{ key: '', label: '示例会话' }, ...state.scopes];
       return '<header class="feedback-pane-head"><h2>会话应答规则</h2>' +
-        (route() ? '<button class="btn primary" type="submit" form="conversation-response" data-response-action="save">保存设置</button>' : '') +
+        '<button class="btn" type="submit" form="conversation-response" data-response-action="save-global">保存全局默认</button>' +
+        (route() ? '<button class="btn primary" type="submit" form="conversation-response" data-response-action="save">保存此会话</button>' : '') +
         '</header><div class="todo-scroll feedback-pane-body">' +
         (route() ? '<p class="meta">' + (route().live ? '按下列规则为新消息拟稿，草稿在收件箱审阅。' :
           '要启用实时拟稿，请在接收范围保存并批准此会话。') + '</p>' : '') +
+        renderPolicySummary(policy) +
         '<form id="conversation-response" class="feedback-form" data-feedback-form="live-response">' +
+        renderDecision() +
+        '<div class="policy-scope"><span>会话</span></div>' +
         '<label class="field feedback-wide"><span>应用到会话</span><select name="response_route">' + options.map(entry =>
           '<option value="' + esc(entry.key) + '"' + (entry.key === state.route ? ' selected' : '') + '>' +
           esc(entry.label) + '</option>').join('') + '</select></label>' +
         '<label><input type="checkbox" name="product_answer"' + (policy.product_answer ? ' checked' : '') + '> 产品答疑</label>' +
         '<label><input type="checkbox" name="small_talk"' + (policy.small_talk ? ' checked' : '') + '> 闲聊</label>' +
+        '<label><input type="checkbox" name="fallback_small_talk"' + (policy.fallback_small_talk ? ' checked' : '') +
+          '> 无答案时用闲聊兜底</label>' +
         (route()?.scope.kind === 'group' && route()?.autoSendSupported ?
           '<section class="support-knowledge feedback-wide"><h3>群聊发送方式</h3><label><input type="checkbox" name="small_talk_auto_send"' +
           (policy.small_talk_auto_send ? ' checked' : '') + '> 自动发送闲聊回复</label><p class="meta">只处理单独识别为闲聊的 @ 消息。产品问题、工作请求、混合内容和待人工处理不会发送。首次开启需 Agent 对该群范围审批。</p>' +

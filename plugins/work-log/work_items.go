@@ -93,10 +93,11 @@ func recordWorkItemStatus(item *workItem, previous workItem, reason, now string)
 }
 
 type workItemsFile struct {
-	SchemaVersion string        `json:"schema_version"`
-	UpdatedAt     string        `json:"updated_at"`
-	Items         []workItem    `json:"items"`
-	Feedback      feedbackInbox `json:"feedback,omitempty,omitzero"`
+	SchemaVersion string           `json:"schema_version"`
+	UpdatedAt     string           `json:"updated_at"`
+	Items         []workItem       `json:"items"`
+	Feedback      feedbackInbox    `json:"feedback,omitempty,omitzero"`
+	Decision      decisionSettings `json:"decision,omitempty,omitzero"`
 }
 
 func workItemsPath(root string) string {

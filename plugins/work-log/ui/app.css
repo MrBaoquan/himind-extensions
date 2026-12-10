@@ -102,6 +102,27 @@ body {
 }
 .live-settings-link:hover, .live-settings-link[aria-current="page"] { background: var(--accent-soft); }
 .live-settings-link[aria-current="page"] { color: var(--accent); font-weight: 600; }
+.live-settings-group {
+  margin: 14px 12px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+}
+.live-settings-group:first-child { margin-top: 0; }
+.policy-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 12px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+.policy-summary span { display: block; color: var(--muted); font-size: 11px; }
+.policy-summary strong { display: block; margin-top: 2px; font-size: 13px; overflow-wrap: anywhere; }
+.policy-scope { margin: 18px 0 4px; padding-top: 14px; border-top: 1px solid var(--line); font-weight: 600; }
 .live-settings-accounts { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
 .live-settings-body { padding: 16px 24px; }
 .live-config-form { display: grid; gap: 16px; max-width: 620px; min-width: 0; }

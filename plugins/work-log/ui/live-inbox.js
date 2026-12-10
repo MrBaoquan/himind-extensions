@@ -746,10 +746,12 @@
         action('live-edit-group', '编辑范围', group.conversation_id) + '</li>').join('') + '</ul>' :
         '<p class="meta">添加群聊，设置哪些成员 @你 时适用会话规则。</p>';
       return '<div class="feedback-split live-settings"><nav class="live-settings-nav" aria-label="接收与规则">' +
+        '<div class="live-settings-group">接收</div>' +
         nav('live-config-close', '指定会话', '', selectedSection === 'groups') +
         nav('live-account-settings', '账号接收', '', selectedSection === 'account') +
-        (response ? nav('live-response', '会话应答规则', '', selectedSection === 'rules') : '') +
         (accounts ? '<div class="live-settings-accounts">' + accounts + '</div>' : '') +
+        '<div class="live-settings-group">策略</div>' +
+        (response ? nav('live-response', '会话应答规则', '', selectedSection === 'rules') : '') +
         '</nav><section class="feedback-pane">' +
         (state.accountSettings ? renderAccountSettings() : response?.state.open ? response.render() :
           state.config ? renderConfig() : state.ruleForm ? renderWorkflowForm(selected) :
