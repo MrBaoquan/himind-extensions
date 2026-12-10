@@ -35,6 +35,17 @@ func TestParseManifestAcceptsCurrentPluginShape(t *testing.T) {
 	}
 }
 
+func TestConversationPreviewMustReferenceDeclaredCapabilities(t *testing.T) {
+	data := []byte(`{"id":"com.himind.example.tool","name":"Example Tool","author":"Test User","categories":["software-engineering"],"description":"Example plugin.","release_notes":"Initial release.","version":"1.0.0","entry":"example.exe","runtime":"process-jsonrpc-stdio","governance":"optional","capability_namespace":"example","capabilities":[{"id":"example.start","input_schema":{"type":"object"},"risk_level":"process"},{"id":"example.status","input_schema":{"type":"object"},"risk_level":"read_only"}],"contributes":{"views":[{"id":"example.preview","title":"Preview","entry":"ui/index.html","conversation_preview":{"title":"H5","schema":"himind.conversation-preview/v1","start_capability":"example.start","status_capability":"example.status","project_root_field":"project_root"}}]}}`)
+	if _, err := ParseManifest(data); err != nil {
+		t.Fatal(err)
+	}
+	data = []byte(strings.ReplaceAll(string(data), `"status_capability":"example.status"`, `"status_capability":"example.missing"`))
+	if _, err := ParseManifest(data); err == nil {
+		t.Fatal("expected undeclared preview capability to be rejected")
+	}
+}
+
 func TestParseManifestAcceptsCanonicalRiskLevels(t *testing.T) {
 	for _, riskLevel := range []string{
 		"read_only",
@@ -180,7 +191,6 @@ func writeChecksumArchive(t *testing.T, path string, manifest, checksumEntry, ar
 		t.Fatal(err)
 	}
 }
-
 
 // 显示名禁用词：长度校验拦不住（「智能」只有 2 字），必须单独有门。
 // 实测：给 media-ai 起名「媒体智能」时，长度、结构两道门全过。

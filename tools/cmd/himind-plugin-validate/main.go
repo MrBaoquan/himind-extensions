@@ -54,11 +54,29 @@ type contributions struct {
 }
 
 type view struct {
-	ID           string            `json:"id"`
-	Title        string            `json:"title"`
-	Location     string            `json:"location"`
-	Entry        string            `json:"entry"`
-	Presentation *viewPresentation `json:"presentation"`
+	ID                  string               `json:"id"`
+	Title               string               `json:"title"`
+	Location            string               `json:"location"`
+	Entry               string               `json:"entry"`
+	Presentation        *viewPresentation    `json:"presentation"`
+	ConversationPreview *conversationPreview `json:"conversation_preview"`
+}
+
+type conversationPreview struct {
+	Title            string           `json:"title"`
+	Schema           string           `json:"schema"`
+	ToolPath         *previewToolPath `json:"tool_path"`
+	StartCapability  string           `json:"start_capability"`
+	StatusCapability string           `json:"status_capability"`
+	StopCapability   string           `json:"stop_capability"`
+	BuildCapability  string           `json:"build_capability"`
+	VerifyCapability string           `json:"verify_capability"`
+	ProjectRootField string           `json:"project_root_field"`
+}
+
+type previewToolPath struct {
+	Field string `json:"field"`
+	Label string `json:"label"`
 }
 
 type viewPresentation struct {
@@ -357,6 +375,23 @@ func ParseManifest(data []byte) (manifest, error) {
 		if err := metaguide.Check(metaguide.CommandTitle, view.Title); err != nil {
 			return item, err
 		}
+		if preview := view.ConversationPreview; preview != nil {
+			if strings.TrimSpace(preview.Title) == "" || preview.Schema != "himind.conversation-preview/v1" ||
+				!validPreviewField(preview.ProjectRootField) || preview.StartCapability == "" || preview.StatusCapability == "" {
+				return item, fmt.Errorf("invalid conversation preview declaration: %s", view.ID)
+			}
+			if tool := preview.ToolPath; tool != nil && (!validPreviewField(tool.Field) || tool.Field == preview.ProjectRootField || strings.TrimSpace(tool.Label) == "") {
+				return item, fmt.Errorf("invalid conversation preview tool path: %s", view.ID)
+			}
+			for _, capabilityID := range []string{preview.StartCapability, preview.StatusCapability, preview.StopCapability, preview.BuildCapability, preview.VerifyCapability} {
+				if capabilityID == "" {
+					continue
+				}
+				if !capabilityIDs[capabilityID] {
+					return item, fmt.Errorf("conversation preview capability is not declared: %s", capabilityID)
+				}
+			}
+		}
 	}
 	for _, command := range item.Contributes.Commands {
 		if err := metaguide.Check(metaguide.CommandTitle, command.Title); err != nil {
@@ -364,6 +399,18 @@ func ParseManifest(data []byte) (manifest, error) {
 		}
 	}
 	return item, nil
+}
+
+func validPreviewField(value string) bool {
+	if value == "" || len(value) > 256 {
+		return false
+	}
+	for _, char := range value {
+		if !(char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || char == '_' || char == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func validateManifestFiles(root string, item manifest) error {
