@@ -75,6 +75,21 @@ func organizeMentionText(text string, occurred time.Time, received int64) mentio
 }
 
 func organizeChannelMessage(root string, material *streamFeedbackMaterial) (any, error) {
+	if material != nil && material.Kind == channelstream.Group {
+		scope := responseScope{Kind: material.Kind, OrganizationID: material.OrganizationID,
+			AccountID: material.AccountID, ConversationID: material.Message.ConversationID}
+		policy, err := readResponsePolicy(root, scope)
+		if err != nil {
+			return nil, err
+		}
+		if policy.Autonomous {
+			return map[string]any{"state": "awaiting_response_decision"}, nil
+		}
+	}
+	return organizeChannelSuggestion(root, material, "")
+}
+
+func organizeChannelSuggestion(root string, material *streamFeedbackMaterial, suggestedTitle string) (any, error) {
 	if material == nil || (material.Kind != channelstream.Group && material.Kind != channelstream.Direct) {
 		return nil, errors.New("需要 Agent 接收的会话消息")
 	}
@@ -140,7 +155,15 @@ func organizeChannelMessage(root string, material *streamFeedbackMaterial) (any,
 			return map[string]any{"state": "existing", "work_item_id": item.ID}, nil
 		}
 	}
-	if file.Feedback.Origins[id].Organized {
+	origin := file.Feedback.Origins[id]
+	if origin.Organized {
+		if !private && suggestedTitle != "" && !origin.ModelSuggestion {
+			old.Title = suggestedTitle
+			file.Feedback.Messages[id] = old
+			origin.ModelSuggestion = true
+			file.Feedback.Origins[id] = origin
+			return map[string]any{"state": "review", "feedback_id": id}, writeWorkItems(root, file)
+		}
 		return map[string]any{"state": "existing", "feedback_id": id}, nil
 	}
 	source := file.Feedback.Sources[msg.ConversationID]
@@ -151,6 +174,11 @@ func organizeChannelMessage(root string, material *streamFeedbackMaterial) (any,
 	}
 	if existed {
 		message = old
+	} else if decision.title != "" {
+		message.Title = decision.title
+	}
+	if !private && suggestedTitle != "" {
+		message.Title = suggestedTitle
 	}
 	message.Kind = "follow_up"
 	if decision.reviewReason != "" {
@@ -165,27 +193,8 @@ func organizeChannelMessage(root string, material *streamFeedbackMaterial) (any,
 	}
 	file.Feedback.Origins[id] = streamFeedbackOrigin{
 		SubscriptionID: material.SubscriptionID, RequestID: msg.RequestID, Organized: true, Private: private,
+		SuggestedDate:   decision.date,
+		ModelSuggestion: !private && suggestedTitle != "",
 	}
-	if decision.reviewReason != "" {
-		return map[string]any{"state": "review", "feedback_id": id}, writeWorkItems(root, file)
-	}
-	notes := "来自钉钉群内 @。完成后记录实际处理结果。"
-	if private {
-		notes = "来自钉钉私聊。请在个人收件箱查看原文。"
-	}
-	item, err := normalizeWorkItem(root, &projectsFile{}, workItem{
-		ID: "wi-feedback-" + id, Title: decision.title, ScheduledFor: decision.date,
-		Notes: notes, Source: "dingtalk",
-		FeedbackKind: "follow_up", FeedbackIDs: []string{id},
-	}, time.Now().Format(time.RFC3339))
-	if err != nil {
-		return nil, err
-	}
-	// This is the project binding previously selected in 待办来源. A message
-	// never creates a project or selects a workspace.
-	if sourceMatches {
-		item.ProjectID = source.ProjectID
-	}
-	file.Items = append(file.Items, item)
-	return map[string]any{"state": "created", "work_item_id": item.ID}, writeWorkItems(root, file)
+	return map[string]any{"state": "review", "feedback_id": id}, writeWorkItems(root, file)
 }

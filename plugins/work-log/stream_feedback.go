@@ -49,6 +49,8 @@ type streamFeedbackOrigin struct {
 	RequestID      string `json:"request_id"`
 	Private        bool   `json:"private,omitempty"`
 	Organized      bool   `json:"organized,omitempty"`
+	SuggestedDate  string `json:"suggested_date,omitempty"`
+	ModelSuggestion bool `json:"model_suggestion,omitempty"`
 }
 
 const desktopStreamStatusCapability = backgroundOrganizeCapability + ".status"

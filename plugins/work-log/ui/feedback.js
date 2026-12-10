@@ -10,6 +10,7 @@
   window.mountWorkLogFeedback = ({
     invoke, escapeHTML: esc, today, editItem, scheduleItem, openLog,
     refreshPlan, itemSearch, revealWorkItem, readItems, cachedItems, showSchedule, onFeedbackRead, projectPicker,
+    openSettings, openMaintenance, onDraftChanged,
   }) => {
     const panel = document.getElementById('feedback-panel');
     const nav = [...document.querySelectorAll('[data-feedback-tab]')];
@@ -25,7 +26,26 @@
     const items = () => cachedItems() || state.data?.items || [];
     const editing = () => draftForm?.isConnected && !draftForm.closest('[hidden]');
     const inboxTabs = ['queue', 'pending', 'replies', 'live'];
-    const settingsTabs = ['sources', 'settings-live'];
+    const settingsTabs = [['sources', '反馈群与项目'], ['settings-live', '接收与规则'], ['settings-ai', 'AI 设置'], ['maintenance', '数据与维护']];
+    const isSettings = tab => settingsTabs.some(([key]) => key === tab);
+    let previousWorkTab = 'items';
+    let lastSettingsTab = 'sources';
+    let settingsDraft = '';
+
+    function markSettingsDraft(form) {
+      settingsDraft = form;
+      onDraftChanged();
+    }
+
+    function confirmSettingsNavigation() {
+      if (!settingsDraft) return true;
+      const notice = panel.querySelector('.settings-draft-notice');
+      if (notice) {
+        notice.hidden = false;
+        notice.querySelector('button').focus();
+      }
+      return false;
+    }
     const picker = window.buildWorkLogDingTalkPicker({ invoke, esc });
     const live = window.buildWorkLogLiveInbox({ invoke, esc, picker, action: (...args) => action(...args),
       projects: () => state.projects || [], sourceName: id => state.data?.sources?.[id]?.label,
@@ -159,7 +179,10 @@
         '<li><span>' + esc(article.title + (article.version ? ' · ' + article.version : '')) + '</span>' +
         action('original', '打开资料', article.url) + '</li>').join('') + '</ul>' : '<p class="meta">尚未登记资料。</p>';
       if (!state.editSource) {
-        if (!source.conversation_id) return sourceList + '<section class="feedback-pane"></section></div>';
+        if (!source.conversation_id) return '<section class="settings-section settings-first-use"><h2>首次配置钉钉反馈</h2>' +
+          '<p>先核对账号接收状态，再添加反馈群并选择归属项目。收到消息后，可在待办中确认工作项。</p>' +
+          action('check-account', '检查账号接收', '', 'primary') +
+          '<p>' + action('source-add', '添加反馈群', '', 'subtle') + '</p></section>';
         const project = boundProject(source);
         const directory = project?.paths?.find(path => path.workspace_id === source.workspace_id);
         const enabledActions = Object.entries(streamActionLabels).filter(([key]) => actions[key]).map(([, label]) => label);
@@ -215,28 +238,37 @@
     }
 
     function renderWorkComposer(row) {
+      const sameAccount = candidate => !!row.organization_id && !!row.account_id &&
+        candidate.organization_id === row.organization_id && candidate.account_id === row.account_id;
+      const sameProductScope = candidate => {
+        const source = state.data.sources?.[row.conversation_id];
+        const candidateSource = state.data.sources?.[candidate.conversation_id];
+        return Boolean(source && candidateSource && source.product === candidateSource.product &&
+          source.product_version === candidateSource.product_version);
+      };
       const selected = (state.data.feedback || []).filter(candidate => state.selected.has(candidate.id) && needsReview(candidate) &&
-        candidate.organization_id === row.organization_id && candidate.account_id === row.account_id && candidate.conversation_id === row.conversation_id);
+        (candidate.id === row.id || (!candidate.private_material && sameAccount(candidate) && sameProductScope(candidate))));
       const first = selected[0];
       const selectedProjects = new Set(selected.map(row => state.data.sources?.[row.conversation_id]?.project_id || ''));
       const projectId = selectedProjects.size === 1 ? [...selectedProjects][0] : '';
       const canMerge = selected.length >= 2 && selected.length <= 12 &&
-        selected.every(row => row.mode === 'support' && row.conversation_id === first.conversation_id);
+        selected.every(candidate => candidate.mode === 'support' && sameAccount(candidate) && sameProductScope(candidate));
       const proposal = state.proposal;
       const priorities = ['P0', 'P1', 'P2', 'P3'];
       if (!first) return '';
       const mergeOptions = first.mode === 'support' && !first.private_material ? (state.data.feedback || []).filter(candidate =>
         candidate.id !== row.id && candidate.mode === 'support' && !candidate.private_material && needsReview(candidate) &&
-        candidate.organization_id === row.organization_id && candidate.account_id === row.account_id && candidate.conversation_id === row.conversation_id) : [];
+        sameAccount(candidate) && sameProductScope(candidate)) : [];
       return '<section class="message-composer"><header class="feedback-pane-head"><h3>' +
           (selected.length > 1 ? '合并 ' + selected.length + ' 条消息' : '转为待办') + '</h3>' +
           (canMerge ? action('propose', '拟定归并建议') : '') +
           '<button class="btn primary" type="submit" form="feedback-confirm-form">创建工作项</button>' +
           action('close-composer', '关闭') + '</header><div class="feedback-pane-body">' +
           (mergeOptions.length ? '<details class="merge-messages"' + (selected.length > 1 ? ' open' : '') +
-            '><summary>合并同一会话的其他反馈</summary>' +
+            '><summary>合并此账号的其他反馈</summary>' +
             mergeOptions.map(candidate => '<label><input type="checkbox" data-feedback-id="' + esc(candidate.id) + '"' +
-              (state.selected.has(candidate.id) ? ' checked' : '') + '> ' + esc(candidate.title) + '</label>').join('') + '</details>' : '') +
+              (state.selected.has(candidate.id) ? ' checked' : '') + '> ' + esc(candidate.title) +
+              ' <span class="meta">' + esc(candidate.conversation || candidate.conversation_name || groupName(state.data.sources?.[candidate.conversation_id] || candidate)) + '</span></label>').join('') + '</details>' : '') +
           '<form id="feedback-confirm-form" data-feedback-form="confirm" class="feedback-form">' +
           selected.map(row => '<input type="hidden" name="feedback_id" value="' + esc(row.id) + '">').join('') +
           '<label class="field"><span>关联工作项</span><select name="work_item_id">' + option('', '新建工作项', '') +
@@ -248,6 +280,8 @@
             option(kind, kinds[kind], !proposal && first.reply?.follow_up ? 'follow_up' : proposal ? 'requirement' : first.kind)).join('') + '</select></label>' +
           '<label class="field"><span>优先级</span><select name="priority">' +
           priorities.map(priority => option(priority, priority, proposal?.priority || 'P2')).join('') + '</select></label>' +
+          '<label class="field"><span>计划日期</span><input type="date" name="scheduled_for" value="' +
+          esc(selected.length === 1 ? first.stream_origin?.suggested_date || '' : '') + '"></label>' +
           '<label class="field"><span>待补</span><input name="missing" value="' + esc([...new Set(selected.flatMap(row => row.missing || []))].join('、')) + '"></label>' +
           '<label class="field feedback-wide"><span>整理后的说明</span><textarea name="notes" rows="4">' + esc(proposal?.notes || first.reply?.follow_up || '') + '</textarea></label>' +
           '<label class="field feedback-wide"><span>优先级依据</span><textarea name="priority_reason" rows="2" maxlength="600">' + esc(proposal?.priority_reason || '') +
@@ -389,6 +423,9 @@
         '</div></div></details></div>' +
         '</div></header><div class="todo-scroll todo-detail-body">' +
         '<div data-feedback-handoff></div>' +
+        (item.stale_handoffs?.length ? '<p class="todo-attention">工作项内容在' +
+          item.stale_handoffs.map(route => route === 'mission' ? ' Mission' : '对话').join('、') +
+          '交接后有更新。打开时将保留原交接内容，请在对应会话补充最新说明。</p>' : '') +
         '<section class="feedback-waiting" hidden><h3>受阻信息</h3><form data-feedback-form="waiting" class="feedback-form">' +
         '<input type="hidden" name="work_item_id" value="' + esc(item.id) + '">' +
         '<label class="field feedback-wide"><span>受阻原因</span><textarea name="waiting_for" required rows="2" maxlength="600">' + esc(item.waiting_for || '') + '</textarea></label>' +
@@ -443,7 +480,6 @@
       const inInbox = inboxTabs.includes(state.tab);
       document.getElementById('plan-add-item').hidden = !workItems;
       document.getElementById('plan-open-schedule').hidden = !workItems;
-      document.getElementById('workbench-settings').setAttribute('aria-pressed', String(settingsTabs.includes(state.tab)));
       if (!document.getElementById('plan-view').hidden) {
         const search = document.getElementById('search');
         const label = inInbox ? '筛选消息' : '筛选工作项';
@@ -469,15 +505,23 @@
           '<p class="todo-empty">' + (!cachedItems() ? '正在读取工作项…' :
             items().length ? '选择一个工作项查看详情' : '新增工作项后在这里处理') + '</p>');
       } else {
-        const tabs = settingsTabs.includes(state.tab) ? [['sources', '待办来源'], ['settings-live', '接收与规则']] : [];
-        const subnav = tabs.length ? '<nav class="inbox-filters" aria-label="' + (inInbox ? '收件箱视图' : '设置') + '">' +
-          tabs.map(([key, label]) => '<button class="btn subtle" type="button" data-feedback-action="subview" data-value="' + key +
-            '" aria-pressed="' + String(key === state.tab) + '">' + label + '</button>').join('') + '</nav>' : '';
+        const subnav = isSettings(state.tab) ? '<nav class="settings-navigation" aria-label="设置分区">' +
+          settingsTabs.map(([key, label]) => '<button type="button" data-feedback-action="subview" data-value="' + key + '"' +
+            (key === state.tab ? ' aria-current="page"' : '') + '>' + label + '</button>').join('') +
+          '</nav><label class="settings-section-picker"><span>设置分区</span><select aria-label="设置分区" data-settings-route="true">' +
+          settingsTabs.map(([key, label]) => option(key, label, state.tab)).join('') + '</select></label>' : '';
         const body = state.tab === 'settings-live' ? live.render({ settings: true, matches: matchesInbox }) :
+          state.tab === 'settings-ai' ? live.response.renderDecision() :
           inInbox ? live.render({ matches: matchesInbox, queue: state.tab !== 'live', filter: state.tab }) :
+          state.tab === 'maintenance' ? '<section class="settings-section"><h2>数据与维护</h2><p>工作台备份包含本机日志、报表、配置、计划、工作项和项目登记。Agent 账号、接收授权与发送回执由 Agent 管理，不包含在工作台备份中。</p>' +
+            action('maintenance', '打开备份与维护') + '</section>' :
           !state.data && state.tab !== 'schedule' ? '<p class="todo-empty">正在读取…</p>' :
           state.tab === 'sources' ? renderSources() : '';
-        panel.innerHTML = statusLine + (inInbox ? renderInboxNavigation() : subnav) + body;
+        const draftNotice = isSettings(state.tab) ? '<div class="settings-draft-notice" hidden><span role="status">当前设置有未保存的更改。保存后可继续切换。</span>' +
+          action('discard-settings-draft', '放弃更改') + '</div>' : '';
+        panel.innerHTML = isSettings(state.tab)
+          ? '<div class="settings-layout">' + subnav + '<div class="settings-content">' + statusLine + draftNotice + body + '</div></div>'
+          : statusLine + (inInbox ? renderInboxNavigation() : '') + body;
         const liveConfig = panel.querySelector('#feedback-live-config');
         if (liveConfig) live.updateConfig(liveConfig, true);
         if (inInbox) {
@@ -500,11 +544,11 @@
       const count = predicate => state.data ? ' ' + rows.filter(predicate).length : '';
       const collect = state.tab === 'live' && state.data ? '<details class="history-collect"><summary class="btn subtle">补采历史</summary>' +
         '<div>' + renderCollect(Object.values(state.data.sources || {})) + '</div></details>' : '';
-      return '<div class="inbox-toolbar"><nav class="inbox-filters" aria-label="收件箱视图">' +
+      return '<div class="inbox-toolbar"><nav class="inbox-filters" aria-label="钉钉反馈视图">' +
         tab('queue', '待处理' + count(row => needsReview(row) || needsReply(row)), queue) +
         tab('live', '消息记录', !queue) + '</nav>' +
         (queue ? '<nav class="inbox-filters queue-filters" aria-label="处理方式">' +
-          tab('pending', '转待办' + count(needsReview), state.tab === 'pending') +
+          tab('pending', '待整理' + count(needsReview), state.tab === 'pending') +
           tab('replies', '审阅回复' + count(needsReply), state.tab === 'replies') + '</nav>' : collect) + '</div>';
     }
 
@@ -572,6 +616,10 @@
       clearTimeout(detailTimer);
       const request = ++navigation;
       const sameTab = tab === state.tab;
+      if (isSettings(tab)) {
+        if (!isSettings(state.tab)) previousWorkTab = state.tab;
+        lastSettingsTab = tab;
+      }
       state.tab = tab;
       if (id) {
         state.item = id;
@@ -582,6 +630,15 @@
       const loadingError = error => {
         if (current()) status(String(error?.message || error), true);
       };
+      if (tab === 'maintenance') return;
+      if (tab === 'settings-ai') {
+        await live.response.loadDecision();
+        if (current() && !settingsDraft) {
+          render();
+          focusSettingsSection();
+        }
+        return;
+      }
       if (tab === 'schedule') {
         await showSchedule(refresh);
         return;
@@ -630,7 +687,7 @@
         return;
       }
       const showLoaded = () => {
-        if (current() && !editing()) {
+        if (current() && !editing() && !settingsDraft) {
           const key = document.activeElement?.dataset.feedbackAction === 'subview' ? document.activeElement.dataset.value : '';
           render();
           if (key) [...panel.querySelectorAll('[data-feedback-action="subview"]')]
@@ -646,10 +703,16 @@
           showLoaded();
         }).catch(loadingError));
       }
-      if (settingsTabs.includes(tab)) {
+      if (isSettings(tab)) {
         reads.push(readProjects(refresh).then(showLoaded).catch(loadingError));
       }
       await Promise.all(reads);
+    }
+
+    function focusSettingsSection() {
+      const current = panel.querySelector('.settings-navigation [aria-current="page"]');
+      const compact = panel.querySelector('[data-settings-route]');
+      (current?.getClientRects().length ? current : compact)?.focus({ preventScroll: true });
     }
 
     function refreshReceipt(id, request, current) {
@@ -758,11 +821,38 @@
       if (tab === 'items') state.detailOpen = false;
       void load(tab);
     }));
-    panel.addEventListener('input', event => { if (event.target.form) draftForm = event.target.form; });
+    function trackEdit(input) {
+      if (!input.form || input.name === 'response_route') return;
+      draftForm = input.form;
+      if (isSettings(state.tab) && input.name && input.name !== 'message') {
+        markSettingsDraft(input.form.dataset.feedbackForm || '');
+      }
+    }
+    panel.addEventListener('input', event => trackEdit(event.target));
     panel.addEventListener('change', event => {
       const input = event.target;
-      if (input.form) draftForm = input.form;
-      if (input.dataset.feedbackId) {
+      trackEdit(input);
+      if (input.dataset.settingsRoute) {
+        if (!confirmSettingsNavigation()) {
+          input.value = state.tab;
+          return;
+        }
+        state.composer = '';
+        live.selectConversation('');
+        const tab = input.value;
+        void load(tab).then(() => { if (state.tab === tab) focusSettingsSection(); });
+      } else if (input.dataset.liveSettingsRoute) {
+        if (!confirmSettingsNavigation()) {
+          input.value = live.settingsRoute();
+          return;
+        }
+        const [name, value] = JSON.parse(input.value);
+        void run(async () => {
+          const message = await live.act(name, value);
+          render();
+          if (message) status(message);
+        }).then(() => panel.querySelector('[data-live-settings-route]')?.focus());
+      } else if (input.dataset.feedbackId) {
         if (input.checked) state.selected.add(input.dataset.feedbackId);
         else state.selected.delete(input.dataset.feedbackId);
         state.proposal = null;
@@ -789,6 +879,10 @@
       } else if (input.name === 'project_id' && input.form?.dataset.feedbackForm === 'stream-workflow') {
         input.form.elements.workspace_id.innerHTML = live.workspaceOptions(input.value);
       } else if (input.name === 'response_route' && input.form?.dataset.feedbackForm === 'live-response') {
+        if (!confirmSettingsNavigation()) {
+          input.value = live.response.state.route;
+          return;
+        }
         void run(async () => {
           await live.response.choose(input.value);
           render();
@@ -819,9 +913,21 @@
         menu.querySelector('summary').focus({ preventScroll: true });
       }
       if (name === 'subview') {
+        if (value === state.tab || !confirmSettingsNavigation()) return;
         state.composer = '';
         live.selectConversation('');
-        return void load(value);
+        return void load(value).then(() => { if (state.tab === value && isSettings(value)) focusSettingsSection(); });
+      }
+      if (name === 'discard-settings-draft') {
+        return void run(async () => {
+          if (settingsDraft === 'live-response') await live.response.choose(live.response.state.route);
+          else if (settingsDraft === 'decision-settings') await live.response.loadDecision();
+          state.editSource = false;
+          draftForm = null;
+          markSettingsDraft('');
+          render();
+            focusSettingsSection();
+        });
       }
       if (name === 'review-reply') {
         return openComposer(value, 'reply');
@@ -831,9 +937,10 @@
         await openLog(date, entryId);
       });
       if (name === 'live-response-add' || name === 'live-response-remove') {
-        const data = new FormData(button.form);
+        const data = new FormData(button.closest('form'));
         return void run(() => {
           live.response.changeRules(data, value);
+          markSettingsDraft('live-response');
           render();
           const index = live.response.state.policy.rules.length - 1;
           if (name === 'live-response-add') panel.querySelector('[name="title_' + index + '"]')?.focus();
@@ -896,6 +1003,9 @@
         refreshReceipt(value, request, () => revision === navigation && inboxTabs.includes(state.tab));
         return;
       }
+      if (['live-account-settings', 'live-account-close', 'live-response', 'live-response-close',
+        'live-account', 'live-add', 'live-edit', 'live-edit-group', 'live-private-config', 'live-config-close',
+        'live-rule', 'live-refresh'].includes(name) && !confirmSettingsNavigation()) return;
       if (name.startsWith('live-')) return void run(async () => {
         const message = await live.act(name, value);
         render();
@@ -907,8 +1017,15 @@
         list.querySelector('[aria-current="true"]')?.focus();
         return;
       }
-      if (name === 'configure') return void load('sources');
+      if (name === 'configure') return openSettings('sources');
+      if (name === 'check-account') return void run(async () => {
+        await live.act('live-account-settings', '');
+        state.pendingNavigation = { tab: 'settings-live', refresh: true };
+      });
+      if (name === 'maintenance') return openMaintenance();
       if (['source', 'source-add', 'source-edit', 'source-cancel'].includes(name)) {
+        if (name !== 'source-cancel' && !confirmSettingsNavigation()) return;
+        if (name === 'source-cancel') markSettingsDraft('');
         if (name !== 'source-cancel') state.group = value;
         state.editSource = name === 'source-add' || name === 'source-edit';
         render();
@@ -1042,6 +1159,14 @@
       const data = new FormData(form);
       const fields = Object.fromEntries(data);
       switch (form.dataset.feedbackForm) {
+        case 'decision-settings':
+          void run(async () => {
+            const message = await live.response.saveDecision(data);
+            markSettingsDraft('');
+            render();
+            status(message);
+          }, '正在保存模型设置…');
+          break;
         case 'deliverable':
           void run(async () => {
             await invoke('work-log.item.references', fields);
@@ -1052,7 +1177,9 @@
           break;
         case 'live-response':
           void run(async () => {
-            const message = await live.response.submit(data, event.submitter?.dataset.responseAction);
+            const mode = event.submitter?.dataset.responseAction;
+            const message = await live.response.submit(data, mode);
+            if (mode === 'save') markSettingsDraft('');
             render();
             status(message);
           });
@@ -1060,6 +1187,7 @@
         case 'stream-workflow':
           void run(async () => {
             await live.configureWorkflow(data);
+            markSettingsDraft('');
             render();
             status('已提交规则审批。审批通过后可在此启用。');
           });
@@ -1076,6 +1204,7 @@
         case 'live-config':
           void run(async () => {
             const message = await live.configure(form);
+            markSettingsDraft('');
             render();
             status(message);
           });
@@ -1084,6 +1213,7 @@
           void run(async () => {
             const { conversation_id, ...article } = fields;
             await call('knowledge.save', { conversation_id, article });
+            if (settingsDraft === 'knowledge') markSettingsDraft('');
             await read(); render();
             status('答疑资料已保存。');
           });
@@ -1125,6 +1255,7 @@
               Object.assign(source, { account_id, organization_id, label: source.label.trim() || group.textContent });
             }
             const result = await call('source.save', { source: { ...source, actions } });
+            if (settingsDraft === 'source') markSettingsDraft('');
             state.group = result.conversation_id;
             state.editSource = false;
             await read(); render();
@@ -1235,6 +1366,19 @@
     }
 
     return { load, readFeedback, openLocation, selectedItem: () => state.item,
+      loadSettings: (tab = lastSettingsTab, refresh = false) => {
+        if (confirmSettingsNavigation()) return load(tab, undefined, refresh);
+      },
+      hasSettingsDraft: () => Boolean(settingsDraft),
+      leaveSettings: () => {
+        if (state.busy || !confirmSettingsNavigation()) return false;
+        if (isSettings(state.tab)) {
+          navigation++;
+          state.tab = previousWorkTab;
+          render();
+        }
+        return true;
+      },
       sourceTime: id => sourceTimes((state.data?.feedback || []).filter(row => row.work_item_id === id))[0]?.occurred_at,
       filterInbox: query => {
       if (!inboxTabs.includes(state.tab)) return;

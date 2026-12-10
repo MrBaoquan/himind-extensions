@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -54,6 +55,11 @@ type workItem struct {
 	ResultPaths            []string                   `json:"result_paths,omitempty"`
 }
 
+type workItemView struct {
+	workItem
+	StaleHandoffs []string `json:"stale_handoffs,omitempty"`
+}
+
 type workItemStatusChange struct {
 	Status          string `json:"status"`
 	PreviousStatus  string `json:"previous_status,omitempty"`
@@ -98,6 +104,7 @@ type workItemsFile struct {
 	Items         []workItem       `json:"items"`
 	Feedback      feedbackInbox    `json:"feedback,omitempty,omitzero"`
 	Decision      decisionSettings `json:"decision,omitempty,omitzero"`
+	Decisions     map[string]autonomousReceipt `json:"autonomous_receipts,omitempty"`
 }
 
 func workItemsPath(root string) string {
@@ -393,10 +400,24 @@ func workItemListCap(in input) (any, error) {
 		}
 		return items[i].UpdatedAt > items[j].UpdatedAt
 	})
+	views := make([]workItemView, len(items))
+	for index, item := range items {
+		views[index].workItem = item
+		for _, route := range []string{"conversation", "mission"} {
+			if prior, exists := item.FeedbackHandoffs[route]; exists {
+				current := buildFeedbackHandoff(file.Feedback, item, feedbackInput{
+					Route: route, WorkspaceID: prior.WorkspaceID, Permission: prior.Permission,
+				}, prior.ProjectID)
+				if current.Draft != prior.Draft || !slices.Equal(current.MessageRefs, prior.MessageRefs) {
+					views[index].StaleHandoffs = append(views[index].StaleHandoffs, route)
+				}
+			}
+		}
+	}
 	return map[string]any{
 		"log_root": root,
-		"count":    len(items),
-		"items":    items,
+		"count":    len(views),
+		"items":    views,
 	}, nil
 }
 

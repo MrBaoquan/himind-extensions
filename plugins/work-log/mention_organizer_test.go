@@ -48,13 +48,21 @@ func TestAccountMentionPersistsWorkAndPreservesExistingItem(t *testing.T) {
 	message := productfeedback.Message{Platform: "dingtalk", OrganizationID: "org", AccountID: "account",
 		ConversationID: "fixture-group", MessageID: "fixture-message"}
 	id := message.Key()
-	if value, err := organizeChannelMessage(root, material); err != nil || value.(map[string]any)["state"] != "created" {
+	if value, err := organizeChannelMessage(root, material); err != nil || value.(map[string]any)["state"] != "review" {
 		t.Fatalf("initial organization: %v, %v", value, err)
 	}
 	file, err := readWorkItems(root)
-	if err != nil || len(file.Items) != 1 || file.Items[0].ScheduledFor != "2026-12-07" ||
-		file.Items[0].Title != "调试种子的旅行" || file.Feedback.Origins[id].RequestID != "fixture-request" {
-		t.Fatalf("original task or source missing: %+v, %v", file, err)
+	if err != nil || len(file.Items) != 0 || file.Feedback.Origins[id].SuggestedDate != "2026-12-07" ||
+		file.Feedback.Messages[id].Title != "调试种子的旅行" || file.Feedback.Origins[id].RequestID != "fixture-request" {
+		t.Fatalf("work suggestion or source missing: %+v, %v", file, err)
+	}
+	if _, err := confirmFeedback(root, feedbackInput{FeedbackIDs: []string{id}, Kind: "follow_up",
+		Title: "调试种子的旅行", ScheduledFor: "2026-12-07", Unassigned: true}); err != nil {
+		t.Fatal(err)
+	}
+	file, err = readWorkItems(root)
+	if err != nil || len(file.Items) != 1 || file.Items[0].ScheduledFor != "2026-12-07" {
+		t.Fatalf("confirmed work item: %+v, %v", file, err)
 	}
 	file.Items[0].Title, file.Items[0].ScheduledFor, file.Items[0].Status = "人工标题", "2026-12-09", "in_progress"
 	if err := writeWorkItems(root, file); err != nil {
@@ -76,22 +84,22 @@ func TestAccountMentionPersistsWorkAndPreservesExistingItem(t *testing.T) {
 	material.Message.MessageID = "private-message"
 	material.Message.RequestID = "private-request"
 	material.Message.Text = "请核对私聊中的演示资料"
-	if _, err := organizeChannelMessage(root, material); err != nil {
+	result, err := organizeChannelMessage(root, material)
+	if err != nil {
 		t.Fatal(err)
 	}
 	privateFile, err := readWorkItems(root)
-	if err != nil || len(privateFile.Items) != 2 {
+	if err != nil || len(privateFile.Items) != 1 {
 		t.Fatalf("private organization: %v %v", privateFile.Items, err)
 	}
-	privateItem := privateFile.Items[1]
-	privateID := privateItem.FeedbackIDs[0]
-	if privateItem.Title != "私聊跟进 · 核对" ||
+	privateID := result.(map[string]any)["feedback_id"].(string)
+	if privateFile.Feedback.Messages[privateID].Title != "私聊跟进 · 核对" ||
 		privateFile.Feedback.Messages[privateID].Text != "" ||
 		privateFile.Feedback.Messages[privateID].ConversationID != "" ||
 		!privateFile.Feedback.Origins[privateID].Private {
 		t.Fatal("private source or summary was not minimized")
 	}
-	handoff := buildFeedbackHandoff(privateFile.Feedback, privateItem, feedbackInput{}, "fixture")
+	handoff := buildFeedbackHandoff(privateFile.Feedback, workItem{FeedbackIDs: []string{privateID}}, feedbackInput{}, "fixture")
 	if !reflect.DeepEqual(handoff.MessageRefs, []string{"workbench:material:" + privateID}) {
 		t.Fatalf("unexpected private handoff references: %v", handoff.MessageRefs)
 	}
@@ -112,7 +120,7 @@ func TestAccountMentionPersistsWorkAndPreservesExistingItem(t *testing.T) {
 	}
 	if byRequest["fixture-request"].WorkItemID != file.Items[0].ID ||
 		!byRequest["different-request"].Pending ||
-		byRequest["private-request"].WorkItemID != privateItem.ID {
+		!byRequest["private-request"].Pending || byRequest["private-request"].WorkItemID != "" {
 		t.Fatalf("wrong destination references: %+v", rows)
 	}
 	data, err := json.Marshal(rows)

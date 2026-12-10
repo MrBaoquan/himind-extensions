@@ -71,6 +71,7 @@ type feedbackInput struct {
 	Route          string                       `json:"route"`
 	Permission     string                       `json:"permission"`
 	Date           string                       `json:"date"`
+	ScheduledFor   string                       `json:"scheduled_for"`
 	Stage          string                       `json:"stage"`
 	Evidence       string                       `json:"evidence"`
 	Complete       bool                         `json:"complete"`
@@ -79,6 +80,8 @@ type feedbackInput struct {
 	Text           string                       `json:"text"`
 	Confirmed      bool                         `json:"confirmed"`
 	Reply          productfeedback.ReplyRequest `json:"reply"`
+	ReplyKind      string                       `json:"reply_kind"`
+	PolicyRevision int                          `json:"policy_revision"`
 	Material       *streamFeedbackMaterial      `json:"material"`
 	SVN            *svnDiagnosticRequest        `json:"diagnostic"`
 	ProjectFacts   string                       `json:"project_facts"`
@@ -152,6 +155,9 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 	case backgroundOrganizeCapability:
 		if in.Operation == "response" {
 			decision, err := planStreamResponse(root, in.Material)
+			if err == nil && decision.State == "work_suggestion" {
+				_, err = organizeChannelSuggestion(root, in.Material, decision.Suggestion)
+			}
 			if err == nil {
 				// 缺口是旁路事实；写入失败不阻断本次应答决策，避免重复投递。
 				_ = recordResponseGap(root, in.Material, decision)
@@ -197,6 +203,8 @@ func feedbackAction(method, root string, in feedbackInput) (any, error) {
 		return previewConversationResponse(in.ResponsePolicy, in.Text)
 	case "work-log.feedback.response.send":
 		return sendAutomaticSmallTalkReply(root, in.Reply)
+	case "work-log.feedback.response.pilot-send":
+		return sendAutonomousReply(root, in.ReplyKind, in.PolicyRevision, in.Reply)
 	case "work-log.feedback.svn.preview":
 		return previewSVNReply(in.Text, in.ProjectFacts)
 	case "work-log.feedback.svn.inspect":
@@ -501,6 +509,9 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 		if len(joined) > 200 {
 			return nil, errors.New("单个工作项最多关联 200 条反馈")
 		}
+		if len(joined) != len(item.FeedbackIDs) && !feedbackGroupScopeMatches(file.Feedback, joined) {
+			return nil, errors.New("跨群归并仅支持同一组织与钉钉账号的群消息")
+		}
 		if len(joined) == len(item.FeedbackIDs) && (in.SVNDiagnosis == "" || item.SVNDiagnosis == in.SVNDiagnosis) {
 			return *item, nil
 		}
@@ -509,6 +520,9 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 			item.SVNDiagnosis = in.SVNDiagnosis
 		}
 		return *item, writeWorkItems(root, file)
+	}
+	if !feedbackGroupScopeMatches(file.Feedback, ids) {
+		return nil, errors.New("跨群归并仅支持同一组织与钉钉账号的群消息")
 	}
 	if in.Kind != "bug" && in.Kind != "requirement" && in.Kind != "follow_up" {
 		return nil, errors.New("请选择项目跟进、Bug 或需求")
@@ -544,6 +558,7 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 		ID:        "wi-feedback-" + ids[0],
 		ProjectID: projectID, Title: in.Title, Notes: in.Notes, Source: "dingtalk", SVNDiagnosis: in.SVNDiagnosis,
 		Priority: in.Priority, FeedbackPriorityReason: clipFeedbackText(strings.TrimSpace(in.PriorityReason), 600),
+		ScheduledFor: in.ScheduledFor,
 		FeedbackKind: in.Kind, FeedbackIDs: ids, FeedbackMissing: trimList(in.Missing),
 	}, time.Now().Format(time.RFC3339))
 	if err != nil {
@@ -551,6 +566,30 @@ func confirmFeedback(root string, in feedbackInput) (any, error) {
 	}
 	file.Items = append(file.Items, item)
 	return item, writeWorkItems(root, file)
+}
+
+func feedbackGroupScopeMatches(inbox feedbackInbox, ids []string) bool {
+	var organization, account string
+	groups := map[string]struct{}{}
+	missingScope := false
+	for _, id := range ids {
+		if inbox.Origins[id].Private {
+			continue // Explicitly staged local excerpts retain their existing attachment path.
+		}
+		message, exists := inbox.Messages[id]
+		if !exists {
+			continue // A historical source reference can outlive the local copy.
+		}
+		groups[message.ConversationID] = struct{}{}
+		missingScope = missingScope || message.OrganizationID == "" || message.AccountID == ""
+		if (organization != "" && message.OrganizationID != "" && organization != message.OrganizationID) ||
+			(account != "" && message.AccountID != "" && account != message.AccountID) {
+			return false
+		}
+		organization = fallbackValue(organization, message.OrganizationID)
+		account = fallbackValue(account, message.AccountID)
+	}
+	return len(groups) < 2 || !missingScope
 }
 
 func containsFeedbackID(ids []string, id string) bool {

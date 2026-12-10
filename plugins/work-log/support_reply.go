@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/MrBaoquan/himind-extensions/internal/channelstream"
 	"github.com/MrBaoquan/himind-extensions/internal/productfeedback"
 	"github.com/MrBaoquan/himind-extensions/sdk/capability"
 )
@@ -434,6 +435,52 @@ func sendAutomaticSmallTalkReply(root string, request productfeedback.ReplyReque
 	if !audience.allows(request.SenderID) || !policy.SmallTalk || !policy.SmallTalkAutoSend {
 		return nil, errors.New("此会话未开启群闲聊自动回复")
 	}
+	return sendScopedGroupReply(request)
+}
+
+func sendAutonomousReply(root, kind string, revision int, request productfeedback.ReplyRequest) (any, error) {
+	if !channelstream.ValidIdentifier(request.OrganizationID) || !channelstream.ValidIdentifier(request.AccountID) ||
+		!channelstream.ValidIdentifier(request.ConversationID) || !channelstream.ValidIdentifier(request.MessageID) ||
+		!channelstream.ValidIdentifier(request.SenderID) || strings.TrimSpace(request.Text) == "" ||
+		len([]rune(request.Text)) > 900 || strings.ContainsAny(request.Text, "\x00@") || supportLink.MatchString(request.Text) {
+		return nil, errors.New("试点回复身份或正文无效")
+	}
+	scope := responseScope{Kind: "group", OrganizationID: request.OrganizationID,
+		AccountID: request.AccountID, ConversationID: request.ConversationID}
+	policy, audience, err := readResponseSettings(root, scope)
+	if err != nil {
+		return nil, err
+	}
+	if !policy.Autonomous || !policy.AutonomousSend || policy.Revision != revision || revision == 0 ||
+		audience == nil || !audience.allows(request.SenderID) {
+		return nil, errors.New("此会话未开启低风险自动回复试点")
+	}
+	switch kind {
+	case replyFAQ:
+		if policy.ProductAnswer {
+			for _, candidate := range decisionCandidates(policy) {
+				if request.Text == candidate.rule.Answer && candidate.rule.ReferenceURL != "" {
+					return sendScopedGroupReply(request)
+				}
+			}
+		}
+	case replyVersion:
+		if policy.ProductAnswer && request.Text == askVersion {
+			return sendScopedGroupReply(request)
+		}
+	case replyReproduction:
+		if policy.ProductAnswer && request.Text == askReproduction {
+			return sendScopedGroupReply(request)
+		}
+	case replyReceipt:
+		if policy.SmallTalk && request.Text == acknowledgeReceipt {
+			return sendScopedGroupReply(request)
+		}
+	}
+	return nil, errors.New("试点回复与当前核准规则或固定文案不符")
+}
+
+func sendScopedGroupReply(request productfeedback.ReplyRequest) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 115*time.Second)
 	defer cancel()
 	var receipt productfeedback.ReplyReceipt

@@ -16,23 +16,33 @@ type supportRequirementProposal struct {
 func proposeSupportRequirement(root string, selected []string) (any, error) {
 	ids := appendUniqueStrings(nil, trimList(selected)...)
 	if len(ids) < 2 || len(ids) > 12 {
-		return nil, errors.New("请选择同一产品群里 2 到 12 条待确认反馈")
+		return nil, errors.New("请选择同一钉钉账号、产品与版本范围内 2 到 12 条待确认反馈")
 	}
 	file, err := readWorkItems(root)
 	if err != nil {
 		return nil, err
 	}
 	var source feedbackSource
+	hasSource := false
 	messages := make([]string, 0, len(ids))
 	for _, id := range ids {
 		message, reply, err := supportRecord(&file, id)
 		if err != nil || (!reply.Promoted && message.Kind != "bug") {
 			return nil, errors.New("只有产品群的待确认反馈可以归并")
 		}
-		if source.ConversationID == "" {
-			source = file.Feedback.Sources[message.ConversationID]
-		} else if source.ConversationID != message.ConversationID {
-			return nil, errors.New("请在同一产品群中选择要归并的反馈")
+		currentSource, exists := file.Feedback.Sources[message.ConversationID]
+		if !exists || currentSource.Mode != "support" ||
+			currentSource.OrganizationID == "" || currentSource.AccountID == "" ||
+			currentSource.OrganizationID != message.OrganizationID || currentSource.AccountID != message.AccountID {
+			return nil, errors.New("反馈来源与钉钉账号不匹配，请刷新后重试")
+		}
+		if !hasSource {
+			source, hasSource = currentSource, true
+		} else if currentSource.OrganizationID != source.OrganizationID ||
+			currentSource.AccountID != source.AccountID ||
+			currentSource.Product != source.Product ||
+			currentSource.ProductVersion != source.ProductVersion {
+			return nil, errors.New("跨群归并仅支持同一组织、账号、产品和版本范围")
 		}
 		for _, item := range file.Items {
 			if containsFeedbackID(item.FeedbackIDs, id) {

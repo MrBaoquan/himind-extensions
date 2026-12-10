@@ -32,6 +32,8 @@ type responsePolicy struct {
 	SmallTalk         bool           `json:"small_talk"`
 	SmallTalkAutoSend bool           `json:"small_talk_auto_send"`
 	FallbackSmallTalk bool           `json:"fallback_small_talk"`
+	Autonomous        bool           `json:"autonomous,omitempty"`
+	AutonomousSend    bool           `json:"autonomous_send,omitempty"`
 	Rules             []responseRule `json:"rules"`
 }
 
@@ -55,6 +57,10 @@ type responseDecision struct {
 	Confidence        float64       `json:"confidence,omitempty"`
 	Model             string        `json:"model,omitempty"`
 	LatencyMS         int64         `json:"latency_ms,omitempty"`
+	ReplyKind         string        `json:"reply_kind,omitempty"`
+	Suggestion        string        `json:"suggestion,omitempty"`
+	PilotSend         bool          `json:"pilot_send,omitempty"`
+	PolicyRevision    int           `json:"policy_revision,omitempty"`
 }
 
 //go:embed assets/product-response-rules.json
@@ -109,6 +115,9 @@ func readResponseSettings(root string, scope responseScope) (responsePolicy, *fe
 	policy := file.Feedback.ResponsePolicies[key]
 	if policy.SmallTalkAutoSend && !smallTalkPilotScope(file, scope) {
 		policy.SmallTalkAutoSend = false
+	}
+	if policy.AutonomousSend && !autonomousPilotScope(file, scope) {
+		policy.AutonomousSend = false
 	}
 	source := file.Feedback.Sources[scope.ConversationID]
 	if scope.Kind == "group" && source.OrganizationID == scope.OrganizationID && source.AccountID == scope.AccountID {
@@ -170,6 +179,12 @@ func smallTalkPilotScope(file workItemsFile, scope responseScope) bool {
 	return exists && source.OrganizationID == scope.OrganizationID && source.AccountID == scope.AccountID
 }
 
+func autonomousPilotScope(file workItemsFile, scope responseScope) bool {
+	source, exists := file.Feedback.Sources[scope.ConversationID]
+	return scope.Kind == "group" && exists && source.GroupAudience != nil &&
+		source.OrganizationID == scope.OrganizationID && source.AccountID == scope.AccountID
+}
+
 func saveResponsePolicy(root string, scope responseScope, policy responsePolicy) (responsePolicy, error) {
 	key, err := scope.key()
 	if err != nil {
@@ -177,6 +192,12 @@ func saveResponsePolicy(root string, scope responseScope, policy responsePolicy)
 	}
 	if policy.SmallTalkAutoSend && (scope.Kind != "group" || !policy.SmallTalk) {
 		return responsePolicy{}, errors.New("闲聊自动回复仅适用于已开启闲聊的群聊")
+	}
+	if policy.AutonomousSend && (!policy.Autonomous || scope.Kind != "group") {
+		return responsePolicy{}, errors.New("自动发送试点需要开启该群的自主消息处理")
+	}
+	if policy.Autonomous && policy.SmallTalkAutoSend {
+		return responsePolicy{}, errors.New("自主处理使用独立的自动回复授权")
 	}
 	policy, err = cleanResponsePolicy(policy)
 	if err != nil {
@@ -193,6 +214,9 @@ func saveResponsePolicy(root string, scope responseScope, policy responsePolicy)
 	}
 	if policy.SmallTalkAutoSend && !smallTalkPilotScope(file, scope) {
 		return responsePolicy{}, errors.New("群聊自动回复仅适用于已登记且账号匹配的 HiMind AI 产品反馈交流群")
+	}
+	if policy.AutonomousSend && !autonomousPilotScope(file, scope) {
+		return responsePolicy{}, errors.New("请先为已绑定账号的试点群保存成员范围")
 	}
 	current := file.Feedback.ResponsePolicies[key]
 	if current.Revision != policy.Revision {
@@ -356,12 +380,17 @@ func planStreamResponse(root string, material *streamFeedbackMaterial) (response
 	if err != nil {
 		return responseDecision{}, err
 	}
-	if !audience.allows(material.Message.SenderID) || policy.Revision == 0 || (!policy.ProductAnswer && !policy.SmallTalk) {
+	if !audience.allows(material.Message.SenderID) || policy.Revision == 0 ||
+		(!policy.ProductAnswer && !policy.SmallTalk && !policy.Autonomous) {
 		return responseDecision{State: "no_reply"}, nil
 	}
 	text := conversationResponseText(material.Message.Text, material.Kind)
 	if text == "" || len([]rune(text)) > 1500 {
 		return responseDecision{State: "manual_review", Reason: "需要人工核对消息正文"}, nil
+	}
+	if policy.Autonomous {
+		settings, _ := readDecisionSettings(root)
+		return processAutonomousResponse(root, scope, material, policy, settings, text)
 	}
 	decision, err := previewConversationResponse(policy, text)
 	if err != nil || decision.State == "product_reply" || decision.State == "no_reply" ||

@@ -117,6 +117,17 @@ func TestFeedbackWorkItemLifecycleAndRetry(t *testing.T) {
 		t.Fatalf("handoff lost work-item identity: %+v", frozen)
 	}
 	must(workItemUpdateCap(input{LogRoot: root, WorkItemID: item.ID, Patch: map[string]any{"notes": "交接后修订"}}))
+	listed := must(workItemListCap(input{LogRoot: root})).(map[string]any)["items"].([]workItemView)
+	var current workItemView
+	for _, candidate := range listed {
+		if candidate.ID == item.ID {
+			current = candidate
+			break
+		}
+	}
+	if current.ID != item.ID || !reflect.DeepEqual(current.StaleHandoffs, []string{"conversation"}) {
+		t.Fatalf("changed work item did not mark its frozen handoff stale: %+v", listed)
+	}
 	if got := must(prepareFeedbackHandoff(root, conversation)).(map[string]any)["handoff"]; !reflect.DeepEqual(frozen, got) {
 		t.Fatalf("retry changed frozen payload: %+v", got)
 	}
@@ -134,6 +145,157 @@ func TestFeedbackWorkItemLifecycleAndRetry(t *testing.T) {
 	day := must(readDay(root, log.Date)).(dayFile)
 	if len(day.Entries) != 1 || !reflect.DeepEqual(day.Entries[0].Refs, []ref{{Type: "work_item", Value: item.ID}}) {
 		t.Fatalf("work log backlink or retry failed: %+v", day.Entries)
+	}
+}
+
+func TestCrossGroupFeedbackAggregationKeepsAccountAndProductScope(t *testing.T) {
+	message := func(group, id, account string) productfeedback.Message {
+		return productfeedback.Message{
+			Platform: "dingtalk", OrganizationID: "org", AccountID: account,
+			ConversationID: group, MessageID: id, Title: id, Kind: "bug", Text: id,
+		}
+	}
+	first, second := message("group-one", "message-one", "account"), message("group-two", "message-two", "account")
+	root := t.TempDir()
+	file := workItemsFile{Feedback: feedbackInbox{
+		Sources: map[string]feedbackSource{
+			"group-one": {ConversationID: "group-one", OrganizationID: "org", AccountID: "account", Mode: "support", Product: "HiMind", ProductVersion: "0.3.94"},
+			"group-two": {ConversationID: "group-two", OrganizationID: "org", AccountID: "account", Mode: "support", Product: "HiMind", ProductVersion: "0.3.94"},
+		},
+		Messages: map[string]productfeedback.Message{first.Key(): first, second.Key(): second},
+	}}
+	if err := writeWorkItems(root, file); err != nil {
+		t.Fatal(err)
+	}
+	result, err := confirmFeedback(root, feedbackInput{
+		FeedbackIDs: []string{first.Key(), second.Key()}, Title: "两个群的共同反馈",
+		Kind: "requirement", Unassigned: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := result.(workItem)
+	if len(item.FeedbackIDs) != 2 || item.FeedbackIDs[0] != first.Key() || item.FeedbackIDs[1] != second.Key() {
+		t.Fatalf("cross-group work item lost source identities: %+v", item)
+	}
+	foreign := message("group-three", "foreign-message", "other-account")
+	stored, err := readWorkItems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored.Feedback.Messages[foreign.Key()] = foreign
+	if err := writeWorkItems(root, stored); err != nil {
+		t.Fatal(err)
+	}
+	_, err = confirmFeedback(root, feedbackInput{FeedbackIDs: []string{foreign.Key()}, WorkItemID: item.ID})
+	if err == nil || !strings.Contains(err.Error(), "跨群归并") {
+		t.Fatalf("existing work item accepted a source from another account: %v", err)
+	}
+
+	for name, conflicting := range map[string][]productfeedback.Message{
+		"same conversation with a different account": {
+			first, message("group-one", "other-account", "other-account"),
+		},
+		"different conversation with a different account": {
+			first, message("group-three", "other-account", "other-account"),
+		},
+		"different conversation without a verified account": {
+			first, message("group-three", "missing-account", ""),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rejectedRoot := t.TempDir()
+			messages := make(map[string]productfeedback.Message, len(conflicting))
+			for _, candidate := range conflicting {
+				messages[candidate.Key()] = candidate
+			}
+			if writeErr := writeWorkItems(rejectedRoot, workItemsFile{Feedback: feedbackInbox{Messages: messages}}); writeErr != nil {
+				t.Fatal(writeErr)
+			}
+			_, confirmErr := confirmFeedback(rejectedRoot, feedbackInput{
+				FeedbackIDs: []string{conflicting[0].Key(), conflicting[1].Key()},
+				Title:       "不得跨账号归并", Kind: "requirement", Unassigned: true,
+			})
+			if confirmErr == nil || !strings.Contains(confirmErr.Error(), "跨群归并") {
+				t.Fatalf("unexpected cross-account result: %v", confirmErr)
+			}
+		})
+	}
+}
+
+func TestCrossGroupSupportProposalRequiresMatchingAccountProductAndVersion(t *testing.T) {
+	base := feedbackSource{
+		OrganizationID: "org", AccountID: "account", Mode: "support",
+		Product: "HiMind", ProductVersion: "0.3.94",
+	}
+	first := productfeedback.Message{
+		Platform: "dingtalk", OrganizationID: base.OrganizationID, AccountID: base.AccountID,
+		ConversationID: "group-one", MessageID: "message-one", Title: "反馈一", Kind: "bug", Text: "共同问题一",
+	}
+	second := first
+	second.ConversationID, second.MessageID, second.Title, second.Text = "group-two", "message-two", "反馈二", "共同问题二"
+	seed := func(root string, otherSource feedbackSource, otherMessage productfeedback.Message) []string {
+		firstSource, secondSource := base, otherSource
+		firstSource.ConversationID, secondSource.ConversationID = first.ConversationID, otherMessage.ConversationID
+		if err := writeWorkItems(root, workItemsFile{Feedback: feedbackInbox{
+			Sources: map[string]feedbackSource{
+				firstSource.ConversationID: firstSource, secondSource.ConversationID: secondSource,
+			},
+			Messages: map[string]productfeedback.Message{
+				first.Key(): first, otherMessage.Key(): otherMessage,
+			},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		return []string{first.Key(), otherMessage.Key()}
+	}
+
+	t.Run("same scope can use one model suggestion", func(t *testing.T) {
+		root := t.TempDir()
+		ids := seed(root, base, second)
+		calls := 0
+		materialBroker(t, func(capability string, _ map[string]any) (any, int) {
+			if capability != "media.text.generate" {
+				t.Errorf("unexpected capability %q", capability)
+				return nil, 400
+			}
+			calls++
+			return map[string]any{"text": `{"related":true,"title":"共同反馈","notes":"共同问题","priority":"P2","priority_reason":"两条原文都提到该问题。"}`}, 200
+		})
+		result, err := proposeSupportRequirement(root, ids)
+		if err != nil || calls != 1 || result.(supportRequirementProposal).Title != "共同反馈" {
+			t.Fatalf("result=%+v calls=%d err=%v", result, calls, err)
+		}
+	})
+
+	for name, change := range map[string]func(*productfeedback.Message, *feedbackSource){
+		"different account": func(message *productfeedback.Message, source *feedbackSource) {
+			message.AccountID, source.AccountID = "another-account", "another-account"
+		},
+		"different product": func(_ *productfeedback.Message, source *feedbackSource) {
+			source.Product = "Other Product"
+		},
+		"different version": func(_ *productfeedback.Message, source *feedbackSource) {
+			source.ProductVersion = "0.3.93"
+		},
+		"missing account": func(message *productfeedback.Message, source *feedbackSource) {
+			message.AccountID, source.AccountID = "", ""
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			candidate, source := second, base
+			change(&candidate, &source)
+			ids := seed(root, source, candidate)
+			calls := 0
+			materialBroker(t, func(string, map[string]any) (any, int) {
+				calls++
+				return nil, 500
+			})
+			if _, err := proposeSupportRequirement(root, ids); err == nil || calls != 0 {
+				t.Fatalf("out-of-scope proposal reached the model: calls=%d err=%v", calls, err)
+			}
+		})
 	}
 }
 

@@ -100,7 +100,9 @@
   const ALIGN_STEP_MINUTES = 30;
   const BOARD_REFRESH_MS = 60000;
 
-  const VIEWS = ['workbench', 'plan', 'calendar', 'report', 'matrix', 'projects'];
+  const VIEWS = ['workbench', 'plan', 'calendar', 'report', 'matrix', 'projects', 'settings'];
+  let viewBeforeSettings = 'workbench';
+  let reportFormDirty;
 
   const state = {
     view: 'workbench',
@@ -2308,9 +2310,9 @@
         ? 'data-today-item="' + escapeHTML(block.work_item_id) + '"' : 'data-today-schedule';
       return '<button class="todo-row" type="button" ' + attrs + '><span class="todo-row-text">' + caption + '</span></button>';
     });
-    contextPanel.innerHTML = '<section><h3>收件箱</h3>' + (messages === null
+    contextPanel.innerHTML = '<section><h3>钉钉反馈</h3>' + (messages === null
       ? '<p class="todo-empty">消息状态读取失败，请刷新重试。</p>'
-      : '<div class="today-inbox-links"><button class="btn" type="button" data-today-inbox="pending">转待办 ' + pending +
+      : '<div class="today-inbox-links"><button class="btn" type="button" data-today-inbox="pending">待整理 ' + pending +
         '</button><button class="btn" type="button" data-today-inbox="replies">审阅回复 ' + replies + '</button></div>') +
       '</section>' + (blocks.length ? '<section><details class="today-times"><summary>今日时间块 · ' + blocks.length +
         '</summary>' + timeRows.join('') + '<button class="btn subtle" type="button" data-today-schedule>查看时间安排</button></details></section>' : '');
@@ -4141,8 +4143,19 @@
   // ---------- 视图切换 ----------
 
   function switchView(view, feedbackItem, todoSection, loadCalendarOnOpen = true, loadPlanOnOpen = true) {
+    const openingSettings = view === 'settings' && state.view !== 'settings';
+    const closingSettings = state.view === 'settings' && view !== 'settings';
+    if (openingSettings) viewBeforeSettings = state.view;
+    if (closingSettings && !feedback.leaveSettings()) return;
     state.view = VIEWS.indexOf(view) >= 0 ? view : 'workbench';
+    const settingsActive = state.view === 'settings';
+    if (openingSettings) el('settings-workspace').append(el('feedback-panel'));
+    if (closingSettings) el('todo-schedule').before(el('feedback-panel'));
     document.body.classList.toggle('plan-active', state.view === 'plan');
+    document.body.classList.toggle('settings-active', settingsActive);
+    el('settings-view').hidden = !settingsActive;
+    el('workbench-settings').setAttribute('aria-pressed', String(settingsActive));
+    el('record').hidden = settingsActive;
     el('record').classList.toggle('primary', state.view !== 'plan');
     document.body.classList.toggle('today-active', state.view === 'workbench');
     el('workbench-view').hidden = state.view !== 'workbench';
@@ -4165,9 +4178,16 @@
       node.setAttribute('aria-selected', on ? 'true' : 'false');
       // ARIA Tabs：tablist 只保留一个 Tab 停靠点，其余页签靠方向键进入。
       node.tabIndex = on ? 0 : -1;
+      if (settingsActive && node.dataset.view === (logs.includes(viewBeforeSettings) ? 'calendar' : viewBeforeSettings)) {
+        node.tabIndex = 0;
+      }
     });
     const search = el('search');
-    if (search && state.view !== 'plan') {
+    if (settingsActive) {
+      el('search-box').hidden = true;
+      if (openingSettings) el('settings-title').focus({ preventScroll: true });
+      return feedback.loadSettings(todoSection);
+    } else if (search && state.view !== 'plan') {
       const placeholders = {
         workbench: state.showProjectActivity ? '筛选项目…' : '筛选今日待办…',
         calendar: '搜索日志…',
@@ -4190,7 +4210,7 @@
       if (state.todayData?.date !== today()) return loadToday();
       renderToday();
     } else if (state.view === 'plan' && loadPlanOnOpen) {
-      const section = todoSection || (el('todo-plan').dataset.section === 'schedule' ? 'items' : undefined);
+      const section = todoSection || (!closingSettings && el('todo-plan').dataset.section === 'schedule' ? 'items' : undefined);
       return feedback.load(feedbackItem ? 'items' : section, feedbackItem);
     } else if (state.view === 'calendar') {
       if (state.calendar && state.selected) renderCalendar();
@@ -4215,17 +4235,17 @@
     });
     // Container changes retain this document; only unsaved forms block close.
     const changedForms = new Set();
-    const reportDirty = () => {
+    reportFormDirty = () => {
       for (const form of changedForms) if (!form.isConnected || form.closest('[hidden]')) changedForms.delete(form);
-      void window.HiMindView?.setDirty?.(changedForms.size > 0, 'work-log.forms').catch(() => {});
+      void window.HiMindView?.setDirty?.(changedForms.size > 0 || feedback.hasSettingsDraft(), 'work-log.forms').catch(() => {});
     };
     const edit = event => {
       const form = event.target.closest?.('#manual-fields,#work-form,#item-form,#block-form');
-      if (form) { changedForms.add(form); reportDirty(); }
+      if (form) { changedForms.add(form); reportFormDirty(); }
     };
     document.addEventListener('input', edit);
     document.addEventListener('change', edit);
-    new MutationObserver(reportDirty).observe(document.body, {subtree:true,attributes:true,attributeFilter:['hidden']});
+    new MutationObserver(reportFormDirty).observe(document.body, {subtree:true,attributes:true,attributeFilter:['hidden']});
     window.HiMindView?.onVisibilityChange?.(visible => {
       if (!visible || state.view !== 'workbench') return;
       if (state.showProjectActivity) void loadBoard({ silent: true });
@@ -4238,7 +4258,6 @@
     el('manual-backdrop').addEventListener('mousedown', (event) => {
       if (event.target === el('manual-backdrop')) closeManualForm();
     });
-    el('maintain').addEventListener('click', openMaintenance);
     el('maint-close').addEventListener('click', closeMaintenance);
     el('maint-close2').addEventListener('click', closeMaintenance);
     el('maint-backdrop').addEventListener('mousedown', (event) => {
@@ -4277,7 +4296,13 @@
       } else if (inbox) switchView('plan', undefined, inbox.dataset.todayInbox);
       else if (event.target.closest('[data-today-schedule]')) openTodaySchedule();
     });
-    el('workbench-settings').addEventListener('click', () => switchView('plan', undefined, 'sources'));
+    el('workbench-settings').addEventListener('click', () => {
+      if (state.view !== 'settings') switchView('settings');
+    });
+    el('settings-back').addEventListener('click', () => {
+      switchView(viewBeforeSettings);
+      if (state.view !== 'settings') el('workbench-settings').focus();
+    });
     el('wb-all-projects').addEventListener('click', () => switchView('projects'));
     el('plan-prev').addEventListener('click', () => planDateShift(-1));
     el('plan-next').addEventListener('click', () => planDateShift(1));
@@ -4531,6 +4556,10 @@
         await feedback.load(undefined, undefined, true);
         return;
       }
+      if (state.view === 'settings') {
+        await feedback.loadSettings(undefined, true);
+        return;
+      }
       if (preferredDate) state.selected = preferredDate;
       const anchor = preferredDate || state.selected || today();
       const parts = anchor.split('-').map(Number);
@@ -4561,6 +4590,9 @@
   const feedback = window.mountWorkLogFeedback({
     invoke: bridgeInvoke, escapeHTML, today, editItem: openItemModal,
     projectPicker,
+    openSettings: tab => switchView('settings', undefined, tab),
+    openMaintenance,
+    onDraftChanged: () => reportFormDirty?.(),
     itemSearch: () => state.itemQuery, revealWorkItem, readItems, showSchedule,
     cachedItems: () => state.workItemCache,
     onFeedbackRead: () => {
@@ -4595,6 +4627,7 @@
     const location = await invoke('take_desktop_im_location');
     if (!location) return false;
     switchView('plan', undefined, undefined, false, false);
+    if (state.view !== 'plan') throw new Error('请先完成当前设置，再打开收件箱。');
     await feedback.openLocation(location);
     return true;
   }

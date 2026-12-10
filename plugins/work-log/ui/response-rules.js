@@ -2,10 +2,10 @@
   'use strict';
 
   window.buildWorkLogResponseRules = ({ invoke, esc, action, routeOptions, replay, canReplay,
-    readAutoSendAuthorization, configureAutoSend }) => {
+    readAutoSendAuthorization, refreshAgentState, configureAutoSend }) => {
     const blank = () => ({ revision: 0, product: '', version: '', product_answer: false, small_talk: false,
-      small_talk_auto_send: false, fallback_small_talk: false, rules: [] });
-    const state = { open: false, scopes: [], route: '', policy: blank(), text: '', result: null, autoSendAuthorization: null };
+      small_talk_auto_send: false, autonomous: false, autonomous_send: false, fallback_small_talk: false, rules: [] });
+    const state = { open: false, scopes: [], route: '', policy: blank(), text: '', result: null, autoSendAuthorization: null, savedAutoSend: false, savedAutonomous: false };
     const decisionState = { settings: null, catalog: null, result: null, error: '' };
     const steps = [
       { id: 'direct_first', label: '试跑私聊第一轮' },
@@ -78,8 +78,9 @@
       const currentOption = current && !known
         ? '<option value="' + esc(current) + '" selected>' + esc((settings.service || '') + ' / ' + (settings.model || '')) + '</option>'
         : '';
-      return '<section class="support-knowledge feedback-wide"><h3>决策模型</h3>' +
-        '<p class="meta">精确规则未命中时，用模型在已核准规则中选一条；答案仍取规则正文。所有会话共用。</p>' +
+      return '<section class="settings-section"><h2>决策模型</h2>' +
+        '<p>所有会话共用。当前消息、产品版本和适用候选规则会交给所选服务。模型可选择已核准 FAQ、固定澄清或收件确认，或生成待人工判断和工作建议。答复正文只来自核准规则或固定文案，工作建议经你确认后才成为工作项。</p>' +
+        '<form class="feedback-form" data-feedback-form="decision-settings">' +
         '<label><input type="checkbox" name="decision_enabled"' + (settings.enabled ? ' checked' : '') + '> 启用决策模型</label>' +
         '<label class="field"><span>模型</span><select name="decision_model"><option value="">跟随 Agent 默认</option>' +
         currentOption +
@@ -88,16 +89,38 @@
             (option.value === current ? ' selected' : '') + '>' + esc(option.label) + '</option>').join('') +
           '</optgroup>').join('') + '</select></label>' +
         (decisionState.error ? '<p class="meta feedback-error">' + esc(decisionState.error) + '</p>' : '') +
-        '<p class="meta">' + (settings.updated_at ? '上次保存 · ' + esc(settings.updated_at) : '尚未保存过工作台级设置') + '</p>' +
-        '<button class="btn subtle" type="submit" data-response-action="decision-test">测试决策</button>' +
-        (decisionState.result ? '<article class="im-message-main" role="status"><strong>' +
-          (decisionState.result.matched ? '命中 · ' + esc(decisionState.result.title) : '未命中') + '</strong>' +
-          (decisionState.result.answer ? '<p class="feedback-text">' + esc(decisionState.result.answer) + '</p>' : '') +
-          '<p class="meta">' + esc(decisionState.result.reason || '') +
-          (decisionState.result.model ? ' · ' + esc(decisionState.result.model) : '') +
-          (decisionState.result.latency_ms !== undefined ? ' · ' + esc(String(decisionState.result.latency_ms)) + 'ms' : '') +
-          '</p></article>' : '') +
-        '</section>';
+        '<button class="btn primary" type="submit">保存模型设置</button></form>' +
+        '<p class="meta">' + (settings.updated_at ? '上次保存 · ' + esc(new Date(settings.updated_at).toLocaleString('zh-CN', {hour12: false})) : '尚未保存工作台模型设置') + '</p></section>';
+    }
+
+    function renderDecisionResult() {
+      const result = decisionState.result;
+      if (!result) return '';
+      const label = result.matched ? '命中 · ' + result.title : ({
+        prepared_reply: '生成低风险答复', work_suggestion: '建议工作项', manual_review: '待人工处理', no_reply: '跳过应答',
+      }[result.state] || '未命中');
+      const details = [result.reason, result.source === 'exact_rule' ? '精确规则' : result.model,
+        result.latency_ms === undefined ? '' : result.latency_ms + 'ms'].filter(Boolean);
+      return '<article class="im-message-main" role="status"><strong>' + esc(label) + '</strong>' +
+        (result.answer ? '<p class="feedback-text">' + esc(result.answer) + '</p>' : '') +
+        (result.message_suggestion ? '<p class="feedback-text">' + esc(result.message_suggestion) + '</p>' : '') +
+        (result.reference_url ? '<p>' + action('original', '查看核准依据', result.reference_url) + '</p>' : '') +
+        (details.length ? '<p class="meta">' + esc(details.join(' · ')) + '</p>' : '') + '</article>';
+    }
+
+    async function saveDecision(values) {
+      decisionState.settings = await invoke('work-log.feedback.decision.save', { decision: readDecision(values) });
+      decisionState.result = null;
+      return '工作台模型设置已保存。';
+    }
+
+    async function refreshAvailability() {
+      if (refreshAgentState) await refreshAgentState();
+      state.scopes = routeOptions();
+      const entry = route();
+      state.autoSendAuthorization = (state.savedAutonomous ? entry?.pilotSendSupported : entry?.legacySendSupported) && readAutoSendAuthorization
+        ? await readAutoSendAuthorization(entry, state.savedAutonomous).catch(() => ({ state: 'unavailable' }))
+        : null;
     }
 
     async function choose(key) {
@@ -107,10 +130,12 @@
       state.policy = stored?.revision ? { ...stored, rules: stored.rules || [] } : entry
         ? { ...blank(), product: entry.product || '', version: entry.version || '' }
         : blank();
-      state.autoSendAuthorization = entry?.autoSendSupported && readAutoSendAuthorization
-        ? await readAutoSendAuthorization(entry) : null;
+      state.savedAutoSend = state.policy.autonomous ? state.policy.autonomous_send : state.policy.small_talk_auto_send;
+      state.savedAutonomous = state.policy.autonomous;
+      await refreshAvailability();
       state.text = '';
       state.result = null;
+      decisionState.result = null;
     }
 
     async function open(selected) {
@@ -134,7 +159,9 @@
         version: get('version'),
         product_answer: values.has('product_answer'),
         small_talk: values.has('small_talk'),
-        small_talk_auto_send: values.has('small_talk') && values.has('small_talk_auto_send'),
+        small_talk_auto_send: !values.has('autonomous') && values.has('small_talk') && values.has('small_talk_auto_send'),
+        autonomous: values.has('autonomous'),
+        autonomous_send: values.has('autonomous') && values.has('autonomous_send'),
         fallback_small_talk: values.has('small_talk') && values.has('fallback_small_talk'),
         rules: state.policy.rules.map((_, index) => ({
           title: get('title_' + index),
@@ -174,36 +201,45 @@
         Object.assign(replayState, { id: '', rows: [], cursor: 0 });
         return '已开启新的脱敏试跑。';
       }
-      if (mode === 'save-global') {
-        decisionState.settings = await invoke('work-log.feedback.decision.save', { decision: readDecision(values) });
-        return '已保存全局默认策略。';
+      if (mode === 'refresh-authorization') {
+        await refreshAvailability();
+        return '已刷新 Agent 接收与授权状态。';
       }
       if (mode === 'save') {
         const entry = route();
         if (!entry) throw new Error('请选择已登记的会话。');
-        if (entry.autoSendSupported && configureAutoSend && !state.policy.small_talk_auto_send &&
-            (state.autoSendAuthorization?.enabled || state.autoSendAuthorization?.state === 'approved')) {
-          state.autoSendAuthorization = await configureAutoSend(entry, false);
-        }
         const saved = await call('policy.save', { response_scope: entry.scope, response_policy: state.policy });
         state.policy = { ...saved, rules: saved.rules || [] };
-        if (entry.autoSendSupported && configureAutoSend) {
-          if (state.policy.small_talk_auto_send) state.autoSendAuthorization = await configureAutoSend(entry, true);
-          const status = state.autoSendAuthorization?.state;
-          return status === 'approved' ? '已保存会话应答设置，群闲聊自动回复授权生效。' :
-            state.policy.small_talk_auto_send ? '已保存设置。群闲聊自动回复正在等待 Agent 审批。' :
-              '已保存会话应答设置，群闲聊自动回复已关闭。';
+        state.savedAutoSend = saved.autonomous ? saved.autonomous_send : saved.small_talk_auto_send;
+        state.savedAutonomous = saved.autonomous;
+        if ((entry.pilotSendSupported || entry.legacySendSupported) && configureAutoSend) {
+          const previous = state.autoSendAuthorization;
+          state.autoSendAuthorization = null;
+          try {
+            if (saved.autonomous ? entry.legacySendSupported : entry.pilotSendSupported) {
+              await configureAutoSend(entry, false, !saved.autonomous);
+            }
+            if ((saved.autonomous ? entry.pilotSendSupported : entry.legacySendSupported) &&
+                (state.savedAutoSend || (previous?.enabled && previous?.category === (saved.autonomous ? 'workbench_low_risk_reply' : 'small_talk_mention_reply')))) {
+              state.autoSendAuthorization = await configureAutoSend(entry, Boolean(state.savedAutoSend), saved.autonomous);
+            }
+          } catch {
+            return '会话规则已保存。暂时无法核对 Agent 授权，请刷新后查看发送状态。';
+          }
+          return state.savedAutoSend
+            ? '会话规则已保存。请核对下方 Agent 授权与当前接收状态。'
+            : '会话规则已保存，当前仅生成草稿。';
         }
         return '已保存会话应答设置。';
       }
       if (mode === 'decision-test') {
         const entry = route();
         if (!entry) throw new Error('请选择已登记的会话。');
-        if (!state.text) throw new Error('先在“试跑规则”里输入一句模拟消息。');
+        if (!state.text) throw new Error('请输入一句模拟消息。');
         decisionState.result = await invoke('work-log.feedback.decision.test', {
           response_scope: entry.scope, text: state.text,
         });
-        return decisionState.result?.matched ? '决策命中：' + decisionState.result.title : '决策未命中，请查看原因。';
+        return '试跑完成，结果在模拟消息下方。';
       }
       state.result = await call('preview', { response_policy: state.policy, text: state.text });
       return '试跑完成。';
@@ -264,15 +300,22 @@
       const model = settings.enabled
         ? (settings.service ? settings.service + ' / ' + settings.model : '跟随 Agent 默认')
         : '未启用';
+      const authorization = state.autoSendAuthorization?.state;
+      const canSend = authorization === 'approved' && state.autoSendAuthorization.enabled === true && route()?.receiving === true;
+      const blocked = { stale: '需要重新审批', pending: '等待审批', not_configured: '尚未授权',
+        disabled: '授权已关闭', unavailable: '暂无法核验授权', expired: '审批已过期',
+        rejected: '审批未通过', interrupted: '审批被中断', missing: '找不到审批记录' };
+      const sendMode = !state.savedAutoSend ? '仅生成草稿' : canSend ? (state.savedAutonomous ? '低风险自动回复' : '自动发送闲聊') :
+        '当前不发送 · ' + (blocked[authorization] || (route()?.receiving ? '授权未生效' : '接收未就绪'));
       const items = [
         ['产品', policy.product || '未填写'],
         ['版本', policy.version || '全部'],
         ['会话规则', String(policy.rules.length) + ' 条'],
         ['决策模型', model],
-        ['无答案兜底', policy.fallback_small_talk ? '闲聊兜底' : '转人工'],
-        ['发送方式', policy.small_talk_auto_send ? '自动发送闲聊' : '仅生成草稿'],
+        ['无答案兜底', !policy.autonomous && policy.fallback_small_talk ? '闲聊兜底' : '转人工'],
       ];
-      return '<section class="policy-summary" aria-label="当前生效策略">' +
+      return '<section class="policy-summary" aria-label="会话策略与发送状态">' +
+        '<div class="policy-send-status"><span>当前发送状态</span><strong>' + esc(sendMode) + '</strong></div>' +
         items.map(([label, value]) => '<div><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong></div>').join('') +
         '</section>';
     }
@@ -281,25 +324,27 @@
       const { policy } = state;
       const options = [{ key: '', label: '示例会话' }, ...state.scopes];
       return '<header class="feedback-pane-head"><h2>会话应答规则</h2>' +
-        '<button class="btn" type="submit" form="conversation-response" data-response-action="save-global">保存全局默认</button>' +
         (route() ? '<button class="btn primary" type="submit" form="conversation-response" data-response-action="save">保存此会话</button>' : '') +
         '</header><div class="todo-scroll feedback-pane-body">' +
         (route() ? '<p class="meta">' + (route().live ? '按下列规则为新消息拟稿，草稿在收件箱审阅。' :
           '要启用实时拟稿，请在接收范围保存并批准此会话。') + '</p>' : '') +
         renderPolicySummary(policy) +
         '<form id="conversation-response" class="feedback-form" data-feedback-form="live-response">' +
-        renderDecision() +
-        '<div class="policy-scope"><span>会话</span></div>' +
         '<label class="field feedback-wide"><span>应用到会话</span><select name="response_route">' + options.map(entry =>
           '<option value="' + esc(entry.key) + '"' + (entry.key === state.route ? ' selected' : '') + '>' +
           esc(entry.label) + '</option>').join('') + '</select></label>' +
+        '<fieldset class="response-options feedback-wide"><legend>处理方式</legend>' +
         '<label><input type="checkbox" name="product_answer"' + (policy.product_answer ? ' checked' : '') + '> 产品答疑</label>' +
         '<label><input type="checkbox" name="small_talk"' + (policy.small_talk ? ' checked' : '') + '> 闲聊</label>' +
+        '<label><input type="checkbox" name="autonomous"' + (policy.autonomous ? ' checked' : '') + '> 自主判断与拟答</label>' +
         '<label><input type="checkbox" name="fallback_small_talk"' + (policy.fallback_small_talk ? ' checked' : '') +
-          '> 无答案时用闲聊兜底</label>' +
-        (route()?.scope.kind === 'group' && route()?.autoSendSupported ?
-          '<section class="support-knowledge feedback-wide"><h3>群聊发送方式</h3><label><input type="checkbox" name="small_talk_auto_send"' +
-          (policy.small_talk_auto_send ? ' checked' : '') + '> 自动发送闲聊回复</label><p class="meta">只处理单独识别为闲聊的 @ 消息。产品问题、工作请求、混合内容和待人工处理不会发送。首次开启需 Agent 对该群范围审批。</p>' +
+          '> 无答案时用闲聊兜底</label></fieldset>' +
+        (route()?.legacySendSupported || route()?.pilotSendSupported ?
+          '<section class="support-knowledge feedback-wide"><h3>群聊发送方式</h3>' +
+          (route().legacySendSupported ? '<label><input type="checkbox" name="small_talk_auto_send"' +
+            (policy.small_talk_auto_send ? ' checked' : '') + '> 自动发送闲聊回复</label>' : '') +
+          (route().pilotSendSupported ? '<label><input type="checkbox" name="autonomous_send"' + (policy.autonomous_send ? ' checked' : '') +
+            '> 申请此群低风险自动回复</label><p class="meta">开启自主判断并保存后，Agent 会请求审批此账号、群及成员范围。可发送已核准 FAQ、固定澄清和收件确认。</p>' : '') +
           (state.autoSendAuthorization ? '<p class="meta">宿主授权 · ' + esc(state.autoSendAuthorization.state === 'approved' ? '已批准' :
             state.autoSendAuthorization.state === 'pending' ? '等待审批' :
               state.autoSendAuthorization.state === 'stale' ? '需要重新审批' :
@@ -308,17 +353,20 @@
                     state.autoSendAuthorization.state === 'disabled' ? '已关闭' : state.autoSendAuthorization.state) + '</p>' +
             (state.autoSendAuthorization.reason ? '<p class="meta" data-authorization-reason>' +
               esc(state.autoSendAuthorization.reason) + '</p>' : '') : '') +
+          '<button class="btn subtle" type="submit" data-response-action="refresh-authorization">刷新 Agent 状态</button>' +
           '</section>' : '') +
         input('产品', 'product', policy.product, 120) + input('产品版本（选填）', 'version', policy.version, 48) +
         '<section class="support-knowledge feedback-wide"><h3>会话专用规则</h3><div class="feedback-form">' +
         policy.rules.map(renderRule).join('') + '<div>' + action('live-response-add', '添加规则') + '</div></div></section>' +
-        '<details class="feedback-wide"' + (state.result || state.text || !route() ? ' open' : '') + '><summary>试跑规则</summary>' +
+        '<details class="feedback-wide"' + (state.result || decisionState.result || state.text || !route() ? ' open' : '') + '><summary>试跑规则</summary>' +
         '<label class="field"><span>模拟消息</span><textarea name="message" rows="3" maxlength="1500" ' +
         'placeholder="输入一句模拟消息">' + esc(state.text) + '</textarea></label>' +
-        '<button class="btn" type="submit" data-response-action="preview">试跑</button>' + renderResult() + renderReplay() + '</details>' +
+        '<button class="btn" type="submit" data-response-action="preview">试跑当前规则</button>' +
+        (route() ? '<button class="btn subtle" type="submit" data-response-action="decision-test">测试决策</button><p class="meta">测试决策使用已保存的会话规则及模型设置。</p>' : '') +
+        renderResult() + renderDecisionResult() + renderReplay() + '</details>' +
         '</form></div>';
     }
 
-    return { state, open, choose, changeRules, submit, render };
+      return { state, open, choose, changeRules, submit, render, loadDecision, saveDecision, renderDecision, refreshAvailability };
   };
 })();

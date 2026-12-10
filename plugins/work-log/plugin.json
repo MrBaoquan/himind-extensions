@@ -7,9 +7,9 @@
     "collaboration-delivery",
     "docs-knowledge"
   ],
-  "description": "使用 Agent 项目树和会话活动整理工作日志，查看活动投入、成果、工作状态与每日计划。",
-  "release_notes": "修复设置页「接收与规则」打开时策略摘要的运行时错误；保留分组、摘要与全局/会话保存分离。",
-  "version": "0.33.11",
+  "description": "整理钉钉反馈与个人待办，在 HiMind 对话中推进工作，并按项目回顾成果和工作日志。",
+  "release_notes": "设置独立呈现模型、会话规则和接收状态。钉钉收件建议由本人确认后创建工作项。",
+  "version": "0.33.12",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",
@@ -200,7 +200,7 @@
     },
     {
       "id": "work-log.feedback.decision.test",
-      "description": "用指定会话的候选规则试跑一次决策模型，不发送钉钉消息",
+      "description": "用指定会话已保存的规则试跑消息判断，按需调用决策模型",
       "availability": "local",
       "risk_level": "local_action",
       "timeout_seconds": 60,
@@ -358,6 +358,12 @@
               },
               "fallback_small_talk": {
                 "type": "boolean"
+              },
+              "autonomous": {
+                "type": "boolean"
+              },
+              "autonomous_send": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -481,6 +487,42 @@
       }
     },
     {
+      "id": "work-log.feedback.response.pilot-send",
+      "broker_write_scope": {
+        "capability": "dingtalk.feedback.reply",
+        "input_field": "reply"
+      },
+      "description": "经 Agent 对试点群授权，发送核准答复、澄清或收件确认",
+      "availability": "local",
+      "risk_level": "network_write",
+      "timeout_seconds": 115,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "reply_kind": {
+            "type": "string",
+            "enum": ["approved_faq", "clarify_version", "clarify_reproduction", "acknowledge_receipt"]
+          },
+          "policy_revision": {"type": "integer", "minimum": 1},
+          "reply": {
+            "type": "object",
+            "properties": {
+              "organization_id": {"type": "string", "maxLength": 512},
+              "account_id": {"type": "string", "maxLength": 512},
+              "conversation_id": {"type": "string", "maxLength": 512},
+              "message_id": {"type": "string", "maxLength": 512},
+              "sender_id": {"type": "string", "maxLength": 512},
+              "text": {"type": "string", "minLength": 1, "maxLength": 900}
+            },
+            "required": ["organization_id", "account_id", "conversation_id", "message_id", "sender_id", "text"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["reply_kind", "policy_revision", "reply"],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "work-log.feedback.response.preview",
       "description": "试跑会话应答规则并返回来源和应答决策",
       "availability": "local",
@@ -553,6 +595,12 @@
                 "maxItems": 30
               },
               "fallback_small_talk": {
+                "type": "boolean"
+              },
+              "autonomous": {
+                "type": "boolean"
+              },
+              "autonomous_send": {
                 "type": "boolean"
               }
             },
@@ -1194,6 +1242,9 @@
           },
           "unassigned": {
             "type": "boolean"
+          },
+          "scheduled_for": {
+            "type": "string"
           },
           "title": {
             "type": "string"

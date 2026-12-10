@@ -247,6 +247,21 @@ func testDecision(root string, in feedbackInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if policy.Autonomous {
+		decision := planAutonomousResponse(policy, settings, conversationResponseText(text, in.ResponseScope.Kind))
+		result := map[string]any{
+			"matched": decision.State == "product_reply", "state": decision.State, "source": decision.Source,
+			"answer": decision.Answer, "message_suggestion": decision.Suggestion, "reason": decision.Reason,
+		}
+		if decision.Rule != nil {
+			result["title"] = decision.Rule.Title
+			result["reference_url"] = decision.Rule.ReferenceURL
+		}
+		if decision.Source == "model" {
+			result["model"], result["confidence"], result["latency_ms"] = decision.Model, decision.Confidence, decision.LatencyMS
+		}
+		return result, nil
+	}
 	if !settings.Enabled {
 		return map[string]any{"matched": false, "reason": "决策模型未开启"}, nil
 	}

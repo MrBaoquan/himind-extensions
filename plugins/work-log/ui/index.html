@@ -6,7 +6,7 @@
     <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.33.11" />
+    <link rel="stylesheet" href="app.css?v=0.33.12" />
   </head>
   <body>
     <header class="topbar">
@@ -28,12 +28,18 @@
         </label>
         <button id="record" class="btn primary" type="button">写工作日志</button>
         <button id="refresh" class="btn" type="button">刷新</button>
-        <button id="workbench-settings" class="btn" type="button">设置</button>
-        <button id="maintain" class="btn" type="button">维护</button>
+        <button id="workbench-settings" class="btn" type="button" aria-controls="settings-view" aria-pressed="false">设置</button>
       </div>
     </header>
 
     <p class="notice" id="notice" hidden role="status" aria-live="polite"></p>
+    <section id="settings-view" aria-labelledby="settings-title" hidden>
+      <header class="todo-command">
+        <h1 id="settings-title" tabindex="-1">个人工作台设置</h1>
+        <button id="settings-back" class="btn" type="button">返回工作台</button>
+      </header>
+      <div id="settings-workspace" class="todo-workspace"></div>
+    </section>
     <nav id="log-sections" class="seg workbench-subnav" aria-label="工作日志视图" hidden>
       <button type="button" class="seg-btn" data-log-view="calendar">日历回看</button>
       <button type="button" class="seg-btn" data-log-view="report">报告</button>
@@ -86,7 +92,7 @@
       <div class="todo-command">
         <nav class="seg" aria-label="待办视图">
           <button type="button" class="seg-btn active" data-feedback-tab="items" aria-pressed="true">工作项</button>
-          <button type="button" class="seg-btn" data-feedback-tab="queue" aria-pressed="false">收件箱</button>
+          <button type="button" class="seg-btn" data-feedback-tab="queue" aria-pressed="false">钉钉反馈</button>
         </nav>
         <div class="today-actions">
           <button type="button" class="btn subtle" id="plan-open-schedule">时间安排</button>
@@ -458,10 +464,10 @@
     </div>
 
     <script src="dingtalk-picker.js?v=0.31.1"></script>
-    <script src="response-rules.js?v=0.33.11"></script>
-    <script src="live-inbox.js?v=0.33.11"></script>
-    <script src="project-picker.js?v=0.33.11"></script>
-    <script src="feedback.js?v=0.33.11"></script>
-    <script src="app.js?v=0.33.11"></script>
+    <script src="response-rules.js?v=0.33.12"></script>
+    <script src="live-inbox.js?v=0.33.12"></script>
+    <script src="project-picker.js?v=0.33.12"></script>
+    <script src="feedback.js?v=0.33.12"></script>
+    <script src="app.js?v=0.33.12"></script>
   </body>
 </html>
