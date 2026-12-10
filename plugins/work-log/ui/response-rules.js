@@ -78,19 +78,20 @@
       const currentOption = current && !known
         ? '<option value="' + esc(current) + '" selected>' + esc((settings.service || '') + ' / ' + (settings.model || '')) + '</option>'
         : '';
-      return '<section class="settings-section"><h2>决策模型</h2>' +
-        '<p>所有会话共用。当前消息、产品版本和适用候选规则会交给所选服务。模型可选择已核准 FAQ、固定澄清或收件确认，或生成待人工判断和工作建议。答复正文只来自核准规则或固定文案，工作建议经你确认后才成为工作项。</p>' +
-        '<form class="feedback-form" data-feedback-form="decision-settings">' +
-        '<label><input type="checkbox" name="decision_enabled"' + (settings.enabled ? ' checked' : '') + '> 启用决策模型</label>' +
-        '<label class="field"><span>模型</span><select name="decision_model"><option value="">跟随 Agent 默认</option>' +
+      return '<section class="settings-section settings-model"><h2>决策模型</h2>' +
+        '<p>所有会话共用。模型根据消息和候选规则选择核准答复、固定澄清或收件确认，也可建议转人工或创建工作项。创建工作项需要你确认。</p>' +
+        '<form class="feedback-form settings-model-form" data-feedback-form="decision-settings">' +
+        '<label class="settings-model-toggle"><input type="checkbox" name="decision_enabled"' + (settings.enabled ? ' checked' : '') + '> 启用决策模型</label>' +
+        '<label class="field"><span>模型</span><select name="decision_model" aria-describedby="settings-model-data"><option value="">跟随 Agent 默认</option>' +
         currentOption +
         groups.map(group => '<optgroup label="' + esc(group.label) + '">' +
           group.options.map(option => '<option value="' + esc(option.value) + '"' +
             (option.value === current ? ' selected' : '') + '>' + esc(option.label) + '</option>').join('') +
           '</optgroup>').join('') + '</select></label>' +
+        '<p id="settings-model-data" class="meta">启用后，当前消息、产品版本和适用的候选规则会交给所选服务。</p>' +
         (decisionState.error ? '<p class="meta feedback-error">' + esc(decisionState.error) + '</p>' : '') +
-        '<button class="btn primary" type="submit">保存模型设置</button></form>' +
-        '<p class="meta">' + (settings.updated_at ? '上次保存 · ' + esc(new Date(settings.updated_at).toLocaleString('zh-CN', {hour12: false})) : '尚未保存工作台模型设置') + '</p></section>';
+        '<div class="settings-model-footer"><button class="btn primary" type="submit">保存模型设置</button>' +
+        '<p class="meta">' + (settings.updated_at ? '上次保存 · ' + esc(new Date(settings.updated_at).toLocaleString('zh-CN', {hour12: false})) : '尚未保存工作台模型设置') + '</p></div></form></section>';
     }
 
     function renderDecisionResult() {

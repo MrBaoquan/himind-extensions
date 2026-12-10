@@ -9,7 +9,7 @@
   ],
   "description": "整理钉钉反馈与个人待办，在 HiMind 对话中推进工作，并按项目回顾成果和工作日志。",
   "release_notes": "设置独立呈现模型、会话规则和接收状态。钉钉收件建议由本人确认后创建工作项。",
-  "version": "0.33.12",
+  "version": "0.33.13",
   "capability_namespace": "work-log",
   "distribution_targets": [
     "workbench",

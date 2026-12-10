@@ -4154,8 +4154,7 @@
     document.body.classList.toggle('plan-active', state.view === 'plan');
     document.body.classList.toggle('settings-active', settingsActive);
     el('settings-view').hidden = !settingsActive;
-    el('workbench-settings').setAttribute('aria-pressed', String(settingsActive));
-    el('record').hidden = settingsActive;
+    el('workbench-topbar').hidden = settingsActive;
     el('record').classList.toggle('primary', state.view !== 'plan');
     document.body.classList.toggle('today-active', state.view === 'workbench');
     el('workbench-view').hidden = state.view !== 'workbench';
@@ -4178,9 +4177,6 @@
       node.setAttribute('aria-selected', on ? 'true' : 'false');
       // ARIA Tabs：tablist 只保留一个 Tab 停靠点，其余页签靠方向键进入。
       node.tabIndex = on ? 0 : -1;
-      if (settingsActive && node.dataset.view === (logs.includes(viewBeforeSettings) ? 'calendar' : viewBeforeSettings)) {
-        node.tabIndex = 0;
-      }
     });
     const search = el('search');
     if (settingsActive) {
@@ -4253,6 +4249,7 @@
     });
     el('record').addEventListener('click', () => openManualForm(null));
     el('refresh').addEventListener('click', () => refresh());
+    el('settings-refresh').addEventListener('click', () => refresh());
     el('m-close').addEventListener('click', closeManualForm);
     el('m-cancel').addEventListener('click', closeManualForm);
     el('manual-backdrop').addEventListener('mousedown', (event) => {

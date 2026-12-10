@@ -6,10 +6,10 @@
     <title>个人工作台</title>
     <!-- 资源带版本后缀：插件 UI 由 Agent 直接按路径提供，不带缓存头；版本号变化会让 WebView
          重新拉取 app.js/app.css，避免界面改版后仍显示旧脚本。改动前端资源时请同步提升。 -->
-    <link rel="stylesheet" href="app.css?v=0.33.12" />
+    <link rel="stylesheet" href="app.css?v=0.33.13" />
   </head>
   <body>
-    <header class="topbar">
+    <header class="topbar" id="workbench-topbar">
       <div class="brand">
         <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H17a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5.5A1.5 1.5 0 0 1 4 19.5z" /><path d="M8 8h7M8 12h7M8 16h4" /></svg></span>
         <div class="brand-text">
@@ -27,16 +27,26 @@
           <input id="search" type="search" placeholder="搜索日志…" aria-label="搜索工作日志" autocomplete="off" />
         </label>
         <button id="record" class="btn primary" type="button">写工作日志</button>
-        <button id="refresh" class="btn" type="button">刷新</button>
-        <button id="workbench-settings" class="btn" type="button" aria-controls="settings-view" aria-pressed="false">设置</button>
+        <button id="refresh" class="toolbar-action" type="button" aria-label="刷新" title="刷新">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4v5h-5M4 20v-5h5M5.2 9a7 7 0 0 1 11.5-3.1L20 9M4 15l3.3 3.1A7 7 0 0 0 18.8 15"/></svg>
+        </button>
+        <button id="workbench-settings" class="toolbar-action" type="button" aria-controls="settings-view">设置</button>
       </div>
     </header>
 
     <p class="notice" id="notice" hidden role="status" aria-live="polite"></p>
     <section id="settings-view" aria-labelledby="settings-title" hidden>
-      <header class="todo-command">
-        <h1 id="settings-title" tabindex="-1">个人工作台设置</h1>
-        <button id="settings-back" class="btn" type="button">返回工作台</button>
+      <header class="settings-topbar">
+        <div>
+          <button id="settings-back" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>
+            返回工作台
+          </button>
+          <h1 id="settings-title" tabindex="-1">设置</h1>
+        </div>
+        <button id="settings-refresh" class="toolbar-action" type="button" aria-label="刷新设置" title="刷新设置">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4v5h-5M4 20v-5h5M5.2 9a7 7 0 0 1 11.5-3.1L20 9M4 15l3.3 3.1A7 7 0 0 0 18.8 15"/></svg>
+        </button>
       </header>
       <div id="settings-workspace" class="todo-workspace"></div>
     </section>
@@ -464,10 +474,10 @@
     </div>
 
     <script src="dingtalk-picker.js?v=0.31.1"></script>
-    <script src="response-rules.js?v=0.33.12"></script>
-    <script src="live-inbox.js?v=0.33.12"></script>
-    <script src="project-picker.js?v=0.33.12"></script>
-    <script src="feedback.js?v=0.33.12"></script>
-    <script src="app.js?v=0.33.12"></script>
+    <script src="response-rules.js?v=0.33.13"></script>
+    <script src="live-inbox.js?v=0.33.13"></script>
+    <script src="project-picker.js?v=0.33.13"></script>
+    <script src="feedback.js?v=0.33.13"></script>
+    <script src="app.js?v=0.33.13"></script>
   </body>
 </html>
