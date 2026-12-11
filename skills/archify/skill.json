@@ -1,0 +1,133 @@
+{
+  "id": "com.himind.skill.archify",
+  "icon": "assets/icon.png",
+  "name": "架构图与诊断",
+  "author": "马宝全",
+  "categories": [
+    "software-engineering",
+    "docs-knowledge"
+  ],
+  "version": "0.1.0",
+  "scope": "organization",
+  "distribution_targets": [
+    "workbench",
+    "github"
+  ],
+  "description": "把仓库、系统或流程做成可交互架构图、代码诊断和可交付 SVG；用户要画图、梳理模块关系或做架构体检时使用。",
+  "release_notes": "首个版本：接入 10 类图、SVG 导出、代码分析与产物索引。",
+  "min_agent_version": "0.3.47",
+  "supported_clients": [
+    "agent-skills"
+  ],
+  "capabilities": [
+    {
+      "id": "archify.runtime.status",
+      "required": true,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.catalog.list",
+      "required": true,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.spec.get",
+      "required": true,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.diagram.validate",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.diagram.render",
+      "required": true,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.diagram.export",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.analysis.prepare",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.artifact.list",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.artifact.check",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.list",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.open",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.reindex",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.remove",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.sources",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    },
+    {
+      "id": "archify.library.sources.update",
+      "required": false,
+      "min_version": "0.1.0",
+      "provider": "com.himind.archify"
+    }
+  ],
+  "plugin_dependencies": [
+    {
+      "plugin_id": "com.himind.archify",
+      "required": true,
+      "min_version": "0.1.0"
+    }
+  ],
+  "risk_summary": "只读取当前工作区并在 .archify/ 写入产物；不发起网络请求；渲染依赖本机 Node 与浏览器。",
+  "contents": [
+    "skill.json",
+    "SKILL.md",
+    "agents/openai.yaml",
+    "assets/icon.png",
+    "references/artifact-types.md",
+    "references/authoring.md",
+    "references/delivery.md",
+    "references/analysis.md"
+  ]
+}
+

@@ -296,6 +296,16 @@
       "type": "skill",
       "id": "com.himind.skill.workspace-context",
       "path": "skills/workspace-context"
+    },
+    {
+      "type": "plugin",
+      "id": "com.himind.archify",
+      "path": "plugins/archify"
+    },
+    {
+      "type": "skill",
+      "id": "com.himind.skill.archify",
+      "path": "skills/archify"
     }
   ],
   "feature_packs": [
