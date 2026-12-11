@@ -14,7 +14,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/MrBaoquan/himind-extensions/tooling/helpproject"
 	"github.com/MrBaoquan/himind-extensions/tooling/metaguide"
+	validator "github.com/MrBaoquan/himind-extensions/tools/cmd/himind-plugin-validate"
 )
 
 type CapabilityDependency struct {
@@ -32,16 +34,17 @@ type PluginDependency struct {
 }
 
 type Manifest struct {
-	ID               string   `json:"id"`
-	Name             string   `json:"name"`
-	Author           string   `json:"author"`
-	Categories       []string `json:"categories"`
-	Version          string   `json:"version"`
-	Scope            string   `json:"scope"`
-	Description      string   `json:"description"`
-	ReleaseNotes     string   `json:"release_notes"`
-	MinAgentVersion  string   `json:"min_agent_version"`
-	SupportedClients []string `json:"supported_clients"`
+	Contributes      *helpproject.Contributions `json:"contributes,omitempty"`
+	ID               string                     `json:"id"`
+	Name             string                     `json:"name"`
+	Author           string                     `json:"author"`
+	Categories       []string                   `json:"categories"`
+	Version          string                     `json:"version"`
+	Scope            string                     `json:"scope"`
+	Description      string                     `json:"description"`
+	ReleaseNotes     string                     `json:"release_notes"`
+	MinAgentVersion  string                     `json:"min_agent_version"`
+	SupportedClients []string                   `json:"supported_clients"`
 	// 分发目标是硬约束（规范 §六），仓库检查要求每个扩展显式声明。
 	// 脚手架以前不写它，产出物直接过不了仓库检查。
 	DistributionTargets []string               `json:"distribution_targets"`
@@ -109,6 +112,18 @@ func Create(config CreateConfig) (string, error) {
 	}
 	if err := os.MkdirAll(root, 0755); err != nil {
 		return "", err
+	}
+	contributes, helpFiles := helpproject.Template("skill", config.Name, config.Description)
+	manifest.Contributes = &contributes
+	manifest.Contents = append(manifest.Contents, "help/index.json", "help/overview.md")
+	for relative, content := range helpFiles {
+		path := filepath.Join(root, filepath.FromSlash(relative))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(path, content, 0644); err != nil {
+			return "", err
+		}
 	}
 	manifestData, _ := json.MarshalIndent(manifest, "", "  ")
 	readme := fmt.Sprintf("---\nname: %s\ndescription: %s\n---\n\n# %s\n\n请在此编写可独立使用的操作流程。项目说明仅在目标仓库实际存在时读取。\n", config.Slug, config.Description, config.Name)
@@ -232,6 +247,9 @@ func readDirectory(root string) (Manifest, map[string][]byte, error) {
 	// 目录形态也要查引用一致性：Validate(dir) 走的就是这条路径，
 	// 只在归档分支加检查会让「工程目录通过、打包后才报错」。
 	if err := validateCapabilityReferences(manifest, files); err != nil {
+		return Manifest{}, nil, err
+	}
+	if err := validator.ValidateDirectoryHelp(manifestData, "skill", root); err != nil {
 		return Manifest{}, nil, err
 	}
 	return manifest, files, nil
@@ -366,6 +384,15 @@ var frontmatterDescriptionPattern = regexp.MustCompile(`(?m)^description:[ \t]*(
 
 // validateSkillDocument 约束 SKILL.md frontmatter 中的 description，它同时承载用途与触发场景。
 func validateSkillDocument(files map[string][]byte) error {
+	if err := validator.ValidatePackageHelp(files["skill.json"], "skill", func(path string) ([]byte, error) {
+		data, ok := files[path]
+		if !ok {
+			return nil, fmt.Errorf("Help file missing from Skill contents: %s", path)
+		}
+		return data, nil
+	}); err != nil {
+		return err
+	}
 	data, ok := files["SKILL.md"]
 	if !ok {
 		return nil

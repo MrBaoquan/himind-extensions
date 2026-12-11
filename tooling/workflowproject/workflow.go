@@ -15,7 +15,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MrBaoquan/himind-extensions/tooling/helpproject"
 	"github.com/MrBaoquan/himind-extensions/tooling/metaguide"
+	validator "github.com/MrBaoquan/himind-extensions/tools/cmd/himind-plugin-validate"
 )
 
 const (
@@ -179,19 +181,20 @@ type UI struct {
 }
 
 type Manifest struct {
-	SchemaVersion          string              `json:"schema_version"`
-	ID                     string              `json:"id"`
-	Version                string              `json:"version"`
-	Name                   string              `json:"name"`
-	Description            string              `json:"description,omitempty"`
-	Icon                   string              `json:"icon,omitempty"`
-	ReleaseNotes           string              `json:"release_notes,omitempty"`
-	MinAgentVersion        string              `json:"min_agent_version"`
-	LocalRequirements      map[string]any      `json:"local_requirements,omitempty"`
-	OptionalProviders      []string            `json:"optional_providers,omitempty"`
-	Capabilities           []string            `json:"capabilities,omitempty"`
-	Roles                  map[string]Role     `json:"roles,omitempty"`
-	CapabilityAlternatives map[string][]string `json:"capability_alternatives,omitempty"`
+	Contributes            *helpproject.Contributions `json:"contributes,omitempty"`
+	SchemaVersion          string                     `json:"schema_version"`
+	ID                     string                     `json:"id"`
+	Version                string                     `json:"version"`
+	Name                   string                     `json:"name"`
+	Description            string                     `json:"description,omitempty"`
+	Icon                   string                     `json:"icon,omitempty"`
+	ReleaseNotes           string                     `json:"release_notes,omitempty"`
+	MinAgentVersion        string                     `json:"min_agent_version"`
+	LocalRequirements      map[string]any             `json:"local_requirements,omitempty"`
+	OptionalProviders      []string                   `json:"optional_providers,omitempty"`
+	Capabilities           []string                   `json:"capabilities,omitempty"`
+	Roles                  map[string]Role            `json:"roles,omitempty"`
+	CapabilityAlternatives map[string][]string        `json:"capability_alternatives,omitempty"`
 	// 分发目标是硬约束（规范 §六），仓库检查要求每个扩展显式声明。
 	DistributionTargets []string     `json:"distribution_targets"`
 	Dependencies        Dependencies `json:"dependencies"`
@@ -298,6 +301,8 @@ func Create(config Config) (Result, error) {
 		return Result{}, err
 	}
 	view := buildView(config.Name, config.Template)
+	contributes, helpFiles := helpproject.Template("workflow", config.Name, config.Description)
+	manifest.Contributes = &contributes
 	manifestData, _ := json.MarshalIndent(manifest, "", "  ")
 	viewData, _ := json.MarshalIndent(view, "", "  ")
 	files := map[string][]byte{
@@ -309,6 +314,9 @@ func Create(config Config) (Result, error) {
 	}
 	if hasSchemaTemplate(config.Template) {
 		files["schemas/result.schema.json"] = []byte("{\n  \"type\": \"object\"\n}\n")
+	}
+	for relative, content := range helpFiles {
+		files[relative] = content
 	}
 	for relative, content := range files {
 		path := filepath.Join(root, filepath.FromSlash(relative))
@@ -359,6 +367,15 @@ func Validate(root string) error {
 }
 
 func validateWorkflowFiles(manifest Manifest, files map[string][]byte) error {
+	if err := validator.ValidatePackageHelp(files[ManifestFile], "workflow", func(path string) ([]byte, error) {
+		data, ok := files[path]
+		if !ok {
+			return nil, fmt.Errorf("Help file missing from Workflow payload: %s", path)
+		}
+		return data, nil
+	}); err != nil {
+		return err
+	}
 	exists := func(relative string) bool {
 		_, ok := files[filepath.ToSlash(relative)]
 		return ok

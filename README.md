@@ -4,6 +4,8 @@
 
 本仓只维护一个 [扩展创作 Skill](skills/extension-authoring/SKILL.md)，包内按需读取插件、技能、工作流指南及共用规范。三类创作共用候选和提审流程，仍按类型校验和测试。执行工具 `com.himind.extension-development-tools` 随 Agent 内置发布，不作为外置依赖安装。
 
+创作者从 AI 对话开始，按[扩展 AI 开发规范](docs/extension-authoring-guide.md)选择源码仓、类型和验证路径。Help v2 的三类源码支持与客户端现场验收分开标注，不凭相同版本号推断已部署。
+
 仓库校验的字段长度以 `tooling/metaguide` 为准；命名、分类、依赖和分发规则见包内[共用规范](skills/extension-authoring/references/conventions.md)。`extension.environment.preflight` 检查所选类型的工具链就绪状态。原四个创作 Skill 已退役，`extensions.json` 的 `retired_skill_ids` 防止其历史 Release 被重建进公开目录。
 
 ## 内置插件与外部扩展
@@ -12,7 +14,7 @@
 
 - **内置插件**：源码在 HiMind-Agent，随 Agent 发布，注册表可见但不可卸载；外部同 ID 副本不会被加载，安装入口会拒绝。当前的扩展开发工具 `com.himind.extension-development-tools` 和软件分发工具 `com.himind.software-distribution` 都属于这一类。
 - **外部扩展**：源码在本仓或项目扩展仓，按本仓的构建、签名和发布流程独立演进。只有真正需要独立发布节奏、独立维护者或项目私有交付的能力才放在这里。
-- **创作用 Skill**：插件开发助手、技能开发助手、工作流开发助手和扩展开发规范仍由本仓发布；它们调用 Agent 内置的 `extension.*` 能力，不再依赖外部工具插件。
+- **创作用 Skill**：统一的扩展创作技能由本仓发布，按类型读取包内指南并调用 Agent 内置 `extension.*` 能力；历史拆分的四个创作技能已退役。
 
 注册表条目按语义分为三类：`plugin`（本地能力包）、`connector`（凭据、本机进程等特权集成）和 `provider`（控制面契约适配）。插件列表只展示 `plugin` 与 `connector`，避免把纯控制面 provider 当成可安装插件。
 
@@ -170,7 +172,7 @@ Release 创建后如果只需要修复目录，应在同一源提交上重跑同
 
 ### Agent 内置发布器
 
-扩展开发者不走本仓库时，可以在 Agent 的扩展开发工作区直接发布。命名、资产和签名口径与这里完全一致：Tag 为 `<kind>/<id>@<version>`，制品为 `<id>-<version>.<hmpkg|hmskill|hmwf>`，发布清单为 `<id>@<version>.json`（Workflow 再加 `<id>-<version>.extension-lock.json`），签名内嵌在发布清单的 `signature` 字段，不产独立的 `.signature.json`；同一份契约 `contracts/agent-core/v1/extension-release-manifest.schema.json`，同一套签名环境变量。区别只在落点：Agent 内置发布器按扩展自己的 `distribution_targets` 投递，要写公开目录时更新目标仓库的 `.himind/catalog.json`；本仓库脚本只写本仓库的 `.himind/catalog.json`。
+扩展开发者不走本仓库时，可以在 Agent 的扩展开发工作区直接发布。命名、资产和签名口径与这里一致：Tag 为 `<kind>/<id>@<version>`，制品为 `<id>-<version>.<hmpkg|hmskill|hmwf>`，发布清单为 `<id>@<version>.json`（Workflow 再加 `<id>-<version>.extension-lock.json`），签名内嵌在发布清单的 `signature` 字段，不产独立的 `.signature.json`；共享 `contracts/agent-core/v1/extension-release-manifest.schema.json` 与签名环境变量。GitHub Release 目标必须签名。Agent 先核验 Release 资产，再幂等更新并读回所选源码仓的 `.himind/catalog.json`；Release 已创建但 Catalog 未完成时台账显示 `catalog_pending`，同一冻结签名清单可重试补目录。本仓脚本只写本仓 Catalog，且默认提交并推送目录更新。Workbench-only 目标走组织审核，不要求 GitHub 签名。
 
 ### 安装侧
 

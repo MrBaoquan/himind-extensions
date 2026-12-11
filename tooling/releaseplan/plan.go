@@ -8,11 +8,13 @@ package releaseplan
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/MrBaoquan/himind-extensions/tooling/catalog"
 	"github.com/MrBaoquan/himind-extensions/tooling/distribution"
+	validator "github.com/MrBaoquan/himind-extensions/tools/cmd/himind-plugin-validate"
 )
 
 // Plan 是一次发布的全部命名与内容事实。
@@ -52,6 +54,17 @@ func Build(kind, source, repository, channel, catalogPath string, dependencyCata
 		return Plan{}, err
 	}
 	if err := catalog.ValidateManifest(kind, manifest); err != nil {
+		return Plan{}, err
+	}
+	manifestFile, err := catalog.ManifestFile(kind)
+	if err != nil {
+		return Plan{}, err
+	}
+	data, err := os.ReadFile(filepath.Join(source, manifestFile))
+	if err != nil {
+		return Plan{}, err
+	}
+	if err := validator.ValidateDirectoryHelp(data, kind, source); err != nil {
 		return Plan{}, err
 	}
 	tag, err := distribution.ReleaseTag(kind, manifest.ID, manifest.Version)

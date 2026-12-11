@@ -1,4 +1,4 @@
 interface:
   display_name: "扩展创作"
-  short_description: "创建、修订和评审 HiMind 扩展"
-  default_prompt: "使用 $extension-authoring 将需求设计为合适的 HiMind 扩展，并验证候选结果。"
+  short_description: "检查源码仓并使用 Agent 验证和分发 HiMind 扩展"
+  default_prompt: "检查当前用户选择的 Git 源码仓、AGENTS.md、扩展清单和 Agent 能力，依据扩展创作规范提出仓库/类型建议，完成同一 Candidate SHA 的校验、测试和经授权的分发核验。"

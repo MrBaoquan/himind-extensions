@@ -6,15 +6,15 @@
   "categories": [
     "software-engineering"
   ],
-  "version": "1.0.0",
+  "version": "1.3.1",
   "distribution_targets": [
     "workbench",
     "github"
   ],
   "scope": "organization",
-  "description": "按需求选型，创建、修订或评审 HiMind 插件、技能与工作流，验证并交付候选。",
-  "release_notes": "统一扩展创作入口和共用规则，按类型加载指南并验证候选。",
-  "min_agent_version": "0.3.92",
+  "description": "按当前源码仓规则选型、创建、修订或评审 HiMind 扩展；使用 Agent 验证候选，并在明确授权后预览和发布。",
+  "release_notes": "接入三类 Help v2 源码合同和用户场景，补充工程发现与分发目标读回；保留真实客户端、安装和权限边界。",
+  "min_agent_version": "0.3.95",
   "supported_clients": [
     "agent-skills"
   ],
@@ -34,13 +34,13 @@
     {
       "id": "extension.environment.preflight",
       "required": true,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
       "id": "extension.plugin.build",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
@@ -58,13 +58,13 @@
     {
       "id": "extension.plugin.package",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
       "id": "extension.plugin.scaffold",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
@@ -82,7 +82,7 @@
     {
       "id": "extension.plugin.validate",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
@@ -106,13 +106,13 @@
     {
       "id": "extension.skill.package",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
       "id": "extension.skill.scaffold",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
@@ -130,7 +130,7 @@
     {
       "id": "extension.skill.validate",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
@@ -142,7 +142,7 @@
     {
       "id": "extension.workflow.build",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
@@ -160,13 +160,13 @@
     {
       "id": "extension.workflow.package",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
       "id": "extension.workflow.scaffold",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
     },
     {
@@ -184,19 +184,141 @@
     {
       "id": "extension.workflow.validate",
       "required": false,
-      "min_version": "1.4.3",
+      "min_version": "1.6.0",
       "provider": "com.himind.extension-development-tools"
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.workspace.current",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.workspace.bind",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.workspace.build",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.plugin.candidate.activate",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.workflow.candidate.activate",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.activation.list",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.activation.rollback",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.distribution.target.get",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.distribution.preview",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.distribution.publish",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "extension.distribution.state.get",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "vcs.github.account.get",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "system.capability.search",
+      "required": true
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "system.capability.describe",
+      "required": true
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "system.capability.activate",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "system.capability.invoke",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "system.help.search",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "system.help.get",
+      "required": false
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
+      "id": "system.help.render",
+      "required": false
     }
   ],
   "plugin_dependencies": [],
-  "risk_summary": "在指定工作区构建和测试；提审需要用户明确授权，发布不属于创作流程。",
+  "risk_summary": "只在用户选择的工作区修改源码；本机激活与远端发布分开授权，任何发布先预览。",
+  "contributes": {"help":{"schema_version":2,"entry":"help/index.json"}},
   "contents": [
     "skill.json",
     "SKILL.md",
     "agents/openai.yaml",
     "assets/icon.png",
+    "help/index.json",
+    "help/authoring.md",
+    "references/architecture.md",
     "references/conventions.md",
+    "references/help-contribution.md",
     "references/plugin.md",
+    "references/plugin-help.md",
+    "references/release.md",
+    "references/repository-strategy.md",
     "references/skill.md",
     "references/workflow.md"
   ]

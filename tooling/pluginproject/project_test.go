@@ -183,3 +183,84 @@ func TestScaffoldRejectsBannedDisplayName(t *testing.T) {
 		t.Fatal("显示名含禁用词时脚手架应拒绝产出")
 	}
 }
+
+func TestPluginHelpV2AuthoredOverrideAndDefaultReadOnlyTopic(t *testing.T) {
+	config := Config{Name: "help-demo", DisplayName: "指南工具", Description: "检查状态。", Author: "测试用户", Categories: []string{"software-engineering"}, ReleaseNotes: "增加指南。", OutputDir: t.TempDir()}
+	config.Help = &HelpContribution{SchemaVersion: 2, Entry: "help/index.json"}
+	config.HelpFiles = map[string][]byte{
+		"help/index.json": []byte(`{"schema_version":2,"entries":[{"id":"overview","subject_kind":"plugin","kind":"topic","title":"使用指南","question":"怎样使用？","scenario":"初次使用工具时。","summary":"了解工具","content_path":"help/guide.md","action":"read","capability_refs":[]}]}`),
+		"help/guide.md":   []byte("# 工具指南"),
+	}
+	created, err := Create(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(created.Root, "plugin.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest Manifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Contributes.Help == nil || manifest.Contributes.Help.SchemaVersion != 2 || manifest.Contributes.Help.Entry != "help/index.json" {
+		t.Fatalf("lost Help v2 source: %+v", manifest.Contributes.Help)
+	}
+	if err := validator.ValidateDirectory(created.Root); err != nil {
+		t.Fatal(err)
+	}
+
+	config.OutputDir = t.TempDir()
+	config.Help = nil
+	config.HelpFiles = nil
+	created, err = Create(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(filepath.Join(created.Root, "plugin.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := raw["contributes"].(map[string]any)["help"]; !ok {
+		t.Fatal("default scaffold lacks Help source")
+	}
+	indexData, err := os.ReadFile(filepath.Join(created.Root, "help", "index.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var index struct {
+		Entries []struct {
+			Kind         string   `json:"kind"`
+			Action       string   `json:"action"`
+			Capabilities []string `json:"capability_refs"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(indexData, &index); err != nil {
+		t.Fatal(err)
+	}
+	if len(index.Entries) != 1 || index.Entries[0].Kind != "topic" || index.Entries[0].Action != "read" || len(index.Entries[0].Capabilities) != 0 {
+		t.Fatal("generator invented executable help")
+	}
+	if err := validator.ValidateDirectory(created.Root); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPluginHelpScaffoldRejectsMissingUnsafeAndReservedFiles(t *testing.T) {
+	for _, test := range []struct{ name, entry, file string }{
+		{"missing", "help/index.json", "help/guide.md"},
+		{"traversal", "../index.json", "../index.json"},
+		{"reserved", "plugin.json", "plugin.json"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Create(Config{Name: "help-demo", DisplayName: "指南工具", Description: "检查状态。", Author: "测试用户", Categories: []string{"software-engineering"}, ReleaseNotes: "增加指南。", OutputDir: t.TempDir(), Help: &HelpContribution{SchemaVersion: 2, Entry: test.entry}, HelpFiles: map[string][]byte{test.file: []byte(`{}`)}})
+			if err == nil {
+				t.Fatal("accepted invalid Help package files")
+			}
+		})
+	}
+}

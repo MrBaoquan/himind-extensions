@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/MrBaoquan/himind-extensions/tooling/helpproject"
 	"github.com/MrBaoquan/himind-extensions/tooling/metaguide"
 	validator "github.com/MrBaoquan/himind-extensions/tools/cmd/himind-plugin-validate"
 )
@@ -21,6 +22,9 @@ type Config struct {
 	ReleaseNotes string
 	Template     string
 	OutputDir    string
+	// Optional authored override of the default read-only Help v2 topic.
+	Help      *HelpContribution
+	HelpFiles map[string][]byte
 }
 
 type Result struct {
@@ -65,8 +69,14 @@ type Capability struct {
 }
 
 type Contributions struct {
-	Commands []Command `json:"commands"`
-	Views    []View    `json:"views"`
+	Help     *HelpContribution `json:"help,omitempty"`
+	Commands []Command         `json:"commands"`
+	Views    []View            `json:"views"`
+}
+
+type HelpContribution struct {
+	SchemaVersion int    `json:"schema_version"`
+	Entry         string `json:"entry"`
 }
 
 type View struct {
@@ -147,12 +157,8 @@ func Create(config Config) (Result, error) {
 			return Result{}, fmt.Errorf("generated capability ID %q is invalid: %w; use 1–4 lowercase words separated by '-'", capability.ID, err)
 		}
 	}
-	data, err := json.MarshalIndent(manifest, "", "  ")
-	if err != nil {
-		return Result{}, err
-	}
 	files := map[string][]byte{
-		"plugin.json":                       data,
+		"plugin.json":                       nil,
 		"main.go":                           []byte(templateSource(name, template)),
 		"main_test.go":                      []byte(templateTestSource(name, template)),
 		"go.mod":                            []byte(moduleSource(name)),
@@ -161,6 +167,40 @@ func Create(config Config) (Result, error) {
 	if template == "ui-tool" {
 		files["ui/index.html"] = []byte(uiTemplate(displayName))
 	}
+	if config.Help != nil {
+		if config.Help.SchemaVersion != 1 && config.Help.SchemaVersion != 2 {
+			return Result{}, fmt.Errorf("unsupported help schema_version %d", config.Help.SchemaVersion)
+		}
+		if !safeHelpPackagePath(config.Help.Entry) {
+			return Result{}, fmt.Errorf("help entry must be a safe package-relative path")
+		}
+		if _, ok := config.HelpFiles[config.Help.Entry]; !ok {
+			return Result{}, fmt.Errorf("help entry file was not supplied: %s", config.Help.Entry)
+		}
+		manifest.Contributes.Help = config.Help
+		for relative, content := range config.HelpFiles {
+			if !safeHelpPackagePath(relative) {
+				return Result{}, fmt.Errorf("help file path must be package-relative: %s", relative)
+			}
+			if _, reserved := files[filepath.ToSlash(relative)]; reserved {
+				return Result{}, fmt.Errorf("help file path conflicts with generated plugin file: %s", relative)
+			}
+			files[filepath.ToSlash(relative)] = append([]byte(nil), content...)
+		}
+	} else if len(config.HelpFiles) > 0 {
+		return Result{}, fmt.Errorf("HelpFiles require a Help contribution")
+	} else {
+		contributes, helpFiles := helpproject.Template("plugin", displayName, config.Description)
+		manifest.Contributes.Help = &HelpContribution{SchemaVersion: contributes.Help.SchemaVersion, Entry: contributes.Help.Entry}
+		for relative, content := range helpFiles {
+			files[relative] = content
+		}
+	}
+	data, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return Result{}, err
+	}
+	files["plugin.json"] = data
 	for relative, content := range files {
 		path := filepath.Join(root, filepath.FromSlash(relative))
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -179,6 +219,18 @@ func Create(config Config) (Result, error) {
 		return Result{}, fmt.Errorf("scaffolded project failed validation: %w", err)
 	}
 	return Result{Root: root, PluginID: manifest.ID, Capability: manifest.Capabilities[0].ID}, nil
+}
+
+func safeHelpPackagePath(value string) bool {
+	if value == "" || strings.ContainsAny(value, "\\:\x00") || filepath.IsAbs(value) {
+		return false
+	}
+	for _, segment := range strings.Split(value, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 func buildManifest(name, displayName, description, author string, categories []string, releaseNotes, template string) Manifest {
