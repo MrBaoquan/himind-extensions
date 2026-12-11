@@ -53,6 +53,12 @@ func Invoke(ctx context.Context, name string, input any, output any) error {
 		return errors.New("Agent capability response exceeds budget")
 	}
 	if response.StatusCode != http.StatusOK {
+		var failure struct {
+			RequestID string `json:"request_id"`
+		}
+		if json.Unmarshal(raw, &failure) == nil && safeRequestID(failure.RequestID) {
+			return fmt.Errorf("Agent capability %s failed (HTTP %d, request_id=%s)", name, response.StatusCode, failure.RequestID)
+		}
 		// Never include raw response content, endpoints or broker tokens in diagnostics.
 		return fmt.Errorf("Agent capability %s failed (HTTP %d)", name, response.StatusCode)
 	}
@@ -66,4 +72,16 @@ func Invoke(ctx context.Context, name string, input any, output any) error {
 		return errors.New("Agent capability response missing result")
 	}
 	return json.Unmarshal(envelope.Result, output)
+}
+
+func safeRequestID(value string) bool {
+	if value == "" || len(value) > 128 {
+		return false
+	}
+	for _, char := range value {
+		if !((char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || (char >= '0' && char <= '9') || char == '_' || char == '-') {
+			return false
+		}
+	}
+	return true
 }
