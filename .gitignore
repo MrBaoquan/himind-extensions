@@ -15,8 +15,11 @@ checksums.sha256
 # Agent 在工作区生成的媒体、下载任务和临时状态，不属于扩展源码。
 /.himind-data/
 /.himind-downloads/
-/.himind-media/
-/.himind-temp/
+.himind-media/
+.himind-artifacts/
+.himind-temp/
+.extension-state/
+/output/
 /.himind/media-toolkit/
 /.himind/video-cover/
 /.himind/ui-diagnostics/

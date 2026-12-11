@@ -28,6 +28,12 @@ func TestPayloadFilesIsExclusionBased(t *testing.T) {
 		"dist/bundle.js",
 		"target/debug/out",
 		"test-output/report.json",
+		".himind-media/projects/demo/project.json",
+		".himind-artifacts/render.mp4",
+		"ui/.extension-state/session.json",
+		"output/draft.mp4",
+		"testdata/fixture.mp4",
+		".env.local",
 		".cache/webpack/0.pack",
 		".github/workflows/validate.yml",
 		".git/config",
@@ -63,5 +69,10 @@ func TestPayloadFilesIsExclusionBased(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("payload mismatch:\n got: %v\nwant: %v", got, want)
+	}
+	for _, path := range []string{".himind-media/projects/demo/project.json", "output/draft.mp4", "testdata/fixture.mp4", ".env.local"} {
+		if PayloadPath(path) {
+			t.Errorf("archive path included local data: %s", path)
+		}
 	}
 }
