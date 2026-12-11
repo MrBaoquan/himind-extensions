@@ -18,6 +18,7 @@
   ],
   "entry": "wechat-miniprogram-tools.exe",
   "runtime": "process-jsonrpc-stdio",
+  "storage": "managed-v1",
   "platforms": [
     "windows-x64"
   ],

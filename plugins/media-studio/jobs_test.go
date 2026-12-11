@@ -66,7 +66,9 @@ func (f *fakeInvoker) callCount() int {
 
 func newTestService(t *testing.T) *service {
 	t.Helper()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	root := t.TempDir()
+	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	t.Setenv(brokerURLEnv, "")
 	t.Setenv(brokerTokenEnv, "")
 	instance := &service{jobs: newJobManager()}
@@ -254,6 +256,7 @@ func TestBatchCancelStopsPendingCells(t *testing.T) {
 func TestJobManagerMarksStaleRunningJobsAsInterrupted(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	directory := filepath.Join(root, "jobs")
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		t.Fatalf("创建目录失败: %v", err)

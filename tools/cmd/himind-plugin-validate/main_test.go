@@ -20,7 +20,7 @@ func TestParseManifestAcceptsCurrentPluginShape(t *testing.T) {
 		"release_notes":"Initial release.",
 		"version":"1.0.0",
 		"entry":"example.exe",
-		"runtime":"process-jsonrpc-stdio",
+		"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 		"min_agent_version":"0.2.0",
 		"governance":"optional",
 		"capabilities":[{"id":"tool.run","input_schema":{"type":"object"},"risk_level":"read_only"}],
@@ -36,13 +36,25 @@ func TestParseManifestAcceptsCurrentPluginShape(t *testing.T) {
 }
 
 func TestConversationPreviewMustReferenceDeclaredCapabilities(t *testing.T) {
-	data := []byte(`{"id":"com.himind.example.tool","name":"Example Tool","author":"Test User","categories":["software-engineering"],"description":"Example plugin.","release_notes":"Initial release.","version":"1.0.0","entry":"example.exe","runtime":"process-jsonrpc-stdio","governance":"optional","capability_namespace":"example","capabilities":[{"id":"example.start","input_schema":{"type":"object"},"risk_level":"process"},{"id":"example.status","input_schema":{"type":"object"},"risk_level":"read_only"}],"contributes":{"views":[{"id":"example.preview","title":"Preview","entry":"ui/index.html","conversation_preview":{"title":"H5","schema":"himind.conversation-preview/v1","start_capability":"example.start","status_capability":"example.status","project_root_field":"project_root"}}]}}`)
+	data := []byte(`{"id":"com.himind.example.tool","name":"Example Tool","author":"Test User","categories":["software-engineering"],"description":"Example plugin.","release_notes":"Initial release.","version":"1.0.0","entry":"example.exe","runtime":"process-jsonrpc-stdio","storage":"managed-v1","governance":"optional","capability_namespace":"example","capabilities":[{"id":"example.start","input_schema":{"type":"object"},"risk_level":"process"},{"id":"example.status","input_schema":{"type":"object"},"risk_level":"read_only"}],"contributes":{"views":[{"id":"example.preview","title":"Preview","entry":"ui/index.html","conversation_preview":{"title":"H5","schema":"himind.conversation-preview/v1","start_capability":"example.start","status_capability":"example.status","project_root_field":"project_root"}}]}}`)
 	if _, err := ParseManifest(data); err != nil {
 		t.Fatal(err)
 	}
 	data = []byte(strings.ReplaceAll(string(data), `"status_capability":"example.status"`, `"status_capability":"example.missing"`))
 	if _, err := ParseManifest(data); err == nil {
 		t.Fatal("expected undeclared preview capability to be rejected")
+	}
+}
+
+func TestParseManifestRequiresManagedStorage(t *testing.T) {
+	base := `{"id":"com.himind.example.tool","name":"Example Tool","author":"Test User","categories":["software-engineering"],"description":"Example plugin.","release_notes":"Initial release.","version":"1.0.0","entry":"example.exe","runtime":"process-jsonrpc-stdio","storage":"managed-v1","governance":"optional","capabilities":[],"permissions":[]}`
+	withoutStorage := strings.Replace(base, `,"storage":"managed-v1"`, "", 1)
+	if _, err := ParseManifest([]byte(withoutStorage)); err == nil || !strings.Contains(err.Error(), "storage is required") {
+		t.Fatalf("missing storage declaration should be reported, got %v", err)
+	}
+	unsupported := strings.Replace(base, `"managed-v1"`, `"legacy"`, 1)
+	if _, err := ParseManifest([]byte(unsupported)); err == nil || !strings.Contains(err.Error(), "unsupported storage layout") {
+		t.Fatalf("unsupported storage layout should be rejected, got %v", err)
 	}
 }
 
@@ -72,7 +84,7 @@ func TestParseManifestAcceptsCanonicalRiskLevels(t *testing.T) {
 				"release_notes":"Initial release.",
 				"version":"1.0.0",
 				"entry":"example.exe",
-				"runtime":"process-jsonrpc-stdio",
+				"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 				"governance":"optional",
 				"capabilities":[{"id":"tool.run","input_schema":{"type":"object"},"risk_level":"__RISK_LEVEL__"}],
 				"permissions":[]
@@ -96,7 +108,7 @@ func TestParseManifestRejectsUnknownRiskLevels(t *testing.T) {
 				"release_notes":"Initial release.",
 				"version":"1.0.0",
 				"entry":"example.exe",
-				"runtime":"process-jsonrpc-stdio",
+				"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 				"governance":"optional",
 				"capabilities":[{"id":"tool.run","input_schema":{"type":"object"},"risk_level":"__RISK_LEVEL__"}],
 				"permissions":[]
@@ -114,7 +126,7 @@ func TestParseManifestRejectsUnsafeEntry(t *testing.T) {
 		"name":"Example Tool",
 		"version":"1.0.0",
 		"entry":"../example.exe",
-		"runtime":"process-jsonrpc-stdio",
+		"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 		"governance":"optional"
 	}`)
 	if _, err := ParseManifest(data); err == nil {
@@ -149,7 +161,7 @@ func TestValidateArchiveRejectsTraversal(t *testing.T) {
 
 func TestValidateArchiveAcceptsCompleteChecksumsAndRejectsTampering(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "valid.hmpkg")
-	manifest := []byte(`{"id":"com.himind.example.tool","name":"Example","author":"Test User","categories":["software-engineering"],"description":"Example plugin.","release_notes":"Initial release.","version":"1.0.0","entry":"bin/tool.exe","runtime":"process-jsonrpc-stdio","platforms":["windows-x64"],"governance":"optional"}`)
+	manifest := []byte(`{"id":"com.himind.example.tool","name":"Example","author":"Test User","categories":["software-engineering"],"description":"Example plugin.","release_notes":"Initial release.","version":"1.0.0","entry":"bin/tool.exe","runtime":"process-jsonrpc-stdio","storage":"managed-v1","platforms":["windows-x64"],"governance":"optional"}`)
 	entry := []byte("binary")
 	writeChecksumArchive(t, path, manifest, entry, entry)
 	if err := ValidateArchive(path); err != nil {
@@ -205,7 +217,7 @@ func TestParseManifestRejectsBannedDisplayName(t *testing.T) {
 			"release_notes":"Initial release.",
 			"version":"1.0.0",
 			"entry":"example.exe",
-			"runtime":"process-jsonrpc-stdio",
+			"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 			"governance":"optional",
 			"capabilities":[{"id":"tool.run","input_schema":{"type":"object"},"risk_level":"read_only"}]
 		}`, "__NAME__", name))
@@ -227,7 +239,7 @@ func TestParseManifestRequiresNamespaceForNestedPrefix(t *testing.T) {
 			"release_notes":"Initial release.",
 			"version":"1.0.0",
 			"entry":"example.exe",
-			"runtime":"process-jsonrpc-stdio",
+			"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 			"governance":"optional",
 			__NS__
 			"capabilities":[{"id":"media.toolkit.probe","input_schema":{"type":"object"},"risk_level":"read_only"}]
@@ -255,7 +267,7 @@ func TestParseManifestAcceptsSlugNamespaceWithoutDeclaration(t *testing.T) {
 		"release_notes":"Initial release.",
 		"version":"1.0.0",
 		"entry":"example.exe",
-		"runtime":"process-jsonrpc-stdio",
+		"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 		"governance":"optional",
 		"capabilities":[{"id":"iostudio.devices","input_schema":{"type":"object"},"risk_level":"read_only"}]
 	}`)

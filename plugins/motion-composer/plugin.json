@@ -12,6 +12,7 @@
   "version": "1.2.0",
   "entry": "bin/motion-composer.exe",
   "runtime": "process-jsonrpc-stdio",
+  "storage": "managed-v1",
   "platforms": [
     "windows-x64"
   ],

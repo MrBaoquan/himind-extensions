@@ -8,7 +8,7 @@ import (
 )
 
 func TestSearchConversationUsesBoundedVersionedContext(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	target := map[string]string{"kind": "asset-search", "id": "城市夜景"}
 	resolve := func() (map[string]any, *jsonrpc.Error) {
 		t.Helper()

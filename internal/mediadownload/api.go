@@ -6,15 +6,13 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"sync"
 )
 
 // Config is immutable after process startup. It never accepts credentials.
 type Config struct {
-	PluginID       string
-	DataRoot       string
-	StrictDataRoot bool
+	PluginID string
+	DataRoot string
 }
 
 var productConfig = Config{PluginID: "com.himind.media-downloader"}
@@ -33,9 +31,6 @@ func Configure(config Config) error {
 	}
 	if config.DataRoot != "" && !filepath.IsAbs(config.DataRoot) {
 		return fmt.Errorf("下载内核数据目录必须是绝对路径")
-	}
-	if config.StrictDataRoot && strings.TrimSpace(config.DataRoot) == "" {
-		return fmt.Errorf("下载内核需要固定数据目录")
 	}
 	productConfigMu.Lock()
 	productConfig = config

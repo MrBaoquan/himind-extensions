@@ -17,7 +17,12 @@ func startTranscriptionWorker(id string) error {
 	configureWorkerProcess(command)
 	// Do not pass host credential brokers or media-stream signing secrets to a
 	// background process. The worker only needs paths and its own data root.
-	for _, key := range []string{"SystemRoot", "WINDIR", "TEMP", "TMP", "PATH", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "PROCESSOR_ARCHITECTURE", "HIMIND_PLUGIN_DATA_ROOT"} {
+	for _, key := range []string{
+		"SystemRoot", "WINDIR", "TEMP", "TMP", "PATH", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "PROCESSOR_ARCHITECTURE",
+		"HIMIND_PLUGIN_DATA_ROOT", "HIMIND_PLUGIN_SETTINGS_FILE", "HIMIND_PLUGIN_DATA_DIR",
+		"HIMIND_PLUGIN_CACHE_DIR", "HIMIND_PLUGIN_WORKSPACES_DIR", "HIMIND_PLUGIN_WORKSPACE_DATA_DIR",
+		"HIMIND_PLUGIN_PACKAGE_ROOT",
+	} {
 		if value, ok := os.LookupEnv(key); ok {
 			command.Env = append(command.Env, key+"="+value)
 		}

@@ -112,6 +112,10 @@ func buildSyntheticMedia(t *testing.T, ffmpegPath, target string) {
 
 // 插件数据目录必须可解析，否则作业与运行时会无处落盘。
 func TestPluginDataRootResolvable(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", filepath.Join(root, "data"))
+	t.Setenv("HIMIND_PLUGIN_CACHE_DIR", filepath.Join(root, "cache"))
 	root, err := plugindata.Sub("jobs")
 	if err != nil {
 		t.Fatalf("插件数据目录不可用: %v", err)

@@ -75,12 +75,19 @@ type deleteCategoryInput struct {
 	ExpectedRevision int    `json:"expected_revision"`
 }
 
-func catalogPath() string {
-	return filepath.Join(defaultDataRoot(), "catalog.json")
+func catalogPath() (string, error) {
+	root, err := defaultDataRoot()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "catalog.json"), nil
 }
 
 func readUserCatalog() (userCatalog, error) {
-	path := catalogPath()
+	path, err := catalogPath()
+	if err != nil {
+		return userCatalog{}, err
+	}
 	payload, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return userCatalog{Version: catalogVersion, Revision: 1}, nil
@@ -106,7 +113,10 @@ func readUserCatalog() (userCatalog, error) {
 }
 
 func writeUserCatalog(catalog userCatalog) error {
-	path := catalogPath()
+	path, err := catalogPath()
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("创建分类目录失败：%w", err)
 	}

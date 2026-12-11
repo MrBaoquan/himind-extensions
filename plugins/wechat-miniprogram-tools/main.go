@@ -1693,11 +1693,17 @@ func pollWechatideUploadTask(
 
 // pendingUploadStatePath 指向插件数据目录下的待确认状态文件。
 func pendingUploadStatePath() (string, bool) {
-	root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
-	if root == "" {
+	data := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_DIR"))
+	if data == "" {
+		root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+		if root != "" {
+			data = filepath.Join(root, "data")
+		}
+	}
+	if data == "" || !filepath.IsAbs(data) {
 		return "", false
 	}
-	return filepath.Join(root, pendingUploadStateFile), true
+	return filepath.Join(filepath.Clean(data), pendingUploadStateFile), true
 }
 
 // pendingUploadStore 按项目保存待确认的上传：同一台机器上并行开发多个小程序时，

@@ -16,7 +16,7 @@ func acquisitionFixture() acquisitionStartInput {
 }
 
 func TestAcquisitionIdempotencyAndTargetConflict(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	db, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestAcquisitionIdempotencyAndTargetConflict(t *testing.T) {
 }
 
 func TestAcquisitionLeaseFencesStaleWorkerAcrossConnections(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	db, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestAcquisitionLeaseFencesStaleWorkerAcrossConnections(t *testing.T) {
 }
 
 func TestAcquisitionRetryKeepsVerifiedFilesAndCancelProtectsCompleted(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	db, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestAcquisitionRetryKeepsVerifiedFilesAndCancelProtectsCompleted(t *testing
 }
 
 func TestBookmarkCanonicalIdentityPersistsWithoutDownload(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	first, err := saveBookmark(remoteResource{SourceURL: "https://www.douyin.com/video/123456?utm_source=test", Title: "原始标题", Note: "待剪辑"})
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestBookmarkCanonicalIdentityPersistsWithoutDownload(t *testing.T) {
 }
 
 func TestAcquisitionSessionBindingIsDurableAndExplicitlyRebound(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	db, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestAcquisitionSessionBindingIsDurableAndExplicitlyRebound(t *testing.T) {
 }
 
 func TestBookmarksDoNotPersistSignedPreviewURLs(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	_, err := saveBookmark(remoteResource{SourceURL: "https://www.douyin.com/video/123456", PreviewURL: "https://cdn.example.com/cover?signature=fixture-secret"})
 	if err != nil {
 		t.Fatal(err)

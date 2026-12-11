@@ -36,35 +36,37 @@ type loginState struct {
 	Message   string `json:"message,omitempty"`
 }
 
-// pluginDataDir 依次尝试候选目录，返回第一个真的能写的位置。
-//
-// 候选顺序：Agent 注入的插件数据根 → 本机 LOCALAPPDATA → 系统临时目录。
-// 某些受限运行环境（例如从受控目录启动的可执行文件）拿不到前两个的写权限，
-// 这里实测可写再返回，避免后续每个能力都因为一个目录权限整条失败。
-func pluginDataDir() string {
-	candidates := make([]string, 0, 3)
-	if root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT")); root != "" {
-		candidates = append(candidates, filepath.Join(root, "com.himind.dingtalk-inbox"))
-	}
-	if local := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); local != "" {
-		candidates = append(candidates, filepath.Join(local, "HiMindAgent", "plugin-data", "com.himind.dingtalk-inbox"))
-	}
-	candidates = append(candidates, filepath.Join(os.TempDir(), "himind-dingtalk-inbox"))
-
-	for _, candidate := range candidates {
-		if err := os.MkdirAll(candidate, 0o755); err == nil {
-			return candidate
+func pluginDataDir() (string, error) {
+	data := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_DIR"))
+	if data == "" {
+		root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+		if root != "" {
+			data = filepath.Join(root, "data")
 		}
 	}
-	return candidates[len(candidates)-1]
+	if data == "" || !filepath.IsAbs(data) {
+		return "", fmt.Errorf("Agent 未提供有效的拓展持久数据目录")
+	}
+	if err := os.MkdirAll(data, 0o755); err != nil {
+		return "", fmt.Errorf("创建拓展持久数据目录失败: %w", err)
+	}
+	return filepath.Clean(data), nil
 }
 
-func loginStatePath() string {
-	return filepath.Join(pluginDataDir(), loginStateFile)
+func loginStatePath() (string, error) {
+	dir, err := pluginDataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, loginStateFile), nil
 }
 
 func readLoginState() (loginState, bool) {
-	raw, err := os.ReadFile(loginStatePath())
+	path, err := loginStatePath()
+	if err != nil {
+		return loginState{}, false
+	}
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return loginState{}, false
 	}
@@ -76,19 +78,22 @@ func readLoginState() (loginState, bool) {
 }
 
 func writeLoginState(state loginState) error {
-	dir := pluginDataDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	path, err := loginStatePath()
+	if err != nil {
 		return err
 	}
 	raw, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(loginStatePath(), raw, 0o600)
+	return os.WriteFile(path, raw, 0o600)
 }
 
 func clearLoginState() {
-	_ = os.Remove(loginStatePath())
+	path, err := loginStatePath()
+	if err == nil {
+		_ = os.Remove(path)
+	}
 }
 
 func tailFile(path string, limit int) string {
@@ -121,9 +126,9 @@ func startLogin() (loginState, error) {
 		_ = killProcess(previous.PID)
 	}
 
-	dir := pluginDataDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return loginState{}, fmt.Errorf("创建插件数据目录失败: %w", err)
+	dir, err := pluginDataDir()
+	if err != nil {
+		return loginState{}, err
 	}
 	logPath := filepath.Join(dir, loginLogFile)
 	logFile, err := os.Create(logPath)

@@ -46,7 +46,9 @@ func TestNormalizeStyleRejectsInvalidInput(t *testing.T) {
 }
 
 func TestStyleOverrideMergesWithBuiltin(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	root := t.TempDir()
+	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	styles, err := allStyles()
 	if err != nil {
 		t.Fatalf("读取风格包失败: %v", err)
@@ -100,6 +102,7 @@ func TestComposePromptOrdersBaseStyleAndAvoid(t *testing.T) {
 func TestStyleStoreFileIsReadableJSON(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	if err := saveCustomStyles([]Style{{ID: "a", Label: "A", PromptSuffix: "x"}}); err != nil {
 		t.Fatalf("保存失败: %v", err)
 	}

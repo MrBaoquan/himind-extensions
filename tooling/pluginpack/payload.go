@@ -48,7 +48,9 @@ func PayloadFiles(root string) ([]string, error) {
 // prevents large UI plugins from timing out while being archived.
 func shouldSkipPackageDirectory(name string) bool {
 	switch strings.ToLower(name) {
-	case ".git", ".github", ".cache", "__pycache__", "node_modules", "dist", "target", "test-output":
+	case ".git", ".github", ".cache", ".acceptance", ".extension-state", ".himind",
+		".himind-artifacts", ".himind-media", ".himind-temp", "__pycache__", "node_modules",
+		"dist", "output", "target", "test-output", "test-results", "testdata":
 		return true
 	default:
 		return false
@@ -89,7 +91,8 @@ func PayloadPath(relative string) bool {
 // 被整份塞进新包（software-distribution 因此从数 MB 涨到 43 MB），必须显式排除。
 func shouldSkipPackageFile(name string) bool {
 	lower := strings.ToLower(name)
-	if strings.HasSuffix(lower, ".go") {
+	if strings.HasSuffix(lower, ".go") || lower == ".env" ||
+		(strings.HasPrefix(lower, ".env.") && lower != ".env.example") {
 		return true
 	}
 	for _, suffix := range []string{

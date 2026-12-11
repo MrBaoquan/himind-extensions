@@ -26,10 +26,6 @@ import (
 // schemaVersion 标识单日日志文件的存储结构，便于将来兼容迁移。
 const schemaVersion = "work-log-entry.v1"
 
-// extensionDataNamespace 是扩展私有数据目录的命名空间，仅在用户没有指定
-// 全局日志目录、且系统无法提供 Documents 路径时作为兜底。
-const extensionDataNamespace = "com.himind.work-log"
-
 type input struct {
 	// LogRoot 是全局日志仓库根目录；显式传入会覆盖记忆值并顺手记住。
 	LogRoot string `json:"log_root"`
@@ -1904,7 +1900,11 @@ func logRoot(value string) (string, error) {
 		}
 	}
 	if trimmed == "" {
-		trimmed = defaultRoot()
+		defaultPath, err := defaultRoot()
+		if err != nil {
+			return "", err
+		}
+		trimmed = defaultPath
 	}
 	root, err := filepath.Abs(trimmed)
 	if err != nil {
@@ -1921,45 +1921,62 @@ func logRoot(value string) (string, error) {
 	return root, nil
 }
 
-// defaultRoot 把全局日志放到用户可见的文档目录，便于备份、同步和笔记软件直接读取；
-// 只有在拿不到用户目录时才退回扩展私有数据目录。
-func defaultRoot() string {
+func defaultRoot() (string, error) {
 	if configured := strings.TrimSpace(os.Getenv("HIMIND_WORK_LOG_ROOT")); configured != "" {
-		return configured
+		if !filepath.IsAbs(configured) {
+			return "", fmt.Errorf("HIMIND_WORK_LOG_ROOT 必须是绝对路径")
+		}
+		return filepath.Clean(configured), nil
 	}
-	home := strings.TrimSpace(os.Getenv("USERPROFILE"))
-	if home == "" {
-		if resolved, err := os.UserHomeDir(); err == nil {
-			home = resolved
+	data, err := pluginDataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(data, "logs"), nil
+}
+
+func pluginDataDir() (string, error) {
+	data := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_DIR"))
+	if data == "" {
+		root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+		if root != "" {
+			data = filepath.Join(root, "data")
 		}
 	}
-	if home != "" {
-		return filepath.Join(home, "Documents", "HiMind", "工作日志")
+	if data == "" || !filepath.IsAbs(data) {
+		return "", fmt.Errorf("Agent 未提供有效的拓展持久数据目录")
 	}
-	base := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
-	if base == "" {
-		base = os.TempDir()
+	data = filepath.Clean(data)
+	if err := os.MkdirAll(data, 0o755); err != nil {
+		return "", fmt.Errorf("创建拓展持久数据目录失败: %w", err)
 	}
-	return filepath.Join(base, "HiMindAgent", "extension-data", extensionDataNamespace)
+	return data, nil
 }
 
 type pluginState struct {
 	LogRoot string `json:"log_root"`
 }
 
-func statePath() string {
-	if configured := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT")); configured != "" {
-		return filepath.Join(configured, "state.json")
+func statePath() (string, error) {
+	if configured := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_SETTINGS_FILE")); configured != "" {
+		if !filepath.IsAbs(configured) {
+			return "", fmt.Errorf("HIMIND_PLUGIN_SETTINGS_FILE 必须是绝对路径")
+		}
+		return filepath.Clean(configured), nil
 	}
-	base := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
-	if base == "" {
-		base = os.TempDir()
+	root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+	if root == "" || !filepath.IsAbs(root) {
+		return "", fmt.Errorf("Agent 未提供有效的拓展设置路径")
 	}
-	return filepath.Join(base, "HiMindAgent", "extension-data", extensionDataNamespace, "state.json")
+	return filepath.Join(filepath.Clean(root), "settings.json"), nil
 }
 
 func readState() pluginState {
-	body, err := os.ReadFile(statePath())
+	path, err := statePath()
+	if err != nil {
+		return pluginState{}
+	}
+	body, err := os.ReadFile(path)
 	if err != nil {
 		return pluginState{}
 	}
@@ -1976,7 +1993,10 @@ func rememberRoot(root string) {
 		return
 	}
 	state.LogRoot = root
-	path := statePath()
+	path, err := statePath()
+	if err != nil {
+		return
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return
 	}

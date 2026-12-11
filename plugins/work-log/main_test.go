@@ -34,7 +34,9 @@ func call(t *testing.T, method string, params string) map[string]any {
 
 func withDataRoot(t *testing.T) {
 	t.Helper()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	root := t.TempDir()
+	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	withAgentProjects(t)
 }
 
@@ -1184,6 +1186,7 @@ func TestSessionMaterialDirOwnedByWorkLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", own)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", own)
 
 	got, err := sessionMaterialDir("")
 	if err != nil {

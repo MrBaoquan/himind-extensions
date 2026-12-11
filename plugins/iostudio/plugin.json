@@ -12,6 +12,7 @@
   "version": "1.1.2",
   "entry": "bin/iostudio.exe",
   "runtime": "process-jsonrpc-stdio",
+  "storage": "managed-v1",
   "platforms": [
     "windows-x64"
   ],

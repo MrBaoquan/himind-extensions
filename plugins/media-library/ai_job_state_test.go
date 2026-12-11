@@ -6,7 +6,7 @@ import (
 )
 
 func TestAIJobRefRoundTrip(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	writeTestPNG(t, filepath.Join(root, "job.png"))
 	created, rpcError := call(t, "media-library.source.add", map[string]any{"path": root})

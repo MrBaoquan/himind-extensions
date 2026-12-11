@@ -96,7 +96,7 @@ func candidateIDByPath(t *testing.T, path string) string {
 }
 
 func TestEnrichLocalMediaCreatesMetadataAndThumbnails(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	shoot := filepath.Join(root, "2025年跨年夜骆岗")
 	if err := os.MkdirAll(shoot, 0o755); err != nil {
@@ -331,7 +331,7 @@ func TestEnrichLocalMediaCreatesMetadataAndThumbnails(t *testing.T) {
 }
 
 func TestEnsureV3SchemaIsIdempotent(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	for attempt := 0; attempt < 2; attempt++ {
 		db, err := openLibraryDB()
 		if err != nil {

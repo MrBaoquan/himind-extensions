@@ -22,22 +22,22 @@ type DomainSpec struct {
 }
 
 var DomainSpecs = map[string]DomainSpec{
-	"product":      {File: "data/products.csv", Identity: "Product Type", Label: "产品类型", SearchFields: []string{"Product Type", "Keywords", "Primary Style Recommendation", "Key Considerations"}},
-	"style":        {File: "data/styles.csv", Identity: "Style Category", Label: "界面风格", SearchFields: []string{"Style Category", "Aliases", "Keywords", "Best For", "Type", "AI Prompt Keywords"}},
-	"color":        {File: "data/colors.csv", Identity: "Product Type", Label: "配色", SearchFields: []string{"Product Type", "Notes", "Primary", "Secondary", "Accent"}},
-	"typography":   {File: "data/typography.csv", Identity: "Font Pairing Name", Label: "字体搭配", SearchFields: []string{"Font Pairing Name", "Category", "Mood/Style Keywords", "Best For", "Heading Font", "Body Font"}},
-	"landing":      {File: "data/landing.csv", Identity: "Pattern Name", Label: "落地页结构", SearchFields: []string{"Pattern Name", "Keywords", "Section Order", "Conversion Optimization", "Primary CTA Placement"}},
-	"chart":        {File: "data/charts.csv", Identity: "Data Type", Label: "图表", SearchFields: []string{"Data Type", "Keywords", "Best Chart Type", "When to Use", "When NOT to Use", "Accessibility Notes"}},
-	"ux":           {File: "data/ux-guidelines.csv", Identity: "Issue", Label: "UX 规范", SearchFields: []string{"Category", "Issue", "Platform", "Description", "Do", "Don't"}},
-	"icons":        {File: "data/icons.csv", Identity: "Icon Name", Label: "图标", SearchFields: []string{"Category", "Icon Name", "Keywords", "Best For", "Semantic Role", "Allowed Contexts"}},
-	"gsap":         {File: "data/motion.csv", Identity: "Category", Label: "动效", SearchFields: []string{"Category", "Intensity Tier", "Keywords", "Trigger", "Do", "Don't", "Performance Notes"}},
-	"react":        {File: "data/react-performance.csv", Identity: "Issue", Label: "React 性能", SearchFields: []string{"Category", "Issue", "Keywords", "Description", "Do", "Don't"}},
-	"web":          {File: "data/app-interface.csv", Identity: "Issue", Label: "应用界面", SearchFields: []string{"Category", "Issue", "Keywords", "Description", "Do", "Don't"}},
-	"google-fonts": {File: "data/google-fonts.csv", Identity: "Family", Label: "Google Fonts", SearchFields: []string{"Family", "Category", "Stroke", "Classifications", "Keywords", "Subsets", "Designers"}},
-	"reasoning":    {File: "data/ui-reasoning.csv", Identity: "UI_Category", Label: "设计推理", SearchFields: []string{"UI_Category", "Recommended_Pattern", "Style_Priority", "Color_Mood", "Typography_Mood", "Key_Effects", "Anti_Patterns"}},
+	"product":      {File: "assets/catalog/products.csv", Identity: "Product Type", Label: "产品类型", SearchFields: []string{"Product Type", "Keywords", "Primary Style Recommendation", "Key Considerations"}},
+	"style":        {File: "assets/catalog/styles.csv", Identity: "Style Category", Label: "界面风格", SearchFields: []string{"Style Category", "Aliases", "Keywords", "Best For", "Type", "AI Prompt Keywords"}},
+	"color":        {File: "assets/catalog/colors.csv", Identity: "Product Type", Label: "配色", SearchFields: []string{"Product Type", "Notes", "Primary", "Secondary", "Accent"}},
+	"typography":   {File: "assets/catalog/typography.csv", Identity: "Font Pairing Name", Label: "字体搭配", SearchFields: []string{"Font Pairing Name", "Category", "Mood/Style Keywords", "Best For", "Heading Font", "Body Font"}},
+	"landing":      {File: "assets/catalog/landing.csv", Identity: "Pattern Name", Label: "落地页结构", SearchFields: []string{"Pattern Name", "Keywords", "Section Order", "Conversion Optimization", "Primary CTA Placement"}},
+	"chart":        {File: "assets/catalog/charts.csv", Identity: "Data Type", Label: "图表", SearchFields: []string{"Data Type", "Keywords", "Best Chart Type", "When to Use", "When NOT to Use", "Accessibility Notes"}},
+	"ux":           {File: "assets/catalog/ux-guidelines.csv", Identity: "Issue", Label: "UX 规范", SearchFields: []string{"Category", "Issue", "Platform", "Description", "Do", "Don't"}},
+	"icons":        {File: "assets/catalog/icons.csv", Identity: "Icon Name", Label: "图标", SearchFields: []string{"Category", "Icon Name", "Keywords", "Best For", "Semantic Role", "Allowed Contexts"}},
+	"gsap":         {File: "assets/catalog/motion.csv", Identity: "Category", Label: "动效", SearchFields: []string{"Category", "Intensity Tier", "Keywords", "Trigger", "Do", "Don't", "Performance Notes"}},
+	"react":        {File: "assets/catalog/react-performance.csv", Identity: "Issue", Label: "React 性能", SearchFields: []string{"Category", "Issue", "Keywords", "Description", "Do", "Don't"}},
+	"web":          {File: "assets/catalog/app-interface.csv", Identity: "Issue", Label: "应用界面", SearchFields: []string{"Category", "Issue", "Keywords", "Description", "Do", "Don't"}},
+	"google-fonts": {File: "assets/catalog/google-fonts.csv", Identity: "Family", Label: "Google Fonts", SearchFields: []string{"Family", "Category", "Stroke", "Classifications", "Keywords", "Subsets", "Designers"}},
+	"reasoning":    {File: "assets/catalog/ui-reasoning.csv", Identity: "UI_Category", Label: "设计推理", SearchFields: []string{"UI_Category", "Recommended_Pattern", "Style_Priority", "Color_Mood", "Typography_Mood", "Key_Effects", "Anti_Patterns"}},
 }
 
-const StackDirectory = "data/stacks"
+const StackDirectory = "assets/catalog/stacks"
 
 var StackSearchFields = []string{"Category", "Guideline", "Description", "Do", "Don't", "Code Good", "Code Bad"}
 
@@ -215,7 +215,7 @@ func (c *Catalog) upstreamMeta() map[string]any {
 		"license": "MIT",
 		"url":     "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
 	}
-	data, err := fs.ReadFile(c.fsys, "data/upstream.json")
+	data, err := fs.ReadFile(c.fsys, "assets/catalog/upstream.json")
 	if err == nil {
 		_ = json.Unmarshal(data, &meta)
 	}
@@ -232,8 +232,8 @@ func (c *Catalog) provenanceSummary() map[string]any {
 		return c.provenance
 	}
 	c.mu.RUnlock()
-	summary := map[string]any{"file": "data/data-provenance.json", "records": 0}
-	data, err := fs.ReadFile(c.fsys, "data/data-provenance.json")
+	summary := map[string]any{"file": "assets/catalog/data-provenance.json", "records": 0}
+	data, err := fs.ReadFile(c.fsys, "assets/catalog/data-provenance.json")
 	if err == nil {
 		var doc struct {
 			SchemaVersion int              `json:"schemaVersion"`
@@ -242,7 +242,7 @@ func (c *Catalog) provenanceSummary() map[string]any {
 		}
 		if json.Unmarshal(data, &doc) == nil {
 			summary = map[string]any{
-				"file":           "data/data-provenance.json",
+				"file":           "assets/catalog/data-provenance.json",
 				"schema_version": doc.SchemaVersion,
 				"generated_at":   doc.GeneratedAt,
 				"records":        len(doc.Records),

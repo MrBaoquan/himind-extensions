@@ -36,13 +36,23 @@ func TestBrokerAuthenticationEnvelopeAndErrorRedaction(t *testing.T) {
 	}
 	forbidden := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
-		w.Write([]byte("synthetic-secret private-body"))
+		w.Write([]byte(`{"request_id":"inv_test-123","message":"synthetic-secret private-body"}`))
 	}))
 	defer forbidden.Close()
 	t.Setenv("HIMIND_CAPABILITY_BROKER_URL", forbidden.URL+"/invoke")
 	err := Invoke(context.Background(), "workspace.session.activity", nil, &output)
-	if err == nil || strings.Contains(err.Error(), "synthetic-secret") || strings.Contains(err.Error(), "private-body") {
+	if err == nil || !strings.Contains(err.Error(), "inv_test-123") || strings.Contains(err.Error(), "synthetic-secret") || strings.Contains(err.Error(), "private-body") {
 		t.Fatalf("bad diagnostic: %v", err)
+	}
+	unsafeID := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(409)
+		w.Write([]byte(`{"request_id":"bad\nvalue","message":"private-body"}`))
+	}))
+	defer unsafeID.Close()
+	t.Setenv("HIMIND_CAPABILITY_BROKER_URL", unsafeID.URL+"/invoke")
+	err = Invoke(context.Background(), "workspace.session.activity", nil, &output)
+	if err == nil || strings.Contains(err.Error(), "bad") || strings.Contains(err.Error(), "private-body") {
+		t.Fatalf("unsafe correlation id was included in diagnostics: %v", err)
 	}
 }
 

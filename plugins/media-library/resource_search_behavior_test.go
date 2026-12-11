@@ -8,7 +8,7 @@ import (
 )
 
 func TestSearchPrefersTitleAndTagMatches(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	db, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestSearchPrefersTitleAndTagMatches(t *testing.T) {
 }
 
 func TestSearchFiltersBeforeLimitAndCursorPagination(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	db, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestSearchFiltersBeforeLimitAndCursorPagination(t *testing.T) {
 }
 
 func TestShortChineseSearchFindsSubstring(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	db, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestShortChineseSearchFindsSubstring(t *testing.T) {
 
 func TestSearchIndexMigrationBackfillsV2(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	setPluginDataEnv(t, root)
 	dbPath := filepath.Join(root, "library.db")
 	raw, err := sql.Open("sqlite", "file:"+filepath.ToSlash(dbPath))
 	if err != nil {

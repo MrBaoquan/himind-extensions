@@ -11,6 +11,7 @@
   "version": "0.3.1",
   "entry": "bin/ui-ux-design-tools.exe",
   "runtime": "process-jsonrpc-stdio",
+  "storage": "managed-v1",
   "platforms": [
     "windows-x64"
   ],

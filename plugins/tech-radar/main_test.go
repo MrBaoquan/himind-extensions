@@ -14,7 +14,7 @@ import (
 
 func withSearchServer(t *testing.T, handler http.HandlerFunc) {
 	t.Helper()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	// 测试不需要遵守 GitHub 的限流节奏。
 	t.Setenv("HIMIND_TECH_RADAR_QUERY_INTERVAL_MS", "0")
 	server := httptest.NewServer(handler)
@@ -26,6 +26,12 @@ func withSearchServer(t *testing.T, handler http.HandlerFunc) {
 		httpClient = originalClient
 		server.Close()
 	})
+}
+
+func setPluginDataEnv(t *testing.T, dataDir string) {
+	t.Helper()
+	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", dataDir)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", dataDir)
 }
 
 func searchPayload() string {
@@ -172,6 +178,7 @@ func TestRenderWritesSelfContainedReport(t *testing.T) {
 }
 
 func TestEmptyInputFallsBackToDefaultDomains(t *testing.T) {
+	setPluginDataEnv(t, t.TempDir())
 	groups, names, err := queryGroups(input{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -203,7 +210,7 @@ func TestSnapshotDefaultsStayWithinNoToolsBudget(t *testing.T) {
 }
 
 func TestCreatorVideoDomainPresets(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	groups, names, err := queryGroups(input{Domains: []string{
 		"ai-short-drama", "ai-video", "code-animation", "creator-tools",
 	}})
@@ -230,7 +237,7 @@ func TestCreatorVideoDomainPresets(t *testing.T) {
 }
 
 func TestThemeCatalogIncludesBudgetAndLabels(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	catalog, err := catalogPayload()
 	if err != nil {
 		t.Fatalf("unexpected catalog error: %v", err)
@@ -248,7 +255,7 @@ func TestThemeCatalogIncludesBudgetAndLabels(t *testing.T) {
 }
 
 func TestCustomTopicsAreValidatedAndDeduped(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	groups, names, err := queryGroups(input{
 		Domains: []string{"ai-video"},
 		Topics:  []string{"video-generation", "remotion", "remotion"},
@@ -268,7 +275,7 @@ func TestCustomTopicsAreValidatedAndDeduped(t *testing.T) {
 }
 
 func TestQueryBudgetRejectsOversizedSelection(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	domains := make([]string, 0, len(themePresets))
 	for _, preset := range themePresets {
 		domains = append(domains, preset.ID)
@@ -280,7 +287,7 @@ func TestQueryBudgetRejectsOversizedSelection(t *testing.T) {
 }
 func TestExplicitReportRootIsRemembered(t *testing.T) {
 	dataRoot := t.TempDir()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", dataRoot)
+	setPluginDataEnv(t, dataRoot)
 	custom := filepath.Join(t.TempDir(), "reports")
 	resolved, err := reportRoot(custom)
 	if err != nil {
@@ -301,7 +308,7 @@ func TestExplicitReportRootIsRemembered(t *testing.T) {
 
 func TestEmptyReportRootFallsBackToExtensionDataDirectory(t *testing.T) {
 	dataRoot := t.TempDir()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", dataRoot)
+	setPluginDataEnv(t, dataRoot)
 	resolved, err := reportRoot("")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -312,6 +319,7 @@ func TestEmptyReportRootFallsBackToExtensionDataDirectory(t *testing.T) {
 }
 
 func TestArchiveListReturnsRenderedReports(t *testing.T) {
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	snapshotValue := map[string]any{
 		"generated_at": "2026-09-19T00:00:00Z",
@@ -418,7 +426,7 @@ func TestArchiveReadReturnsLatestReportForView(t *testing.T) {
 
 func TestArchiveCollectionsDisambiguateSameDate(t *testing.T) {
 	base := t.TempDir()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", base)
+	setPluginDataEnv(t, base)
 	collections := []struct {
 		id    string
 		label string

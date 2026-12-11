@@ -6,7 +6,9 @@ import (
 )
 
 func TestLineageAppendAndQueryByFields(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	root := t.TempDir()
+	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	parent := Lineage{LineageID: "l1", MediaID: "media_parent", Path: `C:\work\a.png`, SHA256: "AAA", Capability: capImageGenerate, CreatedAt: nowText()}
 	child := Lineage{LineageID: "l2", MediaID: "media_child", Path: `C:\work\b.png`, SHA256: "BBB", ParentMediaID: "media_parent", Capability: capImageEdit, CreatedAt: nowText()}
 	if err := appendLineage([]Lineage{parent, child}); err != nil {
@@ -33,7 +35,9 @@ func TestLineageAppendAndQueryByFields(t *testing.T) {
 }
 
 func TestLineageChainWalksParents(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	root := t.TempDir()
+	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	records := []Lineage{
 		{LineageID: "l1", MediaID: "media_a", CreatedAt: nowText()},
 		{LineageID: "l2", MediaID: "media_b", ParentMediaID: "media_a", CreatedAt: nowText()},
@@ -57,6 +61,7 @@ func TestLineageChainWalksParents(t *testing.T) {
 func TestLineageQueryToleratesBrokenLines(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	path, err := lineagePath()
 	if err != nil {
 		t.Fatalf("解析路径失败: %v", err)

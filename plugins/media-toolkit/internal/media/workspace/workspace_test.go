@@ -48,6 +48,22 @@ func TestResolveRejectsAbsolutePathOutsideRoot(t *testing.T) {
 	}
 }
 
+func TestResolveOutputAllowsExplicitAbsoluteDestinationOutsideRoot(t *testing.T) {
+	root := newRoot(t)
+	selected := filepath.Join(t.TempDir(), "chosen exports", "cover.png")
+	resolved, err := root.ResolveOutput(selected)
+	if err != nil {
+		t.Fatalf("显式选择的输出路径应可解析: %v", err)
+	}
+	if resolved != selected {
+		t.Fatalf("selected output = %q, want %q", resolved, selected)
+	}
+
+	if _, err = root.ResolveOutput(filepath.Join("..", "outside.png")); err == nil {
+		t.Fatal("相对输出路径仍应留在工作区内")
+	}
+}
+
 func TestResolveAcceptsAbsolutePathInsideRoot(t *testing.T) {
 	root := newRoot(t)
 	inside := filepath.Join(root.Abs(), "movie.mp4")

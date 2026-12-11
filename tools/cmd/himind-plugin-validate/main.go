@@ -27,6 +27,7 @@ type manifest struct {
 	Version      string   `json:"version"`
 	Entry        string   `json:"entry"`
 	Runtime      string   `json:"runtime"`
+	Storage      *string  `json:"storage"`
 	Platforms    []string `json:"platforms"`
 	MinAgent     string   `json:"min_agent_version"`
 	Governance   string   `json:"governance"`
@@ -112,6 +113,8 @@ var (
 	viewLocations = map[string]bool{"plugin_navigation": true, "host_panel": true}
 )
 
+const ManagedStorage = "managed-v1"
+
 func Main() {
 	input := flag.String("path", "", "plugin directory or .hmpkg/.zip file")
 	flag.Parse()
@@ -149,6 +152,15 @@ func ValidateDirectory(root string) error {
 	item, err := ParseManifest(data)
 	if err != nil {
 		return err
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := validateManagedStorageEntry(entry.Name()); err != nil {
+			return err
+		}
 	}
 	if err := validateManifestFiles(root, item); err != nil {
 		return err
@@ -200,6 +212,11 @@ func ValidateArchive(path string) error {
 	item, err := ParseManifest(manifestData)
 	if err != nil {
 		return err
+	}
+	for _, file := range archive.File {
+		if err := validateManagedStorageEntry(file.Name); err != nil {
+			return err
+		}
 	}
 	if !seen[item.Entry] {
 		return fmt.Errorf("entry is missing from archive: %s", item.Entry)
@@ -264,6 +281,12 @@ func ParseManifest(data []byte) (manifest, error) {
 	var item manifest
 	if err := json.Unmarshal(data, &item); err != nil {
 		return item, fmt.Errorf("plugin.json: invalid JSON: %w", err)
+	}
+	if item.Storage == nil {
+		return item, errors.New("storage is required and must be managed-v1")
+	}
+	if *item.Storage != ManagedStorage {
+		return item, fmt.Errorf("unsupported storage layout %q", *item.Storage)
 	}
 	if !idPattern.MatchString(item.ID) {
 		return item, errors.New("id must use lowercase reverse-domain style, for example com.himind.example.tool")
@@ -411,6 +434,15 @@ func validPreviewField(value string) bool {
 		}
 	}
 	return true
+}
+
+func validateManagedStorageEntry(path string) error {
+	top, _, _ := strings.Cut(strings.TrimLeft(filepath.ToSlash(path), "./"), "/")
+	switch strings.ToLower(top) {
+	case "settings.json", "data", "workspaces", "cache":
+		return fmt.Errorf("managed plugin package contains runtime storage entry %q", top)
+	}
+	return nil
 }
 
 func validateManifestFiles(root string, item manifest) error {

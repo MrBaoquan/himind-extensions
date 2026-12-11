@@ -7,7 +7,7 @@ import (
 )
 
 func TestOrganizePlanApplyAndReview(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	sourceRoot := t.TempDir()
 	for _, name := range []string{"auto-1.png", "auto-2.png", "auto-3.png"} {
 		writeTestPNG(t, filepath.Join(sourceRoot, name))

@@ -17,7 +17,7 @@ func configureDownloadKernel() error {
 		return err
 	}
 	return mediadownload.Configure(mediadownload.Config{
-		PluginID: dataNamespace, DataRoot: root, StrictDataRoot: true,
+		PluginID: dataNamespace, DataRoot: root,
 	})
 }
 

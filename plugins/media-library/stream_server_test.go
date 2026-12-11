@@ -11,7 +11,7 @@ import (
 )
 
 func TestAssetPreviewStreamsWithRange(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	videoPath := filepath.Join(root, "clip.mp4")
 	if !writeTestMP4(t, videoPath) {
@@ -82,7 +82,7 @@ func TestAssetPreviewStreamsWithRange(t *testing.T) {
 }
 
 func TestStreamableAssetPathRejectsUnknownID(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	if _, err := streamableAssetPath("candidate-not-exist"); err == nil {
 		t.Fatal("expected unknown asset to fail")
 	}

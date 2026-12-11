@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	validator "github.com/MrBaoquan/himind-extensions/tools/cmd/himind-plugin-validate"
 )
 
 // 视图落点要与 Agent 的安装校验对齐。脚手架曾写出 "tools"，产物在 Agent 侧
@@ -36,6 +38,34 @@ func TestUIToolScaffoldUsesAgentAcceptedViewLocation(t *testing.T) {
 	}
 	if manifest.Contributes.Views[0].Location != "plugin_navigation" {
 		t.Fatalf("view location must be plugin_navigation, got %q", manifest.Contributes.Views[0].Location)
+	}
+}
+
+func TestScaffoldUsesManagedStorageAndRejectsPackagedRuntimeData(t *testing.T) {
+	created, err := Create(Config{
+		Name:         "storage-demo",
+		DisplayName:  "存储示例",
+		Description:  "示例插件。",
+		Author:       "测试用户",
+		Categories:   []string{"software-engineering"},
+		ReleaseNotes: "首次创建。",
+		OutputDir:    t.TempDir(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := validator.ReadManifest(created.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Storage == nil || *manifest.Storage != validator.ManagedStorage {
+		t.Fatalf("scaffold did not declare managed storage")
+	}
+	if err := os.Mkdir(filepath.Join(created.Root, "Cache"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := validator.ValidateDirectory(created.Root); err == nil {
+		t.Fatal("validator accepted cache in the package root")
 	}
 }
 

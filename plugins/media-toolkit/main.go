@@ -1031,10 +1031,7 @@ func resolveInputPath(rawRoot, rawPath string) (workspace.Root, string, *himindj
 }
 
 func resolveOutputPath(root workspace.Root, rawPath string) (string, *himindjsonrpc.Error) {
-	if strings.TrimSpace(rawPath) == "" {
-		return "", &himindjsonrpc.Error{Code: -32602, Message: "输出路径不能为空"}
-	}
-	path, err := root.Resolve(rawPath)
+	path, err := root.ResolveOutput(rawPath)
 	if err != nil {
 		return "", &himindjsonrpc.Error{Code: -32602, Message: err.Error()}
 	}

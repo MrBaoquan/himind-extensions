@@ -7,7 +7,7 @@ import (
 )
 
 func TestLegacyImportIsIdempotentAndNeverAdoptsRunningOwnerOrTouchesFiles(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	file := filepath.Join(t.TempDir(), "existing.mp4")
 	if err := os.WriteFile(file, []byte("original-media"), 0600); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestLegacyImportIsIdempotentAndNeverAdoptsRunningOwnerOrTouchesFiles(t *tes
 }
 
 func TestLegacyImportRejectsInvalidBatchAtomicallyAndSkipsSignedURLs(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	good := legacyDownload{JobID: "good", Status: "completed", URL: "https://www.douyin.com/video/123456"}
 	bad := good
 	bad.JobID = "bad"

@@ -8,7 +8,7 @@ import (
 )
 
 func TestScanBatchRetainsDirectoryTailAndDoesNotMarkPresentFilesMissing(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	for i := 0; i < 37; i++ {
 		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("DJI_%04d.MP4", i)), []byte{byte(i)}, 0600); err != nil {

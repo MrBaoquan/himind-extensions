@@ -9,7 +9,7 @@ import (
 )
 
 func TestUserTagsAndRatingWithJSONLMode(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	writeTestPNG(t, filepath.Join(root, "tagged.png"))
 	created, rpcError := call(t, "media-library.source.add", map[string]any{

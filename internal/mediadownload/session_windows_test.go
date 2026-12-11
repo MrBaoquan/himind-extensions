@@ -52,7 +52,7 @@ func TestProductSessionIdentityAndGenerationAreIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = Configure(Config{PluginID: "com.himind.media-library", DataRoot: rootPath, StrictDataRoot: true}); err != nil {
+	if err = Configure(Config{PluginID: "com.himind.media-library", DataRoot: rootPath}); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := unsealSession(oldData); err == nil {
