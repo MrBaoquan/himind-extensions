@@ -7,10 +7,11 @@
   ],
   "description": "把仓库或系统描述渲染成可交互架构图、SVG 和代码诊断。",
   "icon": "assets/icon.png",
-  "release_notes": "首个版本：接入 Archify 3.3.3，提供 10 类图、SVG 导出、代码分析和产物索引。",
-  "version": "0.1.0",
+  "release_notes": "0.1.1：声明 HiMind 托管存储布局，兼容 managed-v1。",
+  "version": "0.1.1",
   "entry": "bin/archify.exe",
   "runtime": "process-jsonrpc-stdio",
+  "storage": "managed-v1",
   "platforms": [
     "windows-x64"
   ],
