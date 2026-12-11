@@ -13,11 +13,29 @@ import (
 
 func call(t *testing.T, service *service, method string, params any) (any, *himindjsonrpc.Error) {
 	t.Helper()
+	ensurePluginStorage(t)
 	payload, err := json.Marshal(params)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return service.handle(himindjsonrpc.Request{Method: method, Params: payload})
+}
+
+func ensurePluginStorage(t *testing.T) {
+	t.Helper()
+	if os.Getenv("HIMIND_PLUGIN_DATA_DIR") != "" {
+		return
+	}
+	root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+	if root == "" {
+		root = t.TempDir()
+		t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	}
+	data := filepath.Join(root, "data")
+	cache := filepath.Join(root, "cache")
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", data)
+	t.Setenv("HIMIND_PLUGIN_CACHE_DIR", cache)
+	t.Setenv("HIMIND_PLUGIN_SETTINGS_FILE", filepath.Join(root, "settings.json"))
 }
 
 func TestUnknownMethodIsRejected(t *testing.T) {

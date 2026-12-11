@@ -11,29 +11,23 @@ import (
 	"time"
 )
 
-// pluginFolderName 只在 Agent 未注入 HIMIND_PLUGIN_DATA_ROOT 时兜底使用。
-const pluginFolderName = "himind-media-studio"
-
 // dataRoot 返回插件私有数据根目录（必要时创建）。
-//
-// 由 Agent 按插件 ID 推导后注入，插件无法把自己指向别的扩展目录；
-// 独立运行（无 Agent）时退回用户缓存目录，便于本地调试。
 func dataRoot() (string, error) {
-	if value := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT")); value != "" {
-		if err := os.MkdirAll(value, 0o755); err != nil {
-			return "", fmt.Errorf("创建插件数据目录失败: %w", err)
+	value := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_DIR"))
+	if value == "" {
+		root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+		if root != "" {
+			value = filepath.Join(root, "data")
 		}
-		return value, nil
 	}
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return "", fmt.Errorf("无法确定插件数据目录: %w", err)
+	if value == "" || !filepath.IsAbs(value) {
+		return "", fmt.Errorf("Agent 未提供有效的拓展持久数据目录")
 	}
-	root := filepath.Join(cache, pluginFolderName)
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	value = filepath.Clean(value)
+	if err := os.MkdirAll(value, 0o755); err != nil {
 		return "", fmt.Errorf("创建插件数据目录失败: %w", err)
 	}
-	return root, nil
+	return value, nil
 }
 
 // dataSub 返回数据根下的子目录（必要时创建）。

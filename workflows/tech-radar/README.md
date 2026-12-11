@@ -25,7 +25,7 @@
 
 报告归档、历史台账、快照与解读的**所有权在扩展**，不在工作流，也不在 Agent 主窗口：
 
-- 存储根目录默认由 Agent 注入插件进程的 `HIMIND_PLUGIN_DATA_ROOT`（生产环境为 `%LOCALAPPDATA%\HiMindAgent\plugin-data\<plugin_id>`，升级与回滚都不影响）；`report_root` 作为**可选覆盖**出现在启动表单里，显式填写后会被扩展记住（`state.json`），写入位置与自带归档视图读取位置始终一致，不会出现「报告写到了别处、视图却读默认目录」的分叉；
+- 存储根目录默认由 Agent 注入插件进程的 `HIMIND_PLUGIN_DATA_ROOT`（默认 `%LOCALAPPDATA%\HiMindAgent\extension-data\<plugin_id>`，随 Agent 数据根调整，跨插件升级与回滚保留）；`report_root` 作为**可选覆盖**出现在启动表单里，显式填写后会被扩展记住（`state.json`），写入位置与自带归档视图读取位置始终一致，不会出现「报告写到了别处、视图却读默认目录」的分叉；
 - 工作流只负责“什么时候跑、按什么顺序跑”，产出 Run 与 Artifact 事实；
 - 扩展自带的 **“开源热榜 · 历史归档”视图**（`contributes.views`，入口 `ui/index.html`）按期次浏览榜单、智能解读理由、摘要与网页原稿，并可手动补采一期；
 - 视图通过 `tech-radar.archive.list` 与 `tech-radar.archive.read` 两条只读能力取数，打开条目链接走扩展自己的 `tech-radar.link.open`（`local_action`）。页面不依赖宿主页面上下文，因此单独打开或嵌入宿主行为一致。

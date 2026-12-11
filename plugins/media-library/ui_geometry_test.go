@@ -20,7 +20,7 @@ func TestGeometryDiagnosticRejectsTextAndUnknownSelectors(t *testing.T) {
 			t.Fatal("accepted nonnumeric diagnostic data")
 		}
 	}
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	if _, err := uiGeometry([]byte(valid), true); err != nil {
 		t.Fatal(err)
 	}

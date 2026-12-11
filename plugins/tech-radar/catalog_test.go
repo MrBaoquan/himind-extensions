@@ -11,6 +11,7 @@ func catalogTestRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	return root
 }
 

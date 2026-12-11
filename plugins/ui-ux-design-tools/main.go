@@ -10,7 +10,7 @@ import (
 	"himind-plugin/ui-ux-design-tools/internal/himindjsonrpc"
 )
 
-//go:embed data/*.csv data/*.json data/stacks/*.csv
+//go:embed assets/catalog/*.csv assets/catalog/*.json assets/catalog/stacks/*.csv
 var embeddedData embed.FS
 
 var (

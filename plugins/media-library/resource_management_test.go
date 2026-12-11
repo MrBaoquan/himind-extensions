@@ -17,7 +17,7 @@ func containsAll(value string, parts ...string) bool {
 }
 
 func TestLibraryCanBeUpdatedAndRemovedWithoutDeletingFiles(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	created, rpcError := call(t, "media-library.repository.create", map[string]any{
 		"name": "待编辑资源库", "backend_type": "local", "root_path": root, "access_mode": "contribute",
@@ -90,7 +90,7 @@ func TestLibraryCanBeUpdatedAndRemovedWithoutDeletingFiles(t *testing.T) {
 }
 
 func TestSourceCanBeRenamedAndRemovedWithoutDeletingFiles(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	sourceDir := t.TempDir()
 	mediaPath := filepath.Join(sourceDir, "city.png")
 	if err := os.WriteFile(mediaPath, []byte("source"), 0o644); err != nil {

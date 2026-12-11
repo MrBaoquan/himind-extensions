@@ -20,7 +20,7 @@ func TestParseManifestAcceptsCurrentPluginShape(t *testing.T) {
 		"release_notes":"Initial release.",
 		"version":"1.0.0",
 		"entry":"example.exe",
-		"runtime":"process-jsonrpc-stdio",
+		"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 		"min_agent_version":"0.2.0",
 		"governance":"optional",
 		"capabilities":[{"id":"tool.run","input_schema":{"type":"object"},"risk_level":"read_only"}],
@@ -32,6 +32,18 @@ func TestParseManifestAcceptsCurrentPluginShape(t *testing.T) {
 	}
 	if len(item.Platforms) != 1 || item.Platforms[0] != "windows-x64" {
 		t.Fatalf("unexpected default platforms: %#v", item.Platforms)
+	}
+}
+
+func TestParseManifestRequiresManagedStorage(t *testing.T) {
+	base := `{"id":"com.himind.example.tool","name":"Example Tool","author":"Test User","categories":["software-engineering"],"description":"Example plugin.","release_notes":"Initial release.","version":"1.0.0","entry":"example.exe","runtime":"process-jsonrpc-stdio","storage":"managed-v1","governance":"optional","capabilities":[],"permissions":[]}`
+	withoutStorage := strings.Replace(base, `,"storage":"managed-v1"`, "", 1)
+	if _, err := ParseManifest([]byte(withoutStorage)); err == nil || !strings.Contains(err.Error(), "storage is required") {
+		t.Fatalf("missing storage declaration should be reported, got %v", err)
+	}
+	unsupported := strings.Replace(base, `"managed-v1"`, `"legacy"`, 1)
+	if _, err := ParseManifest([]byte(unsupported)); err == nil || !strings.Contains(err.Error(), "unsupported storage layout") {
+		t.Fatalf("unsupported storage layout should be rejected, got %v", err)
 	}
 }
 
@@ -61,7 +73,7 @@ func TestParseManifestAcceptsCanonicalRiskLevels(t *testing.T) {
 				"release_notes":"Initial release.",
 				"version":"1.0.0",
 				"entry":"example.exe",
-				"runtime":"process-jsonrpc-stdio",
+				"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 				"governance":"optional",
 				"capabilities":[{"id":"tool.run","input_schema":{"type":"object"},"risk_level":"__RISK_LEVEL__"}],
 				"permissions":[]
@@ -85,7 +97,7 @@ func TestParseManifestRejectsUnknownRiskLevels(t *testing.T) {
 				"release_notes":"Initial release.",
 				"version":"1.0.0",
 				"entry":"example.exe",
-				"runtime":"process-jsonrpc-stdio",
+				"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 				"governance":"optional",
 				"capabilities":[{"id":"tool.run","input_schema":{"type":"object"},"risk_level":"__RISK_LEVEL__"}],
 				"permissions":[]
@@ -103,7 +115,7 @@ func TestParseManifestRejectsUnsafeEntry(t *testing.T) {
 		"name":"Example Tool",
 		"version":"1.0.0",
 		"entry":"../example.exe",
-		"runtime":"process-jsonrpc-stdio",
+		"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 		"governance":"optional"
 	}`)
 	if _, err := ParseManifest(data); err == nil {
@@ -138,7 +150,7 @@ func TestValidateArchiveRejectsTraversal(t *testing.T) {
 
 func TestValidateArchiveAcceptsCompleteChecksumsAndRejectsTampering(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "valid.hmpkg")
-	manifest := []byte(`{"id":"com.himind.example.tool","name":"Example","author":"Test User","categories":["software-engineering"],"description":"Example plugin.","release_notes":"Initial release.","version":"1.0.0","entry":"bin/tool.exe","runtime":"process-jsonrpc-stdio","platforms":["windows-x64"],"governance":"optional"}`)
+	manifest := []byte(`{"id":"com.himind.example.tool","name":"Example","author":"Test User","categories":["software-engineering"],"description":"Example plugin.","release_notes":"Initial release.","version":"1.0.0","entry":"bin/tool.exe","runtime":"process-jsonrpc-stdio","storage":"managed-v1","platforms":["windows-x64"],"governance":"optional"}`)
 	entry := []byte("binary")
 	writeChecksumArchive(t, path, manifest, entry, entry)
 	if err := ValidateArchive(path); err != nil {
@@ -181,7 +193,6 @@ func writeChecksumArchive(t *testing.T, path string, manifest, checksumEntry, ar
 	}
 }
 
-
 // 显示名禁用词：长度校验拦不住（「智能」只有 2 字），必须单独有门。
 // 实测：给 media-ai 起名「媒体智能」时，长度、结构两道门全过。
 func TestParseManifestRejectsBannedDisplayName(t *testing.T) {
@@ -195,7 +206,7 @@ func TestParseManifestRejectsBannedDisplayName(t *testing.T) {
 			"release_notes":"Initial release.",
 			"version":"1.0.0",
 			"entry":"example.exe",
-			"runtime":"process-jsonrpc-stdio",
+			"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 			"governance":"optional",
 			"capabilities":[{"id":"tool.run","input_schema":{"type":"object"},"risk_level":"read_only"}]
 		}`, "__NAME__", name))
@@ -217,7 +228,7 @@ func TestParseManifestRequiresNamespaceForNestedPrefix(t *testing.T) {
 			"release_notes":"Initial release.",
 			"version":"1.0.0",
 			"entry":"example.exe",
-			"runtime":"process-jsonrpc-stdio",
+			"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 			"governance":"optional",
 			__NS__
 			"capabilities":[{"id":"media.toolkit.probe","input_schema":{"type":"object"},"risk_level":"read_only"}]
@@ -245,7 +256,7 @@ func TestParseManifestAcceptsSlugNamespaceWithoutDeclaration(t *testing.T) {
 		"release_notes":"Initial release.",
 		"version":"1.0.0",
 		"entry":"example.exe",
-		"runtime":"process-jsonrpc-stdio",
+		"runtime":"process-jsonrpc-stdio","storage":"managed-v1",
 		"governance":"optional",
 		"capabilities":[{"id":"iostudio.devices","input_schema":{"type":"object"},"risk_level":"read_only"}]
 	}`)

@@ -319,7 +319,7 @@ CREATE VIRTUAL TABLE assets_fts_v3 USING fts5(
 - 2.0.0 的 `candidates`/`search_fts*` 属于派生数据：升级时**重建**，不清空 `libraries`/`library_items`。
 - 首次启动 v3：建新表 → 为每个 source 入队 scan → 旧 `candidates` 保留只读一个版本，成功后删除。
 - `schema_migrations` 记录 `v3_assets`、`v3_fts`、`v3_user_state`。
-- 升级前导出用户数据快照（tags/ratings/collections）到 `plugin-data/backup-v2-<ts>.json`。
+- 升级前导出用户数据快照（tags/ratings/collections）到 `data/backup-v2-<ts>.json`。
 
 ## 5. 提取管线
 

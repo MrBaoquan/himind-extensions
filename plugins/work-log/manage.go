@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -152,13 +153,17 @@ func sessionMaterialDir(value string) (string, error) {
 	if value != "" {
 		return filepath.Abs(value)
 	}
-	if base := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT")); base != "" {
-		return filepath.Join(base, "material"), nil
+	data := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_DIR"))
+	if data == "" {
+		root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+		if root != "" {
+			data = filepath.Join(root, "data")
+		}
 	}
-	if local := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); local != "" {
-		return filepath.Join(local, "HiMindAgent", "plugin-data", "com.himind.work-log", "material"), nil
+	if data == "" || !filepath.IsAbs(data) {
+		return "", fmt.Errorf("Agent 未提供有效的拓展持久数据目录")
 	}
-	return filepath.Join(os.TempDir(), "HiMindAgent", "com.himind.work-log", "material"), nil
+	return filepath.Join(filepath.Clean(data), "material"), nil
 }
 
 // worktreeMainRoot 若路径位于链接工作树里（`.git` 是文件，内容为

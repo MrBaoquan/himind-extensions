@@ -8,7 +8,7 @@ import (
 )
 
 func TestRepeatedBookmarkPreservesUserOrganizationAndSupportsExplicitClear(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	save := func(params string) remoteResource {
 		t.Helper()
 		out, rpcErr := handle(jsonrpc.Request{Method: "media-library.bookmark.save", Params: json.RawMessage(params)})

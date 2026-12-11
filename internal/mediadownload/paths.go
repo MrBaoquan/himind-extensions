@@ -35,18 +35,6 @@ var validJobStatuses = map[string]bool{
 	"canceled":  true,
 }
 
-func userCachePluginDataRoot() (string, error) {
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return "", fmt.Errorf("无法确定用户缓存目录: %w", err)
-	}
-	root := filepath.Join(cache, "himind-media-downloader")
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		return "", fmt.Errorf("创建插件缓存目录失败: %w", err)
-	}
-	return root, nil
-}
-
 func pluginDataRoot() (string, error) {
 	config := currentProductConfig()
 	if config.DataRoot != "" {
@@ -63,7 +51,7 @@ func pluginDataRoot() (string, error) {
 		}
 		return value, nil
 	}
-	return userCachePluginDataRoot()
+	return "", fmt.Errorf("Agent 未提供拓展数据目录")
 }
 
 func canWriteDirectory(root string) bool {
@@ -83,21 +71,11 @@ func pluginDataRootCandidates() ([]string, error) {
 		return nil, err
 	}
 	candidates := []string{configured}
-	if currentProductConfig().StrictDataRoot {
-		return candidates, nil
-	}
-	if fallback, err := userCachePluginDataRoot(); err == nil && !strings.EqualFold(configured, fallback) {
-		candidates = append(candidates, fallback)
-	}
-	if cwd, err := os.Getwd(); err == nil && strings.TrimSpace(cwd) != "" {
-		candidates = append(candidates, filepath.Join(cwd, ".himind-data"))
-	}
 	return candidates, nil
 }
 
-// Agent 的插件进程运行在受限令牌下，plugin-data/用户缓存/系统下载目录都可能
-// 不可写；最后一个稳定落点是插件执行目录。任务数据必须可写，否则任务在创建
-// 元数据时就会失败。
+// 持久运行数据使用 Agent 注入或显式配置的根目录。写入失败时不静默切换到
+// 用户缓存或工作目录，避免任务重启后从另一个位置读取不到原状态。
 func writablePluginDataRoot() (string, error) {
 	candidates, err := pluginDataRootCandidates()
 	if err != nil {

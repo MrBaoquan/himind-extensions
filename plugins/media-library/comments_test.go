@@ -59,7 +59,7 @@ func TestCommentPagingAndSourceIsolation(t *testing.T) {
 }
 
 func TestSavedCommentsReadOfflineAndCannotBeInjected(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	source := "https://www.douyin.com/video/7624170206072269129"
 	db, err := openLibraryDB()
 	if err != nil {

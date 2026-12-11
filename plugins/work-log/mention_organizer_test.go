@@ -127,7 +127,8 @@ func TestAccountMentionPersistsWorkAndPreservesExistingItem(t *testing.T) {
 
 func TestAccountMentionReusesPreviouslyConfirmedFeedback(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", root)
 	materialBroker(t, func(capability string, _ map[string]any) (any, int) {
 		if capability != "workspace.registry.project.list" {
 			t.Fatalf("unexpected capability %s", capability)

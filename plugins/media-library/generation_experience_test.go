@@ -135,7 +135,7 @@ func TestGenerationBrokerMessageClassifiesMissingExecution(t *testing.T) {
 }
 
 func TestReferencePreviewResolvesRegisteredIDWithoutArbitraryPath(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	path := filepath.Join(root, "reference.png")
 	if err := os.WriteFile(path, []byte("registered image"), 0600); err != nil {

@@ -51,12 +51,12 @@ type Lock struct {
 
 // Model 一个可获取的模型。
 type Model struct {
-	ID          string `json:"id"`
-	File        string `json:"file"`
-	Size        int64  `json:"size"`
-	SHA256      string `json:"sha256"`
-	Multilingual bool  `json:"multilingual"`
-	Note        string `json:"note"`
+	ID           string `json:"id"`
+	File         string `json:"file"`
+	Size         int64  `json:"size"`
+	SHA256       string `json:"sha256"`
+	Multilingual bool   `json:"multilingual"`
+	Note         string `json:"note"`
 }
 
 // ReadLock 读取锁定文件（从插件包内嵌的副本，见 lock.go）。
@@ -109,7 +109,7 @@ type Paths struct {
 
 // ResolvePaths 计算运行时的落点。
 func ResolvePaths() (Paths, error) {
-	root, err := plugindata.Sub("runtime")
+	root, err := plugindata.CacheSub("runtime")
 	if err != nil {
 		return Paths{}, err
 	}

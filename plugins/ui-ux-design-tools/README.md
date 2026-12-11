@@ -66,9 +66,9 @@
 - 版本：`2.15.0`
 - 提交：`2de1134dc4d1cfe112934611ae5803ae17a1bd7e`
 - 许可：MIT，见 `LICENSES/ui-ux-pro-max-MIT.txt`
-- 数据快照：`data/`
-- 第三方来源：`data/data-provenance.json`、`data/google-font-licenses.json`
-- 中文字体搭配：`data/cjk-guidance.json`，不随插件分发字体文件
+- 数据快照：`assets/catalog/`
+- 第三方来源：`assets/catalog/data-provenance.json`、`assets/catalog/google-font-licenses.json`
+- 中文字体搭配：`assets/catalog/cjk-guidance.json`，不随插件分发字体文件
 
 运行时不会访问 GitHub、Google Fonts 或 npm。Google Fonts 链接只用于识别字体和项目侧决策。
 

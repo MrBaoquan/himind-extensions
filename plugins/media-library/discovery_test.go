@@ -56,7 +56,7 @@ func TestDiscoveryCleansExternalResultsBeforeCaching(t *testing.T) {
 }
 
 func TestDiscoveryLeaseIsCrossConnectionAndPlatformScoped(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	db1, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)

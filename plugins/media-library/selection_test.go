@@ -62,7 +62,7 @@ func selectionItemIDs(t *testing.T, selectionID string) []string {
 }
 
 func TestSelectionAutoAndPromote(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	sourceRoot := t.TempDir()
 	for index := 0; index < 5; index++ {
 		writeNoisePNG(t, filepath.Join(sourceRoot, string(rune('a'+index))+".png"), int64(index+1))

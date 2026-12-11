@@ -126,8 +126,7 @@ func startWorkerProcess(jobID string) error {
 		return err
 	}
 	command := exec.Command(executable, "--worker", jobID)
-	// 父进程与 worker 必须使用同一个工作目录；受限环境下任务数据会回退到
-	// 工作目录下的 .himind-data，若这里切到 bin/ 会看不到同一个任务。
+	// 父进程与 worker 通过 Agent 注入的数据根共享任务状态，与工作目录无关。
 	if cwd, err := os.Getwd(); err == nil && strings.TrimSpace(cwd) != "" {
 		command.Dir = cwd
 	} else {

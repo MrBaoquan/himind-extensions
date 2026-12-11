@@ -6,7 +6,7 @@ import (
 )
 
 func TestCuratedLibraryEndToEnd(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	sourceRoot := t.TempDir()
 	writeTestPNG(t, filepath.Join(sourceRoot, "curated-shot.png"))
 	created, rpcError := call(t, "media-library.source.add", map[string]any{"path": sourceRoot})

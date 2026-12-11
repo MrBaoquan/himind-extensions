@@ -100,7 +100,7 @@ func TestFetchAssetsWritesPayloadAndSourceRecord(t *testing.T) {
 
 	workspace := t.TempDir()
 	dataRoot := t.TempDir()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", dataRoot)
+	setPluginDataEnv(t, dataRoot)
 
 	result, rpcError := call(t, "media-library.asset.fetch", map[string]any{
 		"workspace_root": workspace,
@@ -160,7 +160,7 @@ func TestFetchAssetsWritesPayloadAndSourceRecord(t *testing.T) {
 
 func TestFetchAssetsRejectsEscapeFromWorkspace(t *testing.T) {
 	workspace := t.TempDir()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	for _, dest := range []string{"../outside", "C:\\Windows"} {
 		_, rpcError := call(t, "media-library.asset.fetch", map[string]any{
 			"workspace_root": workspace,
@@ -191,7 +191,7 @@ func TestLibraryIndexAndSearch(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(media, "notes.txt"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 
 	result, rpcError := call(t, "media-library.index.create", map[string]any{"roots": []string{media}})
 	if rpcError != nil {
@@ -216,7 +216,7 @@ func TestLibraryIndexAndSearch(t *testing.T) {
 }
 
 func TestSearchLibraryWithoutIndexExplainsNextStep(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	result, rpcError := call(t, "media-library.index.search", map[string]any{})
 	if rpcError != nil {
 		t.Fatalf("unexpected error: %s", rpcError.Message)
@@ -334,7 +334,7 @@ func TestProviderListUsesAgentBrokerWithoutExposingSecret(t *testing.T) {
 }
 
 func TestLocalLibrarySourceScanAdoptAndSearch(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	libraryRoot := t.TempDir()
 	sourceDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(sourceDir, "hero-image.png"), []byte(strings.Repeat("i", 2048)), 0o644); err != nil {
@@ -471,7 +471,7 @@ func TestLocalLibrarySourceScanAdoptAndSearch(t *testing.T) {
 }
 
 func TestOnlineAssetAdoptionRecordsLicenseAndDeduplicates(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "image/png")
 		_, _ = writer.Write([]byte(strings.Repeat("p", 4096)))
@@ -516,7 +516,7 @@ func TestOnlineAssetAdoptionRecordsLicenseAndDeduplicates(t *testing.T) {
 }
 
 func TestPreviewReturnsImageDataForAuthorizedLibraryPath(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	libraryRoot := t.TempDir()
 	created, rpcError := call(t, "media-library.repository.create", map[string]any{
 		"name": "预览库", "backend_type": "local", "root_path": libraryRoot,
@@ -551,7 +551,7 @@ func TestPreviewReturnsImageDataForAuthorizedLibraryPath(t *testing.T) {
 	}
 }
 func TestOnlineAdoptionUsesDownloadURLFilename(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "audio/mpeg")
 		_, _ = writer.Write([]byte(strings.Repeat("m", 4096)))
@@ -590,7 +590,7 @@ func TestOnlineAdoptionUsesDownloadURLFilename(t *testing.T) {
 	}
 }
 func TestPreviewReturnsVideoAndAudioDataURLs(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	libraryRoot := t.TempDir()
 	created, rpcError := call(t, "media-library.repository.create", map[string]any{
 		"name": "媒体预览库", "backend_type": "local", "root_path": libraryRoot,
@@ -629,7 +629,7 @@ func TestPreviewReturnsVideoAndAudioDataURLs(t *testing.T) {
 }
 
 func TestConcurrentLibraryAndSourceLists(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	libraryRoot := t.TempDir()
 	if _, rpcError := call(t, "media-library.repository.create", map[string]any{
 		"name": "并发资源库", "backend_type": "local", "root_path": libraryRoot,
@@ -662,7 +662,7 @@ func TestConcurrentLibraryAndSourceLists(t *testing.T) {
 	}
 }
 func TestSMBLibraryRulesAndNormalization(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	normalized, err := normalizeLibraryRoot("\\\\nas\\media\\library", "smb")
 	if err != nil {
 		t.Fatalf("expected UNC path to be accepted: %v", err)

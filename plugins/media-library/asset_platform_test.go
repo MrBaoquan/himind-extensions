@@ -12,7 +12,7 @@ import (
 
 func platformFixture(t *testing.T) (*sql.DB, *libraryRecord, string) {
 	t.Helper()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	created, err := createLibrary(createLibraryInput{Name: "稳定身份测试", BackendType: "local", RootPath: root})
 	if err != nil {

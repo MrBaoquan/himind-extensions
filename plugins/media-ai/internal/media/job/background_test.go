@@ -14,7 +14,9 @@ import (
 
 func fixture(t *testing.T) (*Store, *Record) {
 	t.Helper()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	root := t.TempDir()
+	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", root)
+	t.Setenv("HIMIND_PLUGIN_DATA_DIR", filepath.Join(root, "data"))
 	s, err := NewStore()
 	if err != nil {
 		t.Fatal(err)

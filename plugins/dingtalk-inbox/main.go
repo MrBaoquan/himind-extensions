@@ -260,7 +260,11 @@ func inboxList(in input) (any, *jsonrpc.Error) {
 	stamp := dateStamp(nowCST())
 	var outDir string
 	if absoluteWorkspace == "" {
-		outDir = filepath.Join(pluginDataDir(), "inbox", stamp)
+		dataDir, dataErr := pluginDataDir()
+		if dataErr != nil {
+			return nil, jsonrpc.InvalidParams(dataErr.Error())
+		}
+		outDir = filepath.Join(dataDir, "inbox", stamp)
 	} else {
 		resolved, outErr := resolveOutDir(absoluteWorkspace, in.OutDir, stamp)
 		if outErr != nil {
@@ -271,18 +275,9 @@ func inboxList(in input) (any, *jsonrpc.Error) {
 
 	markdownPath, writeErr := writeArtifacts(outDir, stamp, summary, items)
 	if writeErr != nil {
-		// 产物落盘失败不该让只读采集整条失败：换到可写目录重试，
-		// 再失败就退回纯内存结果，并把原因写进告警。
-		fallbackDir := filepath.Join(os.TempDir(), "himind-dingtalk-inbox", stamp)
-		if retryPath, retryErr := writeArtifacts(fallbackDir, stamp, summary, items); retryErr == nil {
-			outDir = fallbackDir
-			markdownPath = retryPath
-			summary.Warnings = append(summary.Warnings, "插件数据目录不可写，产物已落到临时目录: "+fallbackDir)
-		} else {
-			outDir = ""
-			markdownPath = ""
-			summary.Warnings = append(summary.Warnings, "产物未能落盘，仅返回内存结果: "+writeErr.Error())
-		}
+		outDir = ""
+		markdownPath = ""
+		summary.Warnings = append(summary.Warnings, "产物未能落盘，仅返回内存结果: "+writeErr.Error())
 	}
 
 	capped, truncated := capItems(items, in.MaxItems, in.IncludeDone)

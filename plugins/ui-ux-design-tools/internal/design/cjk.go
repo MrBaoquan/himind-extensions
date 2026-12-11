@@ -26,7 +26,7 @@ type CJKGuidance struct {
 
 func (c *Catalog) CJKGuidance(query string) map[string]any {
 	guidance := CJKGuidance{}
-	if data, err := fs.ReadFile(c.fsys, "data/cjk-guidance.json"); err == nil {
+	if data, err := fs.ReadFile(c.fsys, "assets/catalog/cjk-guidance.json"); err == nil {
 		_ = json.Unmarshal(data, &guidance)
 	}
 	selected := CJKFontPair{ID: "technical-ui", Name: "数据界面黑体", Heading: []string{"HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei"}, Body: []string{"Noto Sans SC", "Microsoft YaHei", "PingFang SC"}, Note: "中文界面优先使用本地可用的现代黑体。"}

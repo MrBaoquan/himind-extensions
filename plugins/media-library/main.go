@@ -1258,22 +1258,21 @@ func readLibraryIndex() (*libraryIndex, error) {
 // ---------------------------------------------------------------------------
 
 func pluginDataRoot() (string, error) {
-	if value := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT")); value != "" {
-		if err := os.MkdirAll(value, 0o755); err != nil {
-			return "", err
+	data := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_DIR"))
+	if data == "" {
+		root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+		if root != "" {
+			data = filepath.Join(root, "data")
 		}
-		return value, nil
 	}
-	// 视图或命令行单独运行插件时没有宿主注入，退回用户缓存目录，仍然只属于本插件。
-	base, err := os.UserCacheDir()
-	if err != nil {
-		base = os.TempDir()
+	if data == "" || !filepath.IsAbs(data) {
+		return "", fmt.Errorf("Agent 未提供有效的拓展持久数据目录")
 	}
-	fallback := filepath.Join(base, "himind-plugin-data", dataNamespace)
-	if err := os.MkdirAll(fallback, 0o755); err != nil {
+	data = filepath.Clean(data)
+	if err := os.MkdirAll(data, 0o755); err != nil {
 		return "", err
 	}
-	return fallback, nil
+	return data, nil
 }
 
 func resolveWorkspace(root string) (string, error) {

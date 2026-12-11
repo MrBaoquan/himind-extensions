@@ -1,4 +1,4 @@
-// Package workspace 把"所有读写都必须留在调用方指定的工作区内"这条约束收在一个地方。
+// Package workspace resolves input paths and the workspace-relative project outputs.
 //
 // 为什么单独成包而不是散在各能力里：插件规范禁止越出工作区读写路径。如果每个能力各写一遍
 // 拼接与校验，漏一个就是一次越界写入；集中之后，"越界"只有一处可能出错，也只需测一次。
@@ -40,7 +40,7 @@ func Open(raw string) (Root, error) {
 // Abs 返回工作区根的绝对路径。
 func (r Root) Abs() string { return r.abs }
 
-// Resolve 把相对路径解析到工作区内；越界一律拒绝。
+// Resolve 把路径解析到工作区内。它用于输入文件和相对项目路径。
 //
 // 先 Resolve 再比较，而不是先拼字符串再判断前缀：`..`、符号链接、大小写差异
 // 都会让朴素的前缀比较给出错误结论。
@@ -54,6 +54,19 @@ func (r Root) Resolve(relative string) (string, error) {
 		return r.EnsureInside(value)
 	}
 	return r.EnsureInside(filepath.Join(r.abs, value))
+}
+
+// ResolveOutput resolves relative outputs inside the workspace. An absolute
+// output is an explicit destination and may be outside it.
+func (r Root) ResolveOutput(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", errors.New("输出路径不能为空")
+	}
+	if filepath.IsAbs(value) {
+		return filepath.Abs(filepath.Clean(value))
+	}
+	return r.Resolve(value)
 }
 
 // EnsureInside 校验一个绝对路径确实位于工作区内。

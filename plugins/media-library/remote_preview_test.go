@@ -9,7 +9,7 @@ import (
 )
 
 func TestRemotePreviewRejectsInvalidAndCanceledRequests(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	for _, in := range []remotePreviewInput{{URL: "http://127.0.0.1/private", RequestID: strings.Repeat("a", 32)}, {URL: "https://www.youtube.com/watch?v=abcdefghijk", RequestID: "../../escape"}} {
 		if _, err := remotePreview(in); err == nil {
 			t.Fatal("invalid request accepted")

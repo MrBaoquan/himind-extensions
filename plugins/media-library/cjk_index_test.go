@@ -6,7 +6,7 @@ import (
 )
 
 func TestShortChineseSearchUsesCJKIndex(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	imagePath := filepath.Join(root, "海边日落.png")
 	writeTestPNG(t, imagePath)

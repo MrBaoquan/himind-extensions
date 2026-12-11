@@ -25,10 +25,6 @@ import (
 
 const ruleVersion = "tech-radar-rules.v4"
 
-// extensionDataNamespace 是扩展私有数据目录的命名空间；
-// Agent 注入 HIMIND_PLUGIN_DATA_ROOT 时优先使用，否则落到本机用户目录。
-const extensionDataNamespace = "com.himind.tech-radar"
-
 // githubSearchBase 可被测试替换，生产固定为公开 API。
 var githubSearchBase = "https://api.github.com/search/repositories"
 
@@ -1325,7 +1321,11 @@ func reportRoot(value string) (string, error) {
 		trimmed = readPluginState().ReportRoot
 	}
 	if trimmed == "" {
-		trimmed = defaultDataRoot()
+		defaultPath, err := defaultDataRoot()
+		if err != nil {
+			return "", err
+		}
+		trimmed = defaultPath
 	}
 	root, err := filepath.Abs(trimmed)
 	if err != nil {
@@ -1345,12 +1345,26 @@ type pluginState struct {
 	ReportRoot string `json:"report_root"`
 }
 
-func pluginStatePath() string {
-	return filepath.Join(defaultDataRoot(), "state.json")
+func pluginStatePath() (string, error) {
+	if configured := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_SETTINGS_FILE")); configured != "" {
+		if !filepath.IsAbs(configured) {
+			return "", fmt.Errorf("Agent 提供的设置文件路径必须是绝对路径")
+		}
+		return filepath.Clean(configured), nil
+	}
+	root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+	if root == "" || !filepath.IsAbs(root) {
+		return "", fmt.Errorf("Agent 未提供有效的拓展设置路径")
+	}
+	return filepath.Join(filepath.Clean(root), "settings.json"), nil
 }
 
 func readPluginState() pluginState {
-	payload, err := os.ReadFile(pluginStatePath())
+	path, err := pluginStatePath()
+	if err != nil {
+		return pluginState{}
+	}
+	payload, err := os.ReadFile(path)
 	if err != nil {
 		return pluginState{}
 	}
@@ -1362,7 +1376,10 @@ func readPluginState() pluginState {
 }
 
 func writePluginState(state pluginState) error {
-	path := pluginStatePath()
+	path, err := pluginStatePath()
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -1383,16 +1400,22 @@ func rememberReportRoot(root string) {
 	_ = writePluginState(state)
 }
 
-// defaultDataRoot 让扩展自己决定状态存放位置，避免把存储策略推给使用者。
-func defaultDataRoot() string {
-	if configured := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT")); configured != "" {
-		return configured
+func defaultDataRoot() (string, error) {
+	data := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_DIR"))
+	if data == "" {
+		root := strings.TrimSpace(os.Getenv("HIMIND_PLUGIN_DATA_ROOT"))
+		if root != "" {
+			data = filepath.Join(root, "data")
+		}
 	}
-	base := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
-	if base == "" {
-		base = os.TempDir()
+	if data == "" || !filepath.IsAbs(data) {
+		return "", fmt.Errorf("Agent 未提供有效的拓展持久数据目录")
 	}
-	return filepath.Join(base, "HiMindAgent", "extension-data", extensionDataNamespace)
+	data = filepath.Clean(data)
+	if err := os.MkdirAll(data, 0o755); err != nil {
+		return "", fmt.Errorf("创建拓展持久数据目录失败: %w", err)
+	}
+	return data, nil
 }
 
 type archiveRecord struct {
@@ -1550,7 +1573,10 @@ func archiveRoots(in input) ([]string, error) {
 		}
 		return []string{root}, nil
 	}
-	base := defaultDataRoot()
+	base, err := defaultDataRoot()
+	if err != nil {
+		return nil, err
+	}
 	roots := []string{base}
 	collections := filepath.Join(base, "collections")
 	if entries, err := os.ReadDir(collections); err == nil {
@@ -1608,8 +1634,12 @@ func listArchive(in input) (any, error) {
 	if limit <= 0 || limit > len(records) {
 		limit = len(records)
 	}
+	dataRoot, err := defaultDataRoot()
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
-		"data_root": defaultDataRoot(),
+		"data_root": dataRoot,
 		"total":     len(records),
 		"records":   records[:minInt(limit, len(records))],
 	}, nil
@@ -1623,7 +1653,7 @@ func readArchivedReport(in input) (any, error) {
 		return nil, err
 	}
 	if strings.TrimSpace(in.ReportRoot) == "" && strings.TrimSpace(in.CollectionID) != "" {
-		roots = []string{filepath.Join(defaultDataRoot(), "collections", filepath.Base(strings.TrimSpace(in.CollectionID)))}
+		roots = []string{filepath.Join(roots[0], "collections", filepath.Base(strings.TrimSpace(in.CollectionID)))}
 	}
 	root := roots[0]
 	date := strings.TrimSpace(in.ReportDate)

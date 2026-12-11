@@ -13,7 +13,7 @@ import (
 
 func acquisitionTestLibrary(t *testing.T) (*sql.DB, *libraryRecord) {
 	t.Helper()
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	value, err := createLibrary(createLibraryInput{Name: "采集测试库", BackendType: "local", RootPath: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -222,7 +222,7 @@ func TestAcquisitionCopyNeverOverwritesAndCatalogConflictIsPreserved(t *testing.
 }
 
 func TestAcquisitionRecoversAbandonedLaunchAndExpiredCancellation(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	db, err := openLibraryDB()
 	if err != nil {
 		t.Fatal(err)

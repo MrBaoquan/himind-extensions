@@ -10,7 +10,7 @@ import (
 )
 
 func TestExactSourceFolderBrowsesDirectChildrenAcrossPages(t *testing.T) {
-	t.Setenv("HIMIND_PLUGIN_DATA_ROOT", t.TempDir())
+	setPluginDataEnv(t, t.TempDir())
 	root := t.TempDir()
 	for _, path := range []string{"root.png", "中国舞/1.png", "中国舞/2.png", "中国舞/排练/3.png", "中国舞旧/4.png"} {
 		file := filepath.Join(root, path)

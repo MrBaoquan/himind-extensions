@@ -74,7 +74,7 @@
 
 1. Capability 声明 `local`、`network_service` 或 `control_plane`，本地检查留在 `local`，组织发布与调度归 `control_plane`，不为两种形态复制两套实现。
 2. 最小权限：只申请真实用到的权限，不申请「以后可能用」的权限。
-3. 不读取或传递 Token、Cookie、私钥和 Agent credential；不直接改 Distribution 数据库；只在 `workspace_root` 内写文件；不接受任意 Shell、任意 URL 或越出工作区的路径。
+3. 不读取或传递 Token、Cookie、私钥和 Agent credential，不直接改 Distribution 数据库，不接受任意 Shell 或任意 URL。运行数据使用宿主按插件 ID 注入的受管目录。项目文件写入当前工作区或用户通过目录选择器明确选定的位置。用户选定的外部目录保留正常本机权限，界面或诊断显示实际路径。
 4. 高风险写操作先出计划再执行，需要审批的步骤设 `approval_required`，并走 Agent 审批中心。
 5. **命名边界与可见性必须一致**：`media.*` ⇒ `availability: local`；`workbench.*` ⇒ `availability: control_plane`。为两种形态复制两套实现、或让边界与可见性对不上，校验会拒绝。
 
@@ -94,5 +94,5 @@
 - 能力 ID 合规且全局唯一：首段在领域注册表或声明的命名空间内，没有重名、没有占用内核内置 ID。
 - 依赖只有运行时真实依赖，没把创作工具链写成业务依赖。
 - 分发目标与功能性质匹配：项目定制不进公共目录。
-- 权限最小，凭据不落盘，写入不越出 `workspace_root`。
+- 权限最小，凭据走 Agent，运行数据使用宿主管理的目录，项目写入使用工作区或用户选定的位置。
 - 版本已提升，`release_notes` 只描述本次变化。
