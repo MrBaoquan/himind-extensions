@@ -6,14 +6,14 @@
   "categories": [
     "software-engineering"
   ],
-  "version": "1.3.1",
+  "version": "1.4.1",
   "distribution_targets": [
     "workbench",
     "github"
   ],
   "scope": "organization",
   "description": "按当前源码仓规则选型、创建、修订或评审 HiMind 扩展；使用 Agent 验证候选，并在明确授权后预览和发布。",
-  "release_notes": "接入三类 Help v2 源码合同和用户场景，补充工程发现与分发目标读回；保留真实客户端、安装和权限边界。",
+  "release_notes": "收敛本机审批策略、候选摘要与业务签批边界，并明确扩展目录登记与可信工作区信任登记分离。",
   "min_agent_version": "0.3.95",
   "supported_clients": [
     "agent-skills"
@@ -46,7 +46,7 @@
     {
       "id": "extension.plugin.candidate.confirm",
       "required": false,
-      "min_version": "1.0.0",
+      "min_version": "1.1.0",
       "provider": "agent"
     },
     {
@@ -94,7 +94,7 @@
     {
       "id": "extension.skill.candidate.confirm",
       "required": false,
-      "min_version": "1.0.0",
+      "min_version": "1.1.0",
       "provider": "agent"
     },
     {
@@ -136,7 +136,7 @@
     {
       "id": "extension.test",
       "required": true,
-      "min_version": "1.0.0",
+      "min_version": "1.1.0",
       "provider": "agent"
     },
     {
@@ -148,7 +148,7 @@
     {
       "id": "extension.workflow.candidate.confirm",
       "required": false,
-      "min_version": "1.0.0",
+      "min_version": "1.1.0",
       "provider": "agent"
     },
     {
@@ -214,6 +214,12 @@
     {
       "provider": "agent",
       "min_version": "1.0.0",
+      "id": "extension.skill.candidate.activate",
+      "required": true
+    },
+    {
+      "provider": "agent",
+      "min_version": "1.0.0",
       "id": "extension.workflow.candidate.activate",
       "required": false
     },
@@ -243,7 +249,7 @@
     },
     {
       "provider": "agent",
-      "min_version": "1.0.0",
+      "min_version": "1.1.0",
       "id": "extension.distribution.publish",
       "required": false
     },
@@ -304,7 +310,12 @@
   ],
   "plugin_dependencies": [],
   "risk_summary": "只在用户选择的工作区修改源码；本机激活与远端发布分开授权，任何发布先预览。",
-  "contributes": {"help":{"schema_version":2,"entry":"help/index.json"}},
+  "contributes": {
+    "help": {
+      "schema_version": 2,
+      "entry": "help/index.json"
+    }
+  },
   "contents": [
     "skill.json",
     "SKILL.md",
@@ -320,6 +331,7 @@
     "references/release.md",
     "references/repository-strategy.md",
     "references/skill.md",
-    "references/workflow.md"
+    "references/workflow.md",
+    "references/business-signoff.md"
   ]
 }

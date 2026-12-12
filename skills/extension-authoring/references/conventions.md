@@ -82,7 +82,7 @@
 1. Capability 声明 `local`、`network_service` 或 `control_plane`，本地检查留在 `local`，组织发布与调度归 `control_plane`，不为两种形态复制两套实现。
 2. 最小权限：只申请真实用到的权限，不申请「以后可能用」的权限。
 3. 不读取或传递 Token、Cookie、私钥和 Agent credential，不直接改 Distribution 数据库，不接受任意 Shell 或任意 URL。插件运行设置、持久数据和缓存使用宿主注入的 `managed-v1` 目录；项目源码写入用户选定的工作区，交付输出遵守工作区或目录选择授权。`workspace_root` 不是完全访问模式下的 OS 文件沙箱。
-4. 高风险写操作先出计划再执行，需要审批的步骤设 `approval_required`，并走 Agent 审批中心。
+4. 高风险写操作先出计划再执行。Agent 本机只按标准或完全放行判定，明确范围和有效期间复用既有授权。业务本人签批用业务系统的 prepare、submit、query 和办理入口，不写成 Agent `approval_required`。
 5. **命名边界与可见性必须一致**：`media.*` ⇒ `availability: local`；`workbench.*` ⇒ `availability: control_plane`。为两种形态复制两套实现、或让边界与可见性对不上，校验会拒绝。
 
 ## 八、版本、兼容与提审
@@ -90,7 +90,7 @@
 1. 语义版本，按影响面提升。已发布版本不得覆盖，也不得同版本替换；内容变了就提版本并更新 `release_notes`。
 2. `min_agent_version` 只写真实依赖的下限，不写「当前版本」这类无意义的高位。
 3. 声明支持哪些客户端时，通用技能用可移植的 `agent-skills`；只有明确依赖某个客户端的私有行为时才写具体客户端 ID。
-4. 候选、确认、本地激活、提审、签名、远程发布、撤回属于不同权限层。先 `extension.distribution.target.get` 和 `extension.distribution.preview`，核对仓库、目标、SHA、依赖锁、签名与授权；仅在用户明确授权本次确切候选和目标后调用 `extension.distribution.publish`。随后用 `extension.distribution.state.get` 与目标目录验证每个落点。遇到失败/`partially_published` 按目标报告和幂等重试，不把 Release 成功冒充全目标发布。
+4. 候选、确认、本地激活、提审、签名、远程发布、撤回属于不同权限层。测试、确认和发布必须传递同一 Candidate SHA。发布还必须带回 preview_revision，Agent 会在副作用前重新核对。先 `extension.distribution.target.get` 和 `extension.distribution.preview`，核对仓库、目标、SHA、依赖锁、签名与授权。已有明确任务范围覆盖候选和目标时复用，缺范围时只确认一次。随后用 `extension.distribution.state.get` 与目标目录验证每个落点。遇到失败/`partially_published` 按目标报告和幂等重试，不把 Release 成功冒充全目标发布。
 
 ## 交付前自检
 

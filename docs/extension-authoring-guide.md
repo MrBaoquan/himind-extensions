@@ -75,7 +75,7 @@ com.himind.extension-development-tools 已随 Agent 内置发布，当前开发�
 | 冻结 Candidate | 类型 candidate.save，传 package_path | 类型 candidate.save，传 package_path | 从 source_root 冻结包和 lock |
 | extension.test(kind,id,version) | 支持 | 支持 | 支持 |
 | extension.revision.create | 支持 | 支持 | 不接受；使用 Workflow 现有版本路径 |
-| 本地试用 | extension.plugin.candidate.activate | 工作区构建/技能投影路径，不猜同名 activate API | extension.workflow.candidate.activate |
+| 本地试用 | extension.plugin.candidate.activate | extension.skill.candidate.activate | extension.workflow.candidate.activate |
 | 分发预览/发布/状态 | 三类共用 extension.distribution.*；发布需确认候选并满足目标合同 | 同左 | 同左，额外绑定 extension-lock |
 
 专家、规则和素材包不传入统一三类接口。开发台可以创建不代表统一 MCP 生命周期或跨客户端运行已齐备。专用入口不可用时列明限制，不编造能力 ID，也不直接修改生产客户端文件来代替生命周期。
@@ -87,11 +87,11 @@ com.himind.extension-development-tools 已随 Agent 内置发布，当前开发�
 3. **制作工程。** 在支持的调用中携带同一源码根；读回 ID、版本、namespace、分发目标与 Git 差异。模板只是起点，不交付占位文案、默认权限和空合同。沿用户选定的工作区及隔离策略执行，不自动建 worktree、换仓或改全局 HOME。
 4. **运行源仓门禁。** 执行类型 validator、选定工程的必要测试/构建、RepoCheck 和对应 ReleasePlan。Plugin、Skill、Workflow 显式声明 distribution_targets；源仓门禁与内核校验都要通过。
 5. **打包并冻结。** Plugin 生成 .hmpkg，Skill 生成 .hmskill，Workflow 生成 .hmwf 及独立 lock。按类型 API 保存候选，记录返回 ID、版本、路径、Candidate SHA-256 与 Agent 构建身份。
-6. **测试同一候选。** 调用 extension.test(kind,id,version)，保存原始报告。发布内容变化需提升版本；本地重建也遵守该类型不可变规则。内容或哈希变化后，旧测试、确认和预览不能证明新候选。
+6. **测试同一候选。** 调用 extension.test(kind,id,version,workspace_root,candidate_sha256)，保存原始报告。发布内容变化需提升版本；本地重建也遵守该类型不可变规则。内容或哈希变化后，旧测试、确认和预览不能证明新候选。
 7. **补业务验收。** 静态校验、替身、传输探针与真实执行分别记录。失败保留原件，定向修复受影响环节，不手改状态或报告。
 8. **交付本地结果。** 默认交付源码、候选、测试与未覆盖项。本地安装/激活、组织提审和公开发布分别按已有授权与宿主审批执行。
 
-Plugin/Workflow 激活核对 id、version、candidate_sha256 和来源 workspace_root。其作用可能影响整个 Profile，不能因为传工作区就推定只在该目录可见。Skill 使用 extension.workspace.build 时仅选择本次目标，如 `project_ids=["skill:<id>"]`；该能力会实际构建和投影，不是只读预览。回滚前核对当前活动哈希，避免撤销另一会话的新版本。
+Plugin、Skill 和 Workflow 激活核对 id、version、candidate_sha256 和来源 workspace_root。其作用可能影响整个 Profile，不能因为传工作区就推定只在该目录可见。`extension.workspace.build` 只构建、测试和冻结候选，不安装、激活或投影。回滚前核对当前活动哈希，避免撤销另一会话的新版本。
 
 ## 7. 类型合同与运行数据
 
